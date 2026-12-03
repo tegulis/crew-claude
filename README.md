@@ -4,8 +4,8 @@ A team of Claude Code agents that works on your projects, one Docker jail per pr
 `crew-lead` decides how much a request needs, workers make the change in Git worktrees outside your checkout, a
 stronger model reviews each attempt, and you get a branch, or a pull request when you ask for one.
 
-`SPEC.md` holds the design and its decisions, and `PLAN.md` what is left for later. `AGENTS.md` holds the rules
-every agent follows, in this repository and in every jail.
+`SPEC.md` holds the design and its decisions. `AGENTS.md` holds the rules every agent follows, in this repository
+and in every jail.
 
 ## Requirements
 
