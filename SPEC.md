@@ -124,7 +124,8 @@ needed on the host.
   context files and your memory live outside the harness, so updates never touch them.
 - **Render.** The launcher builds `build/<context>/etc/` from the harness and the context file:
   - each agent file in §5 is a prompt from `prompts/` plus the frontmatter for its role and tier;
-  - `managed-settings.json` comes from the harness, and the context's `settings` are merged on top;
+  - `managed-settings.json` comes from the harness with the lead's model as `model`, and the context's
+    `settings` are merged on top: objects merge key by key, lists are joined, other values replace;
   - `CLAUDE.md` is the harness file with `AGENTS.md` inserted (§7);
   - `hooks/` and `skills/` are copied.
 
@@ -138,7 +139,8 @@ needed on the host.
   SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
   non-root user, has `--cap-drop=ALL`, has `no-new-privileges`, and has a 1024-process limit. It gets 3/8 of the
   host's CPUs and half of its memory.
-- **Tokensave** runs as an MCP server in the jail. Its index is kept in the jail's home, outside the checkout.
+- **Tokensave** runs as an MCP server in the jail. `crew-lead` declares it in its frontmatter, and its subagents
+  inherit it. Its index is kept in the jail's home, outside the checkout.
 
 ## 5. Agents and models
 
@@ -174,12 +176,14 @@ scope.
 
 | Agent | Runs as | Model | Tools |
 |---|---|---|---|
-| `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
+| `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
 | `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
 | `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
 | `crew-judge-top` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
 | `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
 
+- **Tokensave tools.** Every agent of a project jail has Tokensave's tools. The lead, the reviewers and the judge
+  do not get the ones that edit files.
 - **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, workers
   `medium`, reviewers `high`, judges `high`. The context file can change them.
 - **Shared prompts.** Workers, reviewers and judges share one prompt file for each role: `prompts/worker.md`,
@@ -357,7 +361,8 @@ Verified only in the docs so far. A run on your host must confirm each one:
 6. **`@~/.crew-claude/preferences.md` import** from the managed `CLAUDE.md`.
 7. **Level choice.** Run a fixed set of prompts ten times with each candidate lead model (Sonnet 5.5, Opus 5.5).
    Count the levels chosen and any skipped or reordered steps. This decides the lead model.
-8. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
+8. **Inherited MCP server.** The subagents see the Tokensave server that `crew-lead` declares in its frontmatter.
+9. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
    to see what each level costs.
 
 ## 11. Sources
