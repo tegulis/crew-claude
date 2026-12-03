@@ -90,7 +90,7 @@ JAIL (one for each project; user `crew` with your host uid and gid)
 - **A repository adds MCP servers and nothing else [D14].** Managed settings lock agents, hooks and skills to the
   managed scope (`strictPluginOnlyCustomization`, `allowManagedHooksOnly`) and take permission rules from managed
   settings alone (`allowManagedPermissionRulesOnly`) [managed]. A repository's `CLAUDE.md`, `AGENTS.md` and
-  `.mcp.json` still load.
+  `.mcp.json` still load. The connectors of the claude.ai account are off (`disableClaudeAiConnectors`).
 - **No API billing.** Managed settings set `"forceLoginMethod": "claudeai"`. With it, Claude Code refuses to start
   when `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper` is present [auth]. The launcher also leaves
   these variables out of the jail.
@@ -191,8 +191,12 @@ scope.
 - **Permissions [D6].** Sessions run in `bypassPermissions` mode. The jail is the boundary, as in SPEC-A. Deny
   rules and hooks still apply in this mode [permission-modes]. Claude Code refuses this mode as root, and the jail
   user is not root.
+- **Guard hook.** `hooks/guard.py` runs before every Edit, Write, NotebookEdit and Agent call. It keeps the lead's
+  edits under `~/.crew-claude`, and it denies an Agent call that sets `model` or `isolation`, so an agent runs on
+  the model of its tier and in the worktree the lead made **[D7]**.
 - **Built-in agents** (`general-purpose`, `Explore`, `Plan`) are denied in managed settings, so the lead uses only
-  crew agents. Fork mode is off (`Agent(fork)` is denied), so the lead cannot clone itself instead of delegating.
+  crew agents. The `EnterWorktree` tool is denied too **[D7]**. Fork mode is off (`Agent(fork)` is denied), so
+  the lead cannot clone itself instead of delegating.
 
 ## 6. Flow
 
@@ -270,7 +274,7 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 | Path in the jail | Content | Loaded |
 |---|---|---|
 | `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then your rules for AI agents, in full **[D9]**: the package's `AGENTS.md` **[D15]**. It imports `@~/.crew-claude/preferences.md`. | Every session, including subagents |
-| `/etc/claude-code/.claude/skills/` | The skills the package ships **[D13]** | On demand |
+| `/etc/claude-code/.claude/skills/` | The skills the package ships **[D13]**: `crew-runs` (leftover runs) and `crew-notes` (memory formats) | On demand |
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every session, through the import |
 | `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
 | `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | By you |

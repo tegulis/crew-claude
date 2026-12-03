@@ -1,0 +1,31 @@
+{
+  "forceLoginMethod": "claudeai",
+  "permissions": {
+    "defaultMode": "bypassPermissions",
+    "deny": [
+      "Agent(general-purpose)",
+      "Agent(Explore)",
+      "Agent(Plan)",
+      "Agent(fork)",
+      "EnterWorktree"
+    ]
+  },
+  "skipDangerousModePermissionPrompt": true,
+  "allowManagedPermissionRulesOnly": true,
+  "allowManagedHooksOnly": true,
+  "strictPluginOnlyCustomization": ["agents", "hooks", "skills"],
+  "disableClaudeAiConnectors": true,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /etc/claude-code/hooks/guard.py"
+          }
+        ]
+      }
+    ]
+  }
+}
