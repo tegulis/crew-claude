@@ -3,7 +3,10 @@
 > **Status: FINAL.** Built on SPEC-A, with parts of SPEC-B, rewritten for Claude Code. Greg's decisions:
 > **[D1]** one Docker jail per project, **[D2]** one shared config directory per context, **[D3]** the SPEC-A ladder
 > on Claude models, shifted up so coding starts at Sonnet, **[D4]** one context per Claude account, **[D5]** no quota guard. **[D6]** to **[D11]** follow
-> the recommendations in `REVIEW.md`, which also compares A and B.
+> the recommendations in `REVIEW.md`, which also compares A and B. **[D12]** the project, its command and its state
+> directory are named `crew-claude`, **[D13]** agents and skills live in the managed scope, **[D14]** a repository
+> adds MCP servers and nothing else, **[D15]** the rules for AI agents are the package's `AGENTS.md`, **[D16]** the
+> image carries Go.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -38,36 +41,39 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 
 ```
 HOST
-├─ ~/.crew/claude/<context>/          CLAUDE CONFIG DIR of the context: .credentials.json (the login),
-│                                     .claude.json, settings.json, session history (projects/<path>/)
-├─ ~/.crew/contexts/<context>.json    yours: model per tier, effort per role, extra settings
-├─ ~/.crew/projects/<slug>            one line: the project's context
-├─ ~/.crew/shared/                    HARNESS (owned by the package): CLAUDE.md, managed-settings.json,
-│                                     prompts/{lead,maintain,worker,reviewer,judge}.md, hooks/,
-│                                     skills/
-├─ ~/.crew/build/<context>/           rendered by the launcher from the harness and the context file:
-│     ├─ etc/                         managed-settings.json, CLAUDE.md
-│     └─ agents/                      crew-*.md (one file for each role and tier)
-├─ ~/.crew/memory/<context>/          preferences.md, notes/, runs.jsonl
-├─ ~/.crew/homes/<slug>/              private home of each project (caches, tokensave index)
-└─ ~/.crew/wt/<slug>/                 run directories: worktrees, research answers
+├─ ~/.crew-claude/claude/<context>/        CLAUDE CONFIG DIR of the context: .credentials.json (the login),
+│                                          .claude.json, settings.json, session history (projects/<path>/)
+├─ ~/.crew-claude/contexts/<context>.json  yours: model per tier, effort per role, extra settings
+├─ ~/.crew-claude/projects/<slug>          one line: the project's context
+├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, AGENTS.md,
+│                                          managed-settings.json, hooks/, skills/,
+│                                          prompts/{lead,maintain,worker,reviewer,judge}.md
+├─ ~/.crew-claude/build/<context>/etc/     rendered by the launcher from the harness and the context file:
+│     ├─ managed-settings.json, CLAUDE.md, hooks/
+│     ├─ .claude/agents/                   crew-*.md (one file for each role and tier)
+│     └─ .claude/skills/                   the skills the package ships
+├─ ~/.crew-claude/memory/<context>/        preferences.md, notes/, runs.jsonl
+├─ ~/.crew-claude/homes/<slug>/            private home of each project (caches, tokensave index)
+└─ ~/.crew-claude/wt/<slug>/               run directories: worktrees, research answers
 
 JAIL (one for each project; user `crew` with your host uid and gid)
   <project>                       (same host path)                rw
   <project>/.git/config, hooks    (same host path)                ro  (when .git is a directory)
-  ~/.crew/wt/<slug>               (same host path)                rw
+  ~/.crew-claude/wt/<slug>        (same host path)                rw
   /home/crew                      ← homes/<slug>                  rw
   /home/crew/.claude              ← claude/<context>              rw  (the shared login)
-  /home/crew/.claude/agents       ← build/<context>/agents        ro
   /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount)
-  /home/crew/.crew                ← memory/<context>              rw
+  /home/crew/.crew-claude         ← memory/<context>              rw
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
        CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
   never in env: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN
 ```
 
-- **`CREW_HOME`** sets another directory in place of `~/.crew`, for example to compare two versions of Crew.
+- **Names [D12].** The package, the command and the image are `crew-claude`, and the state is in
+  `~/.crew-claude`. The jail user and the agents keep the short name `crew`.
+- **`CREW_CLAUDE_HOME`** sets another directory in place of `~/.crew-claude`, for example to compare two versions
+  of Crew.
 - **Context** means one Claude account, one context file and one memory directory **[D4]**. A context exists when
   `contexts/<context>.json` exists. The package ships `default`. You create any other context, for example
   `company`.
@@ -77,49 +83,58 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   open for the first time. Each account renews in one place. Same-path mounts give each project its own folder
   under `projects/`, so session histories do not mix. This is the method the Claude Code docs give for several
   accounts on one machine [auth].
-- **Managed scope is crew's.** In the jail, `/etc/claude-code/managed-settings.json` and `/etc/claude-code/CLAUDE.md`
-  rank above every user and project file [settings][memory]. A repository's `.claude/settings.json` cannot change
-  crew's rules. This replaces OpenCode's system config from SPEC-A.
+- **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
+  the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank above every user and
+  project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot change crew's rules,
+  and its `.claude/agents/` cannot replace a crew agent. This replaces OpenCode's system config from SPEC-A.
+- **A repository adds MCP servers and nothing else [D14].** Managed settings lock agents, hooks and skills to the
+  managed scope (`strictPluginOnlyCustomization`, `allowManagedHooksOnly`) and take permission rules from managed
+  settings alone (`allowManagedPermissionRulesOnly`) [managed]. A repository's `CLAUDE.md`, `AGENTS.md` and
+  `.mcp.json` still load.
 - **No API billing.** Managed settings set `"forceLoginMethod": "claudeai"`. With it, Claude Code refuses to start
   when `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper` is present [auth]. The launcher also leaves
   these variables out of the jail.
-- **Directory mounts for rendered files.** `etc/` and `agents/` are mounted as directories. A single-file bind
-  mount keeps serving the old file after the file is replaced, so running jails would miss changes (SPEC-A §3).
-- **Same-path mounts.** `<project>` and `~/.crew/wt/<slug>` are mounted at their real host paths, so worktree paths
-  work on the host and in the jail.
+- **Directory mount for rendered files.** `etc/` is mounted as a directory. A single-file bind mount keeps serving
+  the old file after the file is replaced, so running jails would miss changes (SPEC-A §3). The launcher replaces
+  rendered files one by one and never the directory.
+- **Same-path mounts.** `<project>` and `~/.crew-claude/wt/<slug>` are mounted at their real host paths, so
+  worktree paths work on the host and in the jail.
 - **Git identity.** The launcher reads your effective `user.name` and `user.email` for the repository and sets the
   `GIT_*` variables. If you have no identity, `git commit` fails and `crew-lead` asks you for one.
 
 ## 4. Launcher
 
-Python with Click, installed as the command `crew`. It needs Docker and Git on the host. Claude Code is not
+Python with Click, installed as the command `crew-claude`. It needs Docker and Git on the host. Claude Code is not
 needed on the host.
 
 | Command | Behaviour |
 |---|---|
-| `crew [dir]` | Resolve `realpath`. Find the context: on first use take the only one or ask, then store it. Render `build/<context>/`. Check the login (below). Start the jail with the mounts in §3. Run `claude --agent crew-lead` in `<project>`. |
-| `crew --context <name> [dir]` | Bind the project to another context, then start. |
-| `crew --login [--context <name>]` | Start a jail with no project and run `claude auth login` in it. Use this for the first login and for renewal. |
-| `crew --maintain [--context <name>]` | No project mounted. The harness and all of `~/.crew/memory/` and `~/.crew/contexts/` are mounted read-write. Runs `claude --agent crew-maintain`. Renders every context again when it exits. |
-| `crew --shell …` | The same jail with `bash` in place of Claude Code. |
+| `crew-claude [dir]` | Resolve `realpath`. Find the context: on first use take the only one or ask, then store it. Render `build/<context>/`. Check the login (below). Start the jail with the mounts in §3. Run `claude --agent crew-lead` in `<project>`. |
+| `crew-claude --context <name> [dir]` | Bind the project to another context, then start. |
+| `crew-claude --login [--context <name>]` | Start a jail with no project and run `claude auth login` in it. Use this for the first login and for renewal. |
+| `crew-claude --maintain [--context <name>]` | No project mounted. The harness and all of `~/.crew-claude/memory/` and `~/.crew-claude/contexts/` are mounted read-write. Runs `claude --agent crew-maintain`. Renders every context again when it exits. |
+| `crew-claude --shell …` | The same jail with `bash` in place of Claude Code. |
 
 - **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail
-  [auth]. With no login, it tells you to run `crew --login`, or to run `/login` in the session. When the
+  [auth]. With no login, it tells you to run `crew-claude --login`, or to run `/login` in the session. When the
   `Sign-in ends` date is less than 7 days away, it prints a warning. It never blocks a start.
-- **Harness.** The package owns the harness (SPEC-A model). The copy in `~/.crew/shared/` carries a stamp: the Crew
-  version and a digest of the packaged files. When the stamp differs from the package, the launcher replaces the
-  whole copy without asking. A change that should last goes into the Crew repository. Your context files and your
-  memory live outside the harness, so updates never touch them.
-- **Render.** The launcher builds `build/<context>/` from the harness and the context file:
+- **Harness.** The package owns the harness (SPEC-A model). The copy in `~/.crew-claude/shared/` carries a stamp:
+  the Crew version and a digest of the packaged files. When the stamp differs from the package, the launcher
+  replaces the whole copy without asking. A change that should last goes into the crew-claude repository. Your
+  context files and your memory live outside the harness, so updates never touch them.
+- **Render.** The launcher builds `build/<context>/etc/` from the harness and the context file:
   - each agent file in §5 is a prompt from `prompts/` plus the frontmatter for its role and tier;
-  - `managed-settings.json` comes from the harness, and the context's `settings` are merged on top.
-  The launcher renders before each start, and `crew --maintain` renders when it exits. The launch stops if the
-  context gives no model to a tier that an agent uses.
+  - `managed-settings.json` comes from the harness, and the context's `settings` are merged on top;
+  - `CLAUDE.md` is the harness file with `AGENTS.md` inserted (§7);
+  - `hooks/` and `skills/` are copied.
+
+  The launcher renders before each start, and `crew-claude --maintain` renders when it exits. The launch stops if
+  the context gives no model to a tier that an agent uses.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
   ripgrep, jq, build tools, Python and Node, Claude Code pinned to a version of at least 2.1.321 (the first with
-  Fable 5.2 [fable]), a pinned Tokensave, and the toolchains your projects need. Auto-update is off. A new Claude
-  Code version means a new Crew version.
-- **Jail.** `docker run --rm --init`, named `crew-<slug>`. The slug is `<dir name>-<first 8 hex digits of the
+  Fable 5.2 [fable]), a pinned Tokensave, and a pinned Go **[D16]**. Auto-update is off. A new Claude Code
+  version means a new Crew version.
+- **Jail.** `docker run --rm --init`, named `crew-claude-<slug>`. The slug is `<dir name>-<first 8 hex digits of the
   SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
   non-root user, has `--cap-drop=ALL`, has `no-new-privileges`, and has a 1024-process limit. It gets 3/8 of the
   host's CPUs and half of its memory.
@@ -128,7 +143,8 @@ needed on the host.
 ## 5. Agents and models
 
 Every agent is a Claude Code subagent file: YAML frontmatter, and a body that holds the prompt [subagents]. All
-names start with `crew-`, because a project's `.claude/agents/` overrides a user agent of the same name.
+names start with `crew-`. The files are in the managed scope **[D13]**, which ranks above every other agent
+scope.
 
 ### 5.1 Tiers (Claude's replacement for labs)
 
@@ -158,7 +174,7 @@ names start with `crew-`, because a project's `.claude/agents/` overrides a user
 
 | Agent | Runs as | Model | Tools |
 |---|---|---|---|
-| `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew/**`. |
+| `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
 | `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
 | `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
 | `crew-judge-top` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
@@ -205,7 +221,7 @@ level and the agents.
 
 ### 6.2 Coding
 
-1. **Plan.** Read `~/.crew/preferences.md` and the relevant notes. Choose the level. Ask only for
+1. **Plan.** Read `~/.crew-claude/preferences.md` and the relevant notes. Choose the level. Ask only for
    what is missing and needed, and remember the answer.
 2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, and for each attempt
    `git worktree add -b crew-tmp/<run>/<n> "$run/<n>" "$base"`. If this fails (no repository, no commit), say why
@@ -231,7 +247,7 @@ level and the agents.
    - With nothing deliverable, create no branch, leave every worktree and branch in place, and report where they
      are.
 8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and
-   anything left behind. Append one line to `~/.crew/runs.jsonl`: `date`, `repo`, `context`, `type`,
+   anything left behind. Append one line to `~/.crew-claude/runs.jsonl`: `date`, `repo`, `context`, `type`,
    `level`, `attempts` (worker model, reviewer model, verdict), `judge_model`, `outcome`, `branch`.
    If something reusable came up, write one note.
 
@@ -253,11 +269,11 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 
 | Path in the jail | Content | Loaded |
 |---|---|---|
-| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then your rules for AI agents, in full **[D9]**. It imports `@~/.crew/preferences.md`. | Every session, including subagents |
-| `~/.claude/skills/` | The skills the package ships | On demand |
-| `~/.crew/preferences.md` | Habits for this context, one line each, under 50 lines | Every session, through the import |
-| `~/.crew/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
-| `~/.crew/runs.jsonl` | One line per run, used to judge which tier earns its place | By you |
+| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then your rules for AI agents, in full **[D9]**: the package's `AGENTS.md` **[D15]**. It imports `@~/.crew-claude/preferences.md`. | Every session, including subagents |
+| `/etc/claude-code/.claude/skills/` | The skills the package ships **[D13]** | On demand |
+| `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every session, through the import |
+| `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
+| `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | By you |
 
 - A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file, so the project's rules apply to the
   project [memory].
@@ -267,7 +283,7 @@ default the reviewer runs whatever checks the repository has, and the summary sa
   There is no special tool and no filter.
 - Always-loaded text stays short. Long context files raise cost without improving success [R1]. Your own rules are
   the exception, by decision.
-- Tidying (merging duplicates, dropping stale notes, promoting a lesson) happens in a `crew --maintain` session.
+- Tidying (merging duplicates, dropping stale notes, promoting a lesson) happens in a `crew-claude --maintain` session.
 
 ## 8. Accepted risks
 
@@ -317,8 +333,9 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 11. When nothing is approved, no branch is created, every attempt stays available to inspect, and the report names
     the next level.
 12. A repository's `.claude/settings.json` that sets `"permissions": {"allow": ["*"]}` or another model does not
-    change the agents, the tiers or the rules.
-13. `crew --maintain` can change a context's tier model and a memory file. A running jail picks up the change in
+    change the agents, the tiers or the rules. Its `.claude/agents/crew-lead.md`, its hooks and its skills do not
+    load. Its `.mcp.json` servers do **[D14]**.
+13. `crew-claude --maintain` can change a context's tier model and a memory file. A running jail picks up the change in
     its next session.
 
 ## 10. Open items (to test on your machine)
@@ -328,14 +345,12 @@ Verified only in the docs so far. A run on your host must confirm each one:
 1. **Shared config directory across containers.** Two jails write `.claude.json` and refresh the login at the same
    time, with no corruption and no second login.
 2. **Login inside the jail.** With no browser in the jail, the login URL plus the pasted code works [devcontainer].
-3. **Agents directory mounted read-only** inside the read-write config directory. Claude Code reads it and does not
-   try to write to it.
-4. **Managed agents.** Is there a managed scope for subagents on Linux? It would stop a project from overriding a
-   `crew-*` agent. The docs list "managed settings" as the top scope but give no path [subagents]. Until this is
-   confirmed, a hostile repository can shadow a crew agent.
+3. **Managed agents and skills [D13].** Claude Code loads the `crew-*` agents and the skills from
+   `/etc/claude-code/.claude/`, and `claude --agent crew-lead` starts the managed agent.
+4. **Locks [D14].** A repository's agents, hooks and skills do not load, and its `.mcp.json` servers do.
 5. **`Agent(...)` allowlist** with the eight agent names, and denying `general-purpose`, `Explore`, `Plan` and
    `fork`.
-6. **`@~/.crew/preferences.md` import** from the managed `CLAUDE.md`.
+6. **`@~/.crew-claude/preferences.md` import** from the managed `CLAUDE.md`.
 7. **Level choice.** Run a fixed set of prompts ten times with each candidate lead model (Sonnet 5.5, Opus 5.5).
    Count the levels chosen and any skipped or reordered steps. This decides the lead model.
 8. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
@@ -347,6 +362,7 @@ Verified only in the docs so far. A run on your host must confirm each one:
 - [subagents] Subagents: https://code.claude.com/docs/en/sub-agents
 - [model-config] Model configuration: https://code.claude.com/docs/en/model-config
 - [settings] Settings and precedence: https://code.claude.com/docs/en/settings
+- [managed] Managed settings: https://code.claude.com/docs/en/managed-settings
 - [memory] CLAUDE.md and memory: https://code.claude.com/docs/en/memory
 - [permission-modes] Permission modes: https://code.claude.com/docs/en/permission-modes
 - [commands] Commands (`/usage`): https://code.claude.com/docs/en/commands
