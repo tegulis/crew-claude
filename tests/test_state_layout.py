@@ -39,6 +39,8 @@ def test_the_places_of_lasting_state():
     assert str(home.memory("default")) == "/state/memory/default"
     assert str(home.jail_home("api-12345678")) == "/state/homes/api-12345678"
     assert str(home.worktrees("api-12345678")) == "/state/wt/api-12345678"
+    # Versions before 0.6.0. Projects that start later still copy their sessions from it.
+    assert str(home.legacy_config("default")) == "/state/claude/default"
 
 
 def _mounts(argv):

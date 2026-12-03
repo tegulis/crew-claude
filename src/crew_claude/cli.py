@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 
 import click
 
-from . import CrewError, __version__, contexts, harness, image, jail, login, repository
+from . import CrewError, __version__, contexts, harness, image, jail, legacy, login, repository
 from .paths import MAINTAIN_CONFIG, Home, slug_for
 from .render import render, render_all
 
@@ -35,11 +36,6 @@ def main(directory: Path | None, requested: str | None, do_login: bool, maintain
         home = Home.from_env()
         harness.install(home)
         contexts.ensure_default(home)
-        if home.unused_config.is_dir():
-            _warn(
-                f"{home.unused_config} is not used any more: each project has its own Claude login under "
-                f"{home.root / 'config'}. Remove {home.unused_config} when you no longer need its session history."
-            )
 
         project = (directory or Path.cwd()).resolve()
         if do_login:
@@ -72,6 +68,7 @@ def _project(home: Home, project: Path, requested: str | None, shell: bool) -> i
             f"`docker exec -it {container} bash` opens a shell in it."
         )
     jail.prepare(home, name, slug)
+    _take_legacy(home, name, slug, str(project))
     host = jail.Host.probe(project)
     renew = f"Log in with `crew-claude --login {project}` or with /login in the session."
     _warn(login.status(home, name, slug, tag, host, f"the project {project} in the context '{name}'", renew))
@@ -89,6 +86,7 @@ def _maintain(home: Home, requested: str | None, shell: bool) -> int:
     if jail.is_running("crew-claude-maintain"):
         raise CrewError("A maintain session is running already (container crew-claude-maintain).")
     jail.prepare(home, name, MAINTAIN_CONFIG)
+    _take_legacy(home, name, MAINTAIN_CONFIG, jail.STATE)
     host = jail.Host.probe()
     subject = f"the maintain session of the context '{name}'"
     _warn(login.status(home, name, MAINTAIN_CONFIG, tag, host, subject, "Log in with /login in the session."))
@@ -104,8 +102,17 @@ def _login(home: Home, project: Path, requested: str | None) -> int:
     slug, name = _bind(home, project, requested)
     tag = image.ensure()
     jail.prepare(home, name, slug)
+    # The project is logged in anew, so the old login stays for another project.
+    _take_legacy(home, name, slug, str(project), take_login=False)
     command = ("claude", "auth", "login")
     return _run(jail.account_jail(home, name, slug, tag, jail.Host.probe(), command, f"crew-claude-login-{slug}"))
+
+
+def _take_legacy(home: Home, context: str, name: str, cwd: str, take_login: bool = True) -> None:
+    """The sessions, and maybe the login, that a version before 0.6.0 kept for this config directory."""
+    users = partial(jail.mounting, home.legacy_config(context))
+    for message in legacy.migrate(home, context, name, cwd, users, take_login):
+        _warn(message)
 
 
 def _choose(home: Home, purpose: str) -> str:

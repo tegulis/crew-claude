@@ -50,15 +50,19 @@ class Home:
         """The rendered directory that a jail mounts at `/etc/claude-code`."""
         return self.root / "build" / context / "etc"
 
+    def config_root(self, context: str) -> Path:
+        """The config directories of a context. No jail mounts this directory itself."""
+        return self.root / "config" / context
+
     def config(self, context: str, name: str) -> Path:
         """The Claude Code config directory of a project (`name` is its slug) or of the maintain session
         (`MAINTAIN_CONFIG`) in a context. It holds the login, `.claude.json` and the session history."""
-        return self.root / "config" / context / name
+        return self.config_root(context) / name
 
-    @property
-    def unused_config(self) -> Path:
-        """Where versions before 0.6.0 kept one Claude Code config directory per context, shared by its jails."""
-        return self.root / "claude"
+    def legacy_config(self, context: str) -> Path:
+        """Where versions before 0.6.0 kept one Claude Code config directory per context, shared by its jails.
+        Projects copy their sessions from it (`legacy`)."""
+        return self.root / "claude" / context
 
     @property
     def memory_root(self) -> Path:

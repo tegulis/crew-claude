@@ -76,8 +76,9 @@ Everything is under `~/.crew-claude`, or under the directory `CREW_CLAUDE_HOME` 
 memory, the worktrees of runs, and the private home of each jail. SPEC §3 has the layout.
 
 Versions before 0.6.0 kept one login per context in `~/.crew-claude/claude/<context>/`, shared by every project.
-crew-claude no longer reads that directory and names it at each start until you remove it. Each project logs in
-once, and the session histories in that directory stay there.
+Each project copies its session history from there once, at its first start when no jail of such a version runs,
+and the first project of a context to start without a login takes that login. The others log in once each. Keep
+the directory until every project has started once with this version (SPEC §3).
 
 ## Risks
 
@@ -102,5 +103,6 @@ Tokensave tools runs where the version the image pins is installed, and is skipp
 | `agents`, `render` | the agent table, and the rendering of `build/<context>/etc/` |
 | `image`, `image/` | the Dockerfile and the build |
 | `jail`, `login` | the `docker run` command of each jail, and the login check |
+| `legacy` | what a project takes from the config directory of versions before 0.6.0 |
 | `repository` | the parts of a project's `.git` that its jail gets read-only |
 | `cli` | the command |
