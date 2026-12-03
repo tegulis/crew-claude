@@ -1,0 +1,12 @@
+#!/bin/sh
+# Entry of a project jail: bring Tokensave's index of the project up to date, then run the command.
+# The index is under $TOKENSAVE_STATE_DIR in the jail's home, so the checkout stays as it is.
+# A failure of Tokensave never stops the session.
+
+# `tokensave sync` exits with 0 when the project has no index, so its message tells the two cases apart.
+if ! [ -d "$TOKENSAVE_STATE_DIR/projects" ] || tokensave sync </dev/null 2>&1 | grep -q "no TokenSave index"; then
+    echo "Tokensave indexes the project." >&2
+    tokensave init --no-git-hook </dev/null >/dev/null 2>&1 || true
+fi
+
+exec "$@"

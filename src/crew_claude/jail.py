@@ -1,0 +1,198 @@
+"""The `docker run` command of each kind of jail (SPEC §3 and §4).
+
+A jail gets exactly the mounts and the variables named here. Docker passes no host variable on its own, so an
+`ANTHROPIC_API_KEY` of the host never reaches a jail.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import CrewError
+from .paths import Home
+
+JAIL_HOME = "/home/crew"
+CONFIG = f"{JAIL_HOME}/.claude"
+STATE = f"{JAIL_HOME}/.crew-claude"
+"""The memory of the context in a project jail, and the user's state in a maintain jail."""
+ETC = "/etc/claude-code"
+TOKENSAVE_STATE = f"{JAIL_HOME}/.tokensave-state"
+
+PIDS_LIMIT = 1024
+PASSED_ON = ("TERM", "COLORTERM")
+"""Host variables a jail inherits, so that Claude Code draws for the user's terminal."""
+
+
+@dataclass(frozen=True)
+class Mount:
+    source: Path
+    target: str
+    readonly: bool = False
+
+    def spec(self) -> str:
+        if "," in f"{self.source}{self.target}":
+            raise CrewError(f"Docker cannot mount a path that contains a comma: {self.source}")
+        return f"type=bind,source={self.source},target={self.target}" + (",readonly" if self.readonly else "")
+
+
+@dataclass(frozen=True)
+class Host:
+    """The facts of the host that shape a jail."""
+
+    cpus: float
+    memory: int
+    git_name: str = ""
+    git_email: str = ""
+    terminal: tuple[tuple[str, str], ...] = ()
+
+    @classmethod
+    def probe(cls, repository: Path | None = None) -> Host:
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        terminal = tuple((name, os.environ[name]) for name in PASSED_ON if os.environ.get(name))
+        name = _git_config(repository, "user.name") if repository else ""
+        email = _git_config(repository, "user.email") if repository else ""
+        return cls(os.cpu_count() or 1, memory, name, email, terminal)
+
+
+def _git_config(repository: Path, key: str) -> str:
+    """The effective value for the repository: its own configuration, then the user's, then the system's."""
+    found = subprocess.run(["git", "-C", str(repository), "config", "--get", key], capture_output=True, text=True)
+    return found.stdout.strip() if found.returncode == 0 else ""
+
+
+@dataclass(frozen=True)
+class Jail:
+    image: str
+    mounts: tuple[Mount, ...]
+    env: dict[str, str]
+    workdir: str
+    command: tuple[str, ...]
+    host: Host
+    name: str | None = None
+
+    def argv(self, interactive: bool = True, tty: bool = True) -> list[str]:
+        """A session is interactive, on a terminal when the launcher has one. A captured command is neither."""
+        argv = ["docker", "run", "--rm", "--init"]
+        argv += ["--interactive"] if interactive else []
+        argv += ["--tty"] if interactive and tty else []
+        argv += ["--name", self.name] if self.name else []
+        argv += ["--cap-drop=ALL", "--security-opt=no-new-privileges", f"--pids-limit={PIDS_LIMIT}"]
+        # 3/8 of the host's CPUs and half of its memory.
+        argv += [f"--cpus={self.host.cpus * 3 / 8:g}", f"--memory={self.host.memory // 2}"]
+        argv += ["--workdir", self.workdir]
+        for mount in self.mounts:
+            argv += ["--mount", mount.spec()]
+        for key, value in self.env.items():
+            argv += ["--env", f"{key}={value}"]
+        return [*argv, self.image, *self.command]
+
+
+def container_name(slug: str) -> str:
+    return f"crew-claude-{slug}"
+
+
+def _base_env(context: str, host: Host) -> dict[str, str]:
+    return {
+        "CLAUDE_CONFIG_DIR": CONFIG,
+        "DISABLE_AUTOUPDATER": "1",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+        "CREW_CONTEXT": context,
+        **dict(host.terminal),
+    }
+
+
+def _account_mounts(home: Home, context: str) -> tuple[Mount, ...]:
+    """The login of the context and crew's managed scope. Every jail has both."""
+    return (Mount(home.claude(context), CONFIG), Mount(home.etc(context), ETC, readonly=True))
+
+
+def project_jail(
+    home: Home, context: str, project: Path, slug: str, image: str, host: Host, command: tuple[str, ...]
+) -> Jail:
+    worktrees = home.worktrees(slug)
+    _check_project(home, project, worktrees)
+
+    mounts = [Mount(project, str(project))]
+    git = project / ".git"
+    if git.is_dir():
+        # An agent cannot change the repository's configuration or plant a hook that runs on the host.
+        mounts += [Mount(path, str(path), readonly=True) for path in (git / "config", git / "hooks") if path.exists()]
+    mounts += [
+        Mount(worktrees, str(worktrees)),
+        Mount(home.jail_home(slug), JAIL_HOME),
+        *_account_mounts(home, context),
+        Mount(home.memory(context), STATE),
+    ]
+
+    env = _base_env(context, host) | {
+        "CREW_SLUG": slug,
+        "CREW_WT_DIR": str(worktrees),
+        "TOKENSAVE_STATE_DIR": TOKENSAVE_STATE,
+    }
+    if host.git_name:
+        env |= {"GIT_AUTHOR_NAME": host.git_name, "GIT_COMMITTER_NAME": host.git_name}
+    if host.git_email:
+        env |= {"GIT_AUTHOR_EMAIL": host.git_email, "GIT_COMMITTER_EMAIL": host.git_email}
+
+    return Jail(image, tuple(mounts), env, str(project), ("crew-enter", *command), host, container_name(slug))
+
+
+def _check_project(home: Home, project: Path, worktrees: Path) -> None:
+    if project == home.root or home.root in project.parents or project in home.root.parents:
+        raise CrewError(
+            f"{project} holds or lies in crew-claude's state directory {home.root}, "
+            "where the logins of every context are. Start crew-claude in a project outside it."
+        )
+    for path in (project, worktrees):
+        for reserved in (JAIL_HOME, ETC):
+            if str(path) == reserved or Path(reserved) in path.parents:
+                raise CrewError(
+                    f"{path} would be mounted at its own path, and the jail keeps {reserved} for itself. "
+                    "Move the project, or set CREW_CLAUDE_HOME to a directory outside it."
+                )
+
+
+def maintain_jail(home: Home, context: str, image: str, host: Host, command: tuple[str, ...]) -> Jail:
+    """No project. The harness, every context's memory and the context files are writable."""
+    mounts = (
+        *_account_mounts(home, context),
+        Mount(home.shared, f"{STATE}/shared"),
+        Mount(home.memory_root, f"{STATE}/memory"),
+        Mount(home.contexts, f"{STATE}/contexts"),
+    )
+    return Jail(image, mounts, _base_env(context, host), STATE, command, host, "crew-claude-maintain")
+
+
+def account_jail(home: Home, context: str, image: str, host: Host, command: tuple[str, ...], name: str | None) -> Jail:
+    """No project and no memory: for `claude auth login` and `claude auth status`."""
+    return Jail(image, _account_mounts(home, context), _base_env(context, host), JAIL_HOME, command, host, name)
+
+
+def prepare(home: Home, context: str, slug: str | None = None) -> None:
+    """Create the host directories a jail mounts. Docker would create a missing one as root."""
+    home.claude(context).mkdir(parents=True, exist_ok=True, mode=0o700)
+    memory = home.memory(context)
+    (memory / "notes").mkdir(parents=True, exist_ok=True)
+    for name in ("preferences.md", "runs.jsonl"):
+        (memory / name).touch()
+    if slug:
+        home.worktrees(slug).mkdir(parents=True, exist_ok=True)
+        jail_home = home.jail_home(slug)
+        for mount_point in (CONFIG, STATE):
+            (jail_home / Path(mount_point).relative_to(JAIL_HOME)).mkdir(parents=True, exist_ok=True)
+
+
+def is_running(name: str) -> bool:
+    """Whether a container of this name runs. A stopped leftover of that name is removed."""
+    found = subprocess.run(
+        ["docker", "container", "inspect", "--format", "{{ .State.Running }}", name], capture_output=True, text=True
+    )
+    if found.returncode != 0:
+        return False
+    if found.stdout.strip() == "true":
+        return True
+    subprocess.run(["docker", "rm", name], capture_output=True)
+    return False

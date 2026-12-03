@@ -66,7 +66,7 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   /home/crew/.crew-claude         ← memory/<context>              rw
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
-       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
+       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, TOKENSAVE_STATE_DIR, TERM and COLORTERM of your terminal
   never in env: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN
 ```
 
@@ -112,7 +112,7 @@ needed on the host.
 | `crew-claude [dir]` | Resolve `realpath`. Find the context: on first use take the only one or ask, then store it. Render `build/<context>/`. Check the login (below). Start the jail with the mounts in §3. Run `claude --agent crew-lead` in `<project>`. |
 | `crew-claude --context <name> [dir]` | Bind the project to another context, then start. |
 | `crew-claude --login [--context <name>]` | Start a jail with no project and run `claude auth login` in it. Use this for the first login and for renewal. |
-| `crew-claude --maintain [--context <name>]` | No project mounted. The harness and all of `~/.crew-claude/memory/` and `~/.crew-claude/contexts/` are mounted read-write. Runs `claude --agent crew-maintain`. Renders every context again when it exits. |
+| `crew-claude --maintain [--context <name>]` | No project mounted. The harness and all of `~/.crew-claude/memory/` and `~/.crew-claude/contexts/` are mounted read-write, as `shared/`, `memory/` and `contexts/` under the jail's `~/.crew-claude`. Runs `claude --agent crew-maintain`. Renders every context again when it exits. |
 | `crew-claude --shell …` | The same jail with `bash` in place of Claude Code. |
 
 - **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail
@@ -132,15 +132,19 @@ needed on the host.
   The launcher renders before each start, and `crew-claude --maintain` renders when it exits. The launch stops if
   the context gives no model to a tier that an agent uses.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
-  ripgrep, jq, build tools, Python and Node, Claude Code pinned to a version of at least 2.1.321 (the first with
-  Fable 5.2 [fable]), a pinned Tokensave, and a pinned Go **[D16]**. Auto-update is off. A new Claude Code
-  version means a new Crew version.
-- **Jail.** `docker run --rm --init`, named `crew-claude-<slug>`. The slug is `<dir name>-<first 8 hex digits of the
-  SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
+  ripgrep, jq, build tools, Python with uv, Node, Claude Code pinned to a version of at least 2.1.321 (the first
+  with Fable 5.2 [fable]), a pinned Tokensave, and a pinned Go **[D16]**. Downloads are checked against pinned
+  SHA-256 sums. Auto-update is off. A new Claude Code version means a new Crew version. The image creates the
+  user `crew` with your uid and gid and records them in a label, so it is built on your machine, and built again
+  for another user.
+- **Jail.** `docker run --rm --init`, named `crew-claude-<slug>`. The slug is `<dir name>-<first 8 hex digits of
+  the SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
   non-root user, has `--cap-drop=ALL`, has `no-new-privileges`, and has a 1024-process limit. It gets 3/8 of the
-  host's CPUs and half of its memory.
+  host's CPUs and half of its memory. A project that holds the state directory or lies in it is refused, because
+  the logins of every context are there.
 - **Tokensave** runs as an MCP server in the jail. `crew-lead` declares it in its frontmatter, and its subagents
-  inherit it. Its index is kept in the jail's home, outside the checkout.
+  inherit it. Its index is kept in the jail's home, outside the checkout (`TOKENSAVE_STATE_DIR`). The entry script
+  of a project jail, `crew-enter`, builds or updates the index before the session starts.
 
 ## 5. Agents and models
 
