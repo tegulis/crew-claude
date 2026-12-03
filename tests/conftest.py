@@ -26,6 +26,9 @@ elif argv[:2] == ["container", "inspect"]:
         sys.exit(1)
     print("true" if running else "false")
 elif argv[0] == "build":
+    if state["build_status"] == 0 and (state["builder_stores_images"] or "--load" in argv):
+        state["image_user"] = next(arg.split("=", 1)[1] for arg in argv if arg.startswith("crew-claude.user="))
+        json.dump(state, open(state_file, "w"))
     sys.exit(state["build_status"])
 elif argv[0] == "run" and argv[-3:] == ["auth", "status", "--text"]:
     print(state["auth_text"])
@@ -43,6 +46,7 @@ class Docker:
             image_user=f"{os.getuid()}:{os.getgid()}",
             containers={},
             build_status=0,
+            builder_stores_images=True,
             auth_text="Logged in with a Claude account\nSign-in ends: between 2099-01-01 and 2099-01-04 (2099-01-04T00:00:00.000Z)",
             auth_status=0,
             run_status=0,

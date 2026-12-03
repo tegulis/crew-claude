@@ -33,15 +33,26 @@ def ensure() -> str:
     """
     check_host()
     user = host_user()
-    template = '{{ index .Config.Labels "%s" }}' % USER_LABEL
-    found = subprocess.run(["docker", "image", "inspect", "--format", template, TAG], capture_output=True, text=True)
-    if found.returncode == 0 and found.stdout.strip() == user:
+    if _stored_for() == user:
         return TAG
 
     uid, gid = user.split(":")
     print(f"Building the image {TAG}. The first build takes a few minutes.", flush=True)
-    build = ["docker", "build", "--tag", TAG, "--label", f"{USER_LABEL}={user}"]
+    # A builder with the docker-container driver keeps the result in its cache unless it is told to load it.
+    build = ["docker", "build", "--load", "--tag", TAG, "--label", f"{USER_LABEL}={user}"]
     build += ["--build-arg", f"UID={uid}", "--build-arg", f"GID={gid}", str(CONTEXT)]
     if subprocess.run(build).returncode != 0:
         raise CrewError(f"The image {TAG} could not be built. The output of `docker build` is above.")
+    if _stored_for() != user:
+        raise CrewError(
+            f"The image {TAG} was built, and Docker's image store does not hold it. "
+            "Check the builder with `docker buildx ls`: `docker buildx use default` selects the one that stores images."
+        )
     return TAG
+
+
+def _stored_for() -> str | None:
+    """The user the image in Docker's image store was built for, or None when the store has no such image."""
+    template = '{{ index .Config.Labels "%s" }}' % USER_LABEL
+    found = subprocess.run(["docker", "image", "inspect", "--format", template, TAG], capture_output=True, text=True)
+    return found.stdout.strip() if found.returncode == 0 else None
