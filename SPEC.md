@@ -1,0 +1,364 @@
+# SPEC: crew-claude, jailed Claude Code agent teams on a Max subscription
+
+> **Status: FINAL.** Built on SPEC-A, with parts of SPEC-B, rewritten for Claude Code. Greg's decisions:
+> **[D1]** one Docker jail per project, **[D2]** one shared config directory per context, **[D3]** the SPEC-A ladder
+> on Claude models, shifted up so coding starts at Sonnet, **[D4]** one context per Claude account, **[D5]** no quota guard. **[D6]** to **[D11]** follow
+> the recommendations in `REVIEW.md`, which also compares A and B.
+
+A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
+code yet.
+
+## 1. Goal
+
+A team of AI "junior developers" that you can point at any project on your Linux machine, for personal or company
+work. The team runs only on Claude models, through the `claude` CLI and a Claude Max login.
+
+- `crew-lead` decides how much each task needs: an answer, one worker, or two competing workers.
+- Code is never delivered without review. A stronger model reviews each attempt. When there are two attempts, a
+  model that took no part in the run picks one.
+- Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model.
+- You log in once per account. Every project, new or running, uses that login **[D2]**.
+- Work happens in Git worktrees outside the repository, inside a container jail per project. Crew writes nothing
+  of its own into a repository.
+- Each context (personal, company) has its own Claude account, settings and memory **[D4]**.
+
+## 2. Non-goals
+
+- No fork, plugin or wrapper of Claude Code. Crew runs the stock `claude` CLI.
+- No Agent SDK. No Anthropic API keys and no API billing.
+- No agent teams. They are experimental, and subagents are enough.
+- No Docker inside jails, no egress allowlist, no enterprise sandboxing.
+- No cost or quota tracking **[D5]**. `crew-lead` ignores the Max quota. Runs stop when Claude Code reaches the
+  limit [plan].
+- No pushing, no PR creation, no issue queue, no multi-user features.
+- No guarantees enforced by code inside the jail. Flow rules are prompts. The hard boundaries are mounts, which
+  login is present, and tool lists.
+
+## 3. Architecture
+
+```
+HOST
+├─ ~/.crew/claude/<context>/          CLAUDE CONFIG DIR of the context: .credentials.json (the login),
+│                                     .claude.json, settings.json, session history (projects/<path>/)
+├─ ~/.crew/contexts/<context>.json    yours: model per tier, effort per role, extra settings
+├─ ~/.crew/projects/<slug>            one line: the project's context
+├─ ~/.crew/shared/                    HARNESS (owned by the package): CLAUDE.md, managed-settings.json,
+│                                     prompts/{lead,maintain,worker,reviewer,judge}.md, hooks/,
+│                                     skills/
+├─ ~/.crew/build/<context>/           rendered by the launcher from the harness and the context file:
+│     ├─ etc/                         managed-settings.json, CLAUDE.md
+│     └─ agents/                      crew-*.md (one file for each role and tier)
+├─ ~/.crew/memory/<context>/          preferences.md, notes/, runs.jsonl
+├─ ~/.crew/homes/<slug>/              private home of each project (caches, tokensave index)
+└─ ~/.crew/wt/<slug>/                 run directories: worktrees, research answers
+
+JAIL (one for each project; user `crew` with your host uid and gid)
+  <project>                       (same host path)                rw
+  <project>/.git/config, hooks    (same host path)                ro  (when .git is a directory)
+  ~/.crew/wt/<slug>               (same host path)                rw
+  /home/crew                      ← homes/<slug>                  rw
+  /home/crew/.claude              ← claude/<context>              rw  (the shared login)
+  /home/crew/.claude/agents       ← build/<context>/agents        ro
+  /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount)
+  /home/crew/.crew                ← memory/<context>              rw
+  env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
+       GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
+       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
+  never in env: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN
+```
+
+- **`CREW_HOME`** sets another directory in place of `~/.crew`, for example to compare two versions of Crew.
+- **Context** means one Claude account, one context file and one memory directory **[D4]**. A context exists when
+  `contexts/<context>.json` exists. The package ships `default`. You create any other context, for example
+  `company`.
+- **Single login [D2].** `claude/<context>/` is the Claude Code config directory of the context. It is mounted
+  read-write into every jail of that context, and `CLAUDE_CONFIG_DIR` points to it. A `/login` in any jail writes
+  `.credentials.json` there, so every running and future jail of the context uses it, and so does a project you
+  open for the first time. Each account renews in one place. Same-path mounts give each project its own folder
+  under `projects/`, so session histories do not mix. This is the method the Claude Code docs give for several
+  accounts on one machine [auth].
+- **Managed scope is crew's.** In the jail, `/etc/claude-code/managed-settings.json` and `/etc/claude-code/CLAUDE.md`
+  rank above every user and project file [settings][memory]. A repository's `.claude/settings.json` cannot change
+  crew's rules. This replaces OpenCode's system config from SPEC-A.
+- **No API billing.** Managed settings set `"forceLoginMethod": "claudeai"`. With it, Claude Code refuses to start
+  when `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper` is present [auth]. The launcher also leaves
+  these variables out of the jail.
+- **Directory mounts for rendered files.** `etc/` and `agents/` are mounted as directories. A single-file bind
+  mount keeps serving the old file after the file is replaced, so running jails would miss changes (SPEC-A §3).
+- **Same-path mounts.** `<project>` and `~/.crew/wt/<slug>` are mounted at their real host paths, so worktree paths
+  work on the host and in the jail.
+- **Git identity.** The launcher reads your effective `user.name` and `user.email` for the repository and sets the
+  `GIT_*` variables. If you have no identity, `git commit` fails and `crew-lead` asks you for one.
+
+## 4. Launcher
+
+Python with Click, installed as the command `crew`. It needs Docker and Git on the host. Claude Code is not
+needed on the host.
+
+| Command | Behaviour |
+|---|---|
+| `crew [dir]` | Resolve `realpath`. Find the context: on first use take the only one or ask, then store it. Render `build/<context>/`. Check the login (below). Start the jail with the mounts in §3. Run `claude --agent crew-lead` in `<project>`. |
+| `crew --context <name> [dir]` | Bind the project to another context, then start. |
+| `crew --login [--context <name>]` | Start a jail with no project and run `claude auth login` in it. Use this for the first login and for renewal. |
+| `crew --maintain [--context <name>]` | No project mounted. The harness and all of `~/.crew/memory/` and `~/.crew/contexts/` are mounted read-write. Runs `claude --agent crew-maintain`. Renders every context again when it exits. |
+| `crew --shell …` | The same jail with `bash` in place of Claude Code. |
+
+- **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail
+  [auth]. With no login, it tells you to run `crew --login`, or to run `/login` in the session. When the
+  `Sign-in ends` date is less than 7 days away, it prints a warning. It never blocks a start.
+- **Harness.** The package owns the harness (SPEC-A model). The copy in `~/.crew/shared/` carries a stamp: the Crew
+  version and a digest of the packaged files. When the stamp differs from the package, the launcher replaces the
+  whole copy without asking. A change that should last goes into the Crew repository. Your context files and your
+  memory live outside the harness, so updates never touch them.
+- **Render.** The launcher builds `build/<context>/` from the harness and the context file:
+  - each agent file in §5 is a prompt from `prompts/` plus the frontmatter for its role and tier;
+  - `managed-settings.json` comes from the harness, and the context's `settings` are merged on top.
+  The launcher renders before each start, and `crew --maintain` renders when it exits. The launch stops if the
+  context gives no model to a tier that an agent uses.
+- **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
+  ripgrep, jq, build tools, Python and Node, Claude Code pinned to a version of at least 2.1.321 (the first with
+  Fable 5.2 [fable]), a pinned Tokensave, and the toolchains your projects need. Auto-update is off. A new Claude
+  Code version means a new Crew version.
+- **Jail.** `docker run --rm --init`, named `crew-<slug>`. The slug is `<dir name>-<first 8 hex digits of the
+  SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
+  non-root user, has `--cap-drop=ALL`, has `no-new-privileges`, and has a 1024-process limit. It gets 3/8 of the
+  host's CPUs and half of its memory.
+- **Tokensave** runs as an MCP server in the jail. Its index is kept in the jail's home, outside the checkout.
+
+## 5. Agents and models
+
+Every agent is a Claude Code subagent file: YAML frontmatter, and a body that holds the prompt [subagents]. All
+names start with `crew-`, because a project's `.claude/agents/` overrides a user agent of the same name.
+
+### 5.1 Tiers (Claude's replacement for labs)
+
+| Tier | Default model (alias → ID on Max) | Use |
+|---|---|---|
+| `fast` | `haiku` → Haiku 5.5 | workers for simple questions and research only, never coding |
+| `standard` | `sonnet` → Sonnet 5.5 | coding workers, reviewers of `fast` |
+| `frontier` | `opus` → Opus 5.5 | workers, reviewers of `standard` and `top` |
+| `top` | `fable` → Fable 5.2 | judge, reviewer of `frontier`, worker at level 5 only |
+
+- The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
+  [model-config].
+- Haiku does no coding. Anthropic reports that Haiku subagents for coding were "an alternative to lowering effort,
+  not better", and Haiku 5.5 scores 39.2% against Sonnet 5.5's 70.6% on Terminal-Bench 4.0 [cost-guide][haiku].
+- Fable is included on Max, but it uses quota faster and is capped at 50% of weekly use [fable]. Crew uses it as
+  the level 3 judge, the level 4 reviewer, and the level 5 worker, which runs only when you ask for it.
+- **Model rules (in place of lab rules).** These keep the SPEC-A rules [R5][R6] with models in place of labs:
+  - A reviewer is a different model from its worker, one tier above it. At level 5 there is no tier above `top`,
+    so `frontier` reviews.
+  - A judge is a model that neither wrote nor reviewed any attempt of the run. There is no exception.
+  - The judge never sees model names.
+- **Honest limit.** All tiers come from one lab. They share training data and style, so their errors are more
+  alike than errors across labs [R5]. Self-preference bias [R6] can also work across Claude models. Hidden names
+  and stronger reviewers reduce this, but less than SPEC-A's mix of labs does.
+
+### 5.2 Agents
+
+| Agent | Runs as | Model | Tools |
+|---|---|---|---|
+| `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew/**`. |
+| `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
+| `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
+| `crew-judge-top` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
+| `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
+
+- **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, workers
+  `medium`, reviewers `high`, judges `high`. The context file can change them.
+- **Shared prompts.** Workers, reviewers and judges share one prompt file for each role: `prompts/worker.md`,
+  `prompts/reviewer.md`, `prompts/judge.md`. The renderer copies a prompt into every tier file of that role.
+  Claude Code has no file include in frontmatter, so rendering does the job of OpenCode's `{file:…}`.
+- **Background.** Subagents that the lead starts run in the background by default, so two workers run in parallel
+  [subagents]. They cannot ask you questions, so an open question goes into their report.
+- **No nesting.** Workers, reviewers and judges have no `Agent` tool.
+- **Permissions [D6].** Sessions run in `bypassPermissions` mode. The jail is the boundary, as in SPEC-A. Deny
+  rules and hooks still apply in this mode [permission-modes]. Claude Code refuses this mode as root, and the jail
+  user is not root.
+- **Built-in agents** (`general-purpose`, `Explore`, `Plan`) are denied in managed settings, so the lead uses only
+  crew agents. Fork mode is off (`Agent(fork)` is denied), so the lead cannot clone itself instead of delegating.
+
+## 6. Flow
+
+`crew-lead` handles every prompt at the lowest level that fits it. Before it launches any agent, it names the
+level and the agents.
+
+### 6.1 Levels **[D3]**
+
+| Level | Who works | Lowest level for |
+|---|---|---|
+| 1 | `crew-lead` alone, or one `fast` worker | a simple question that is neither coding nor research |
+| 2 | one `fast` worker, `standard` reviewer | research |
+| 3 | two `standard` workers, a `frontier` reviewer each, `top` judge | coding |
+| 4 | one `frontier` worker, `top` reviewer | |
+| 5 | one `top` worker, `frontier` reviewer | only when you ask for it |
+
+- The two minimums always hold. Neither `crew-lead` nor a habit goes below them.
+- A level with two workers has a judge. Level 5 is the highest. It runs only when you name it or ask for Fable,
+  because Fable uses quota fastest.
+- The level rises when the task is hard, risky or ambiguous, or when you name a level or ask for more effort. A
+  question or research task of tiny complexity stays on `fast`. Coding never goes below level 3.
+- `crew-lead` never moves up a level on its own after a run. The report of a run that delivered nothing names the
+  next level.
+- Two workers of one run use the same model. Their attempts differ by sampling alone, so the lead gives each one
+  the same task with no hints.
+
+### 6.2 Coding
+
+1. **Plan.** Read `~/.crew/preferences.md` and the relevant notes. Choose the level. Ask only for
+   what is missing and needed, and remember the answer.
+2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, and for each attempt
+   `git worktree add -b crew-tmp/<run>/<n> "$run/<n>" "$base"`. If this fails (no repository, no commit), say why
+   and stop. Crew does not use Claude Code's `isolation: worktree` **[D7]**: it creates worktrees inside the
+   repository under `.claude/worktrees/`, branches from the default branch, and takes no branch name
+   [worktrees].
+3. **Implement.** Launch one worker for each attempt, in parallel. Give each the task, its worktree path and what
+   "done" means. A worker works only inside its worktree, runs the project's own checks, commits, and reports what
+   changed and what it is unsure about.
+4. **Review.** Launch a reviewer for each attempt with the task, the worktree path and `base`, but not the worker's
+   self-assessment. The reviewer reads the diff and runs the repository's checks itself. It returns `approve` or
+   `fix`, with findings by severity and the exact commands it ran, with their results.
+5. **Fix once.** On `fix`, send the findings to the same worker with `SendMessage` and its agent ID
+   [subagents]. Then the same reviewer checks again, also through `SendMessage`. If the attempt is still not
+   approved after one round, it cannot be delivered.
+6. **Judge.** Only when two attempts are approved. The judge gets the task, the attempts by number and their
+   reviews, but never agent or model names. It picks one or rejects both, with reasons.
+7. **Deliver.**
+   - Run `git branch <name> <commit>`, never with `-f`. If the name exists, ask for another one.
+   - Run `git worktree remove` on each attempt, never with `--force`, and delete this run's `crew-tmp` branches.
+     Whatever Git refuses to remove stays and is reported.
+   - Workers create no tags. `crew-lead` creates the tags that the project's rules ask for.
+   - With nothing deliverable, create no branch, leave every worktree and branch in place, and report where they
+     are.
+8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and
+   anything left behind. Append one line to `~/.crew/runs.jsonl`: `date`, `repo`, `context`, `type`,
+   `level`, `attempts` (worker model, reviewer model, verdict), `judge_model`, `outcome`, `branch`.
+   If something reusable came up, write one note.
+
+### 6.3 Research
+
+Research has the same shape without Git. The attempt directory holds the worker's answer as a file. Every claim has
+a URL and the date of its source, and the worker's own estimates are marked as estimates. The reviewer opens the
+sources. `crew-lead` changes no answer itself, because anything it added would be unreviewed. An answer that is not
+approved after the fix round is reported as not approved, with the open findings. With two attempts, the judge picks
+one or reports the disagreement.
+
+### 6.4 Habits are preferences, not modes
+
+"Branches here are named `feat/<task>`", "this repository's tests run only in CI, don't run them locally" and "ask
+me before creating the branch" are plain lines in `preferences.md`. `crew-lead` follows them and passes them on. By
+default the reviewer runs whatever checks the repository has, and the summary says what ran and what did not.
+
+## 7. Memory
+
+| Path in the jail | Content | Loaded |
+|---|---|---|
+| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then your rules for AI agents, in full **[D9]**. It imports `@~/.crew/preferences.md`. | Every session, including subagents |
+| `~/.claude/skills/` | The skills the package ships | On demand |
+| `~/.crew/preferences.md` | Habits for this context, one line each, under 50 lines | Every session, through the import |
+| `~/.crew/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
+| `~/.crew/runs.jsonl` | One line per run, used to judge which tier earns its place | By you |
+
+- A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file, so the project's rules apply to the
+  project [memory].
+- Claude Code's auto memory is off **[D8]** (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), so all memory stays in the
+  files above, where you can see and tidy it.
+- Agents write memory with ordinary tools: they append a line to `preferences.md` or create a file in `notes/`.
+  There is no special tool and no filter.
+- Always-loaded text stays short. Long context files raise cost without improving success [R1]. Your own rules are
+  the exception, by decision.
+- Tidying (merging duplicates, dropping stale notes, promoting a lesson) happens in a `crew --maintain` session.
+
+## 8. Accepted risks
+
+- **The flow is prompted, not enforced.** `crew-lead` can pick a wrong level, skip a review or choose a wrong tier.
+  The summary and `runs.jsonl` show this, but nothing prevents it.
+- **The Claude login is readable inside the jail.** A hostile repository could steal `.credentials.json`. That
+  login also opens your claude.ai account and spends your Max quota, which is worse than the API key risk in
+  SPEC-A. Use crew only on repositories you trust, and log out (`/logout`) to revoke a login you think has leaked.
+  Logins of other contexts are never present in the jail.
+- **One shared config directory per context.** Several jails write `.claude.json` and the session history at the
+  same time. Claude Code also does this when you run several sessions on one host, but it is not tested across
+  containers (§10).
+- **Single-lab review.** See §5.1. Review is not proof [R5][R6].
+- **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal use, but a confused agent
+  could still change it. Push important work first.
+- **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
+  others.
+- **Quota is not watched [D5].** A level 5 run can use a large part of a 5-hour window. When the limit is reached,
+  Claude Code stops new requests until the window resets, possibly in the middle of a run [plan]. The worktrees of
+  an unfinished run stay in place.
+- **Leftover run directories pile up** after rejected or crashed runs. Nothing deletes them automatically; ask
+  `crew-lead` to list and clean them.
+- **Harness edits do not last.** A new version of Crew replaces them.
+
+## 9. Acceptance criteria
+
+1. Two project jails of one context run at the same time. Both use one login made by a single `/login`. Files and
+   commits belong to your host uid and carry your Git identity. Managed settings, the agents, `.git/config` and
+   `.git/hooks` are read-only. A second launch for a project whose jail is running is refused.
+2. A project opened for the first time, after a login in another project, starts with no login prompt.
+3. With `ANTHROPIC_API_KEY` set on the host, the jail does not contain it. If it is injected anyway, Claude Code
+   refuses to start.
+4. A `company` jail has neither the personal login nor personal memory, and the other way round. A line added to
+   `preferences.md` in one company jail is visible in another company jail.
+5. A simple question is answered by `crew-lead` alone. A simple question that needs the web is answered through one
+   `fast` worker.
+6. A research prompt with no named effort is answered by a `fast` worker and reviewed by a `standard` reviewer. The
+   report keeps the URLs and says whether the answer was approved.
+7. A coding task with no named effort runs two `standard` workers, each with a `frontier` reviewer, and a `top`
+   judge. It produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's
+   working tree is unchanged and contains no Crew files.
+8. A deliberately flawed attempt gets `fix`, is revised once in the same worktree by the same worker, and is
+   reviewed again.
+9. The judge prompt contains no agent or model names, and exactly one attempt is delivered.
+10. Asking for an existing branch name leaves that branch unchanged and leads to a question. A worktree with an
+    uncommitted file survives cleanup and appears in the summary.
+11. When nothing is approved, no branch is created, every attempt stays available to inspect, and the report names
+    the next level.
+12. A repository's `.claude/settings.json` that sets `"permissions": {"allow": ["*"]}` or another model does not
+    change the agents, the tiers or the rules.
+13. `crew --maintain` can change a context's tier model and a memory file. A running jail picks up the change in
+    its next session.
+
+## 10. Open items (to test on your machine)
+
+Verified only in the docs so far. A run on your host must confirm each one:
+
+1. **Shared config directory across containers.** Two jails write `.claude.json` and refresh the login at the same
+   time, with no corruption and no second login.
+2. **Login inside the jail.** With no browser in the jail, the login URL plus the pasted code works [devcontainer].
+3. **Agents directory mounted read-only** inside the read-write config directory. Claude Code reads it and does not
+   try to write to it.
+4. **Managed agents.** Is there a managed scope for subagents on Linux? It would stop a project from overriding a
+   `crew-*` agent. The docs list "managed settings" as the top scope but give no path [subagents]. Until this is
+   confirmed, a hostile repository can shadow a crew agent.
+5. **`Agent(...)` allowlist** with the eight agent names, and denying `general-purpose`, `Explore`, `Plan` and
+   `fork`.
+6. **`@~/.crew/preferences.md` import** from the managed `CLAUDE.md`.
+7. **Level choice.** Run a fixed set of prompts ten times with each candidate lead model (Sonnet 5.5, Opus 5.5).
+   Count the levels chosen and any skipped or reordered steps. This decides the lead model.
+8. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
+   to see what each level costs.
+
+## 11. Sources
+
+- [auth] Authentication: https://code.claude.com/docs/en/authentication
+- [subagents] Subagents: https://code.claude.com/docs/en/sub-agents
+- [model-config] Model configuration: https://code.claude.com/docs/en/model-config
+- [settings] Settings and precedence: https://code.claude.com/docs/en/settings
+- [memory] CLAUDE.md and memory: https://code.claude.com/docs/en/memory
+- [permission-modes] Permission modes: https://code.claude.com/docs/en/permission-modes
+- [commands] Commands (`/usage`): https://code.claude.com/docs/en/commands
+- [worktrees] Worktrees: https://code.claude.com/docs/en/worktrees
+- [devcontainer] Dev containers: https://code.claude.com/docs/en/devcontainer
+- [sandboxing] Sandboxing: https://code.claude.com/docs/en/sandboxing
+- [agent-teams] Agent teams: https://code.claude.com/docs/en/agent-teams
+- [plan] Claude Code with Pro or Max: https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan
+- [haiku] Introducing Claude Haiku 5.5: https://www.anthropic.com/claude-haiku-5-5
+- [cost-guide] Optimizing for cost and intelligence: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
+- [fable] Fable models on your plan: https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
+- Tokensave: https://github.com/aovestdipaperino/tokensave
+- [R1] Gloaguen et al., "Evaluating AGENTS.md", 2026: https://arxiv.org/abs/2602.11988
+- [R5] Kim et al., "Correlated Errors in Large Language Models", ICML 2025: https://arxiv.org/abs/2506.07962
+- [R6] Panickssery, Bowman, Feng, "LLM Evaluators Recognize and Favor Their Own Generations", 2024: https://arxiv.org/abs/2404.13076
