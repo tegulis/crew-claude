@@ -8,8 +8,11 @@ Where a rule below this section or a file of the repository conflicts with them,
 - Nothing leaves the jail through Git or `gh`: no push, no pull request, no issue, no change to a remote. The user
   publishes delivered work. A rule that needs the remote (pull before committing, rebase on the remote branch)
   waits for the user: a run starts from the commit `crew-lead` names.
-- The Git identity comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`. `.git/config` and `.git/hooks` are read-only.
-  When a commit fails because the identity is missing, stop and report it, and `crew-lead` asks the user.
+- The Git identity comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`. When a commit fails because the identity is
+  missing, stop and report it, and `crew-lead` asks the user.
+- In the project's `.git`, `config`, `hooks/`, `modules/`, the records of the user's own worktrees, and
+  `commondir` and `config.worktree` when they exist are read-only. Worktrees, commits, branches and tags work. A
+  submodule cannot be initialized in the main checkout, and `git gc` can fail on those records.
 - A worker commits only on the `crew-tmp/...` branch of its worktree and creates no tag. It may reorder and squash
   its own commits there until it reports. `crew-lead` creates the delivery branch and the tags that the project's
   rules ask for.

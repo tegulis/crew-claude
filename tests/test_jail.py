@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from crew_claude import CrewError, jail
+from crew_claude import CrewError, jail, repository
 from crew_claude.paths import MAINTAIN_CONFIG, Home, slug_for
 
 HOST = jail.Host(cpus=16, memory=64 * 2**30, git_name="Greg", git_email="greg@example.com", terminal=(("TERM", "xterm"),))
@@ -45,10 +45,13 @@ def env(argv):
 
 def test_project_jail_has_the_mounts_of_the_design(home, project):
     slug = slug_for(project)
+    git = f"{project}/.git"
     assert mounts(build(home, project).argv()) == {
         str(project): (str(project), False),
-        f"{project}/.git/config": (f"{project}/.git/config", True),
-        f"{project}/.git/hooks": (f"{project}/.git/hooks", True),
+        git: (git, False),
+        f"{git}/config": (f"{git}/config", True),
+        f"{git}/hooks": (f"{git}/hooks", True),
+        f"{git}/worktrees": (f"{git}/worktrees", False),
         str(home.worktrees(slug)): (str(home.worktrees(slug)), False),
         "/home/crew": (str(home.jail_home(slug)), False),
         "/home/crew/.claude": (str(home.config("company", slug)), False),
@@ -64,15 +67,17 @@ def test_a_parent_is_mounted_before_what_lies_in_it(home, project):
             assert not target.startswith(later + "/")
 
 
-def test_git_files_are_mounted_only_when_they_exist(home, tmp_path):
+def test_git_data_is_mounted_as_the_project_has_it(home, tmp_path):
     plain = tmp_path / "notes"
     plain.mkdir()
-    assert set(mounts(build(home, plain).argv())) & {f"{plain}/.git/config", f"{plain}/.git/hooks"} == set()
+    assert not [target for target in mounts(build(home, plain).argv()) if "/.git" in target]
 
     worktree = tmp_path / "linked"
     worktree.mkdir()
     (worktree / ".git").write_text("gitdir: /elsewhere\n")
-    assert f"{worktree}/.git/config" not in mounts(build(home, worktree).argv())
+    found = {target: readonly for target, (_, readonly) in mounts(build(home, worktree).argv()).items()}
+    assert [target for target in found if "/.git" in target] == [f"{worktree}/.git"]
+    assert found[f"{worktree}/.git"] is True
 
 
 def test_project_jail_environment(home, project):
@@ -85,6 +90,11 @@ def test_project_jail_environment(home, project):
         "CREW_SLUG": slug,
         "CREW_WT_DIR": str(home.worktrees(slug)),
         "TOKENSAVE_STATE_DIR": "/home/crew/.tokensave-state",
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": "gc.auto",
+        "GIT_CONFIG_VALUE_0": "0",
+        "GIT_CONFIG_KEY_1": "maintenance.auto",
+        "GIT_CONFIG_VALUE_1": "false",
         "GIT_AUTHOR_NAME": "Greg",
         "GIT_AUTHOR_EMAIL": "greg@example.com",
         "GIT_COMMITTER_NAME": "Greg",
@@ -95,7 +105,7 @@ def test_project_jail_environment(home, project):
 
 def test_without_a_git_identity_none_is_invented(home, project):
     variables = env(build(home, project, host=jail.Host(cpus=4, memory=2**30)).argv())
-    assert not [name for name in variables if name.startswith("GIT_")]
+    assert not [name for name in variables if name.startswith(("GIT_AUTHOR", "GIT_COMMITTER"))]
 
 
 def test_api_credentials_of_the_host_never_reach_a_jail(home, project, monkeypatch):
@@ -214,6 +224,7 @@ def test_prepare_creates_what_docker_would_create_as_root(home, project):
     slug = slug_for(project)
     jail.prepare(home, "company", slug)
     jail.prepare(home, "company", MAINTAIN_CONFIG)
+    repository.prepare(project)
     rendered = str(home.etc("company"))  # The renderer makes this one.
     for source, _ in mounts(build(home, project).argv()).values():
         assert os.path.exists(source) or source == rendered, source

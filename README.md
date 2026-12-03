@@ -64,8 +64,9 @@ once, and the session histories in that directory stay there.
 
 ## Risks
 
-The Claude login is readable inside a jail, so use crew-claude on repositories you trust. SPEC §8 lists what
-else you accept by running it.
+The Claude login is readable inside a jail, so use crew-claude on repositories you trust. The parts of `.git` that
+make your Git run commands are read-only in the jail, with gaps that SPEC §8 lists along with what else you accept
+by running crew-claude.
 
 ## Develop
 
@@ -84,4 +85,5 @@ a run on a real host can confirm.
 | `agents`, `render` | the agent table, and the rendering of `build/<context>/etc/` |
 | `image`, `image/` | the Dockerfile and the build |
 | `jail`, `login` | the `docker run` command of each jail, and the login check |
+| `repository` | the parts of a project's `.git` that its jail gets read-only |
 | `cli` | the command |

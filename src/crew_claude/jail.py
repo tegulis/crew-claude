@@ -11,7 +11,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import CrewError
+from . import CrewError, repository
 from .paths import MAINTAIN_CONFIG, Home
 
 JAIL_HOME = "/home/crew"
@@ -118,10 +118,7 @@ def project_jail(
     _check_project(home, project, worktrees)
 
     mounts = [Mount(project, str(project))]
-    git = project / ".git"
-    if git.is_dir():
-        # An agent cannot change the repository's configuration or plant a hook that runs on the host.
-        mounts += [Mount(path, str(path), readonly=True) for path in (git / "config", git / "hooks") if path.exists()]
+    mounts += [Mount(path, str(path), readonly) for path, readonly in repository.mounts(project, worktrees)]
     mounts += [
         Mount(worktrees, str(worktrees)),
         Mount(home.jail_home(slug), JAIL_HOME),
@@ -133,6 +130,8 @@ def project_jail(
         "CREW_SLUG": slug,
         "CREW_WT_DIR": str(worktrees),
         "TOKENSAVE_STATE_DIR": TOKENSAVE_STATE,
+        # Housekeeping would fail on the read-only records of the user's worktrees. The host's Git does it.
+        **_git_settings({"gc.auto": "0", "maintenance.auto": "false"}),
     }
     if host.git_name:
         env |= {"GIT_AUTHOR_NAME": host.git_name, "GIT_COMMITTER_NAME": host.git_name}
@@ -140,6 +139,14 @@ def project_jail(
         env |= {"GIT_AUTHOR_EMAIL": host.git_email, "GIT_COMMITTER_EMAIL": host.git_email}
 
     return Jail(image, tuple(mounts), env, str(project), ("crew-enter", *command), host, container_name(slug))
+
+
+def _git_settings(settings: dict[str, str]) -> dict[str, str]:
+    """Git settings as the variables that Git reads after every configuration file."""
+    env = {"GIT_CONFIG_COUNT": str(len(settings))}
+    for index, (key, value) in enumerate(settings.items()):
+        env |= {f"GIT_CONFIG_KEY_{index}": key, f"GIT_CONFIG_VALUE_{index}": value}
+    return env
 
 
 def _check_project(home: Home, project: Path, worktrees: Path) -> None:

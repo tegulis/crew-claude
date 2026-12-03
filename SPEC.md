@@ -7,7 +7,9 @@
 > also compares A and B. **[D12]** the project, its command and its state directory are named `crew-claude`,
 > **[D13]** agents and skills live in the managed scope, **[D14]** a repository adds MCP servers and nothing else,
 > **[D15]** the rules for AI agents are the package's `AGENTS.md`, **[D16]** the image carries Go, **[D17]** a jail
-> uses the Tokensave index that a checkout already has.
+> uses the Tokensave index that a checkout already has, **[D18]** a jail works on the repository itself, with no
+> clone, and gets read-only the existing files of `.git` that make host Git run a command; crew creates no file
+> there and accepts the routes that stay open.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -24,7 +26,8 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
 - Work happens in Git worktrees outside the repository, inside a container jail per project. Crew writes nothing
-  of its own into a repository.
+  of its own into a repository's files. In `.git` it adds Git's own `hooks/` and `worktrees/` when they are
+  missing (§3).
 - Each context (personal, company) has its own Claude account, settings and memory **[D4]**.
 
 ## 2. Non-goals
@@ -61,7 +64,12 @@ HOST
 
 JAIL (one for each project; user `crew` with your host uid and gid)
   <project>                       (same host path)                rw
-  <project>/.git/config, hooks    (same host path)                ro  (when .git is a directory)
+  <project>/.git                  (same host path)                rw  (ro when .git is a file)
+  <project>/.git/config, hooks    (same host path)                ro
+  <project>/.git/commondir, config.worktree                       ro  (when they exist)
+  <project>/.git/worktrees        (same host path)                rw
+  <project>/.git/worktrees/<id>   (same host path)                ro  (a worktree outside wt/<slug>)
+  <project>/.git/modules          (same host path)                ro  (when it exists)
   ~/.crew-claude/wt/<slug>        (same host path)                rw
   /home/crew                      ← homes/<slug>                  rw
   /home/crew/.claude              ← config/<context>/<slug>       rw  (the project's login)
@@ -69,7 +77,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   /home/crew/.crew-claude         ← memory/<context>              rw
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
-       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, TOKENSAVE_STATE_DIR, TERM and COLORTERM of your terminal
+       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, TOKENSAVE_STATE_DIR, TERM and COLORTERM of your terminal,
+       GIT_CONFIG_* setting gc.auto=0 and maintenance.auto=false
   never in env: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN
 ```
 
@@ -104,6 +113,19 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   rendered files one by one and never the directory.
 - **Same-path mounts.** `<project>` and `~/.crew-claude/wt/<slug>` are mounted at their real host paths, so
   worktree paths work on the host and in the jail.
+- **Git data [D18].** The jail works on the repository itself. Host Git runs commands that the repository names
+  (hooks, and configuration such as `core.fsmonitor`). The files it takes them from are read-only in the jail
+  when they exist: `.git/config`, `.git/hooks`, `.git/commondir`, `.git/config.worktree`, the record of each of
+  your linked worktrees, `.git/modules`, and `.git` itself when it is a file. `.git` and `.git/worktrees` are
+  mounted onto themselves, so the jail cannot rename them and put others in their place. The rest of `.git` stays
+  writable, because crew's worktrees, commits, branches and tags, and deleting them, write objects, refs,
+  `packed-refs` and the records of crew's worktrees. A submodule cannot be initialized in the main checkout from
+  the jail. A mount needs an existing path, and a file in `.git` changes how Git and other tools read the
+  repository (libgit2 refuses a main repository with a `commondir`), so crew creates no file there; the routes
+  this leaves open are in §8. Before the session the launcher creates `hooks/` and `worktrees/` when they are
+  missing, as Git would, and leaves them. Automatic `gc` and maintenance are off in the jail, because they fail
+  on the read-only records; host Git does them. A `.git` that is a symbolic link, or a link in place of one of
+  these paths, stops the launch.
 - **Git identity.** The launcher reads your effective `user.name` and `user.email` for the repository and sets the
   `GIT_*` variables. If you have no identity, `git commit` fails and `crew-lead` asks you for one.
 
@@ -318,6 +340,26 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 - **Single-lab review.** See §5.1. Review is not proof [R5][R6].
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal use, but a confused agent
   could still change it. Push important work first.
+- **Host Git can still run what a jail wrote** in these cases, which read-only mounts cannot close **[D18]**:
+  - A `.git/commondir` that the jail creates moves the configuration and hooks that host Git reads to any
+    directory it names. So does a `.git/config.worktree` that the jail creates, when your configuration sets
+    `extensions.worktreeConfig`.
+  - Host Git writes `.git/config` by renaming a new file over it (`git config`, `git remote add`, `git push -u`,
+    a new branch that tracks a remote), and `.git/config.worktree` the same way. The kernel then drops the
+    running jail's read-only mount of the replaced file, so the jail can write the new one until it stops. Change
+    the configuration while no jail of the project runs, or start the jail again afterwards.
+  - Git on the host inside a crew worktree (`~/.crew-claude/wt/...`) follows the worktree's `.git` file and
+    record, which the jail writes. Inspect attempts from the main checkout (`git log`, `git diff` of the
+    `crew-tmp/...` branch) or with `crew-claude --shell`.
+  - Every `.git` file and directory inside the checkout is the jail's to write: a submodule's (host Git follows
+    it from `git status` in the main checkout), that of a linked worktree of yours that lies inside the project
+    (only its record in `.git/worktrees` is read-only), a nested repository's, or one the jail creates (a new
+    submodule with its gitlink in the index, or a `.git` in a project without Git). Each runs its configuration
+    when host Git or an editor opens it.
+  - The record of a worktree that you add while the jail runs is writable until the jail stops.
+  - The jail writes the rest of `.git`: the main checkout's index, `HEAD` and refs, and the state of a pending
+    rebase, whose `exec` lines run when you continue it. Hooks that `core.hooksPath` places in the checkout, and
+    a file in the checkout that `include.path` in `.git/config` names, are as writable as the checkout.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
   others.
 - **Quota is not watched [D5].** A level 5 run can use a large part of a 5-hour window. When the limit is reached,
@@ -330,8 +372,8 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 ## 9. Acceptance criteria
 
 1. Two project jails of one context run at the same time, each with its own login. Files and commits belong to
-   your host uid and carry your Git identity. Managed settings, the agents, `.git/config` and `.git/hooks` are
-   read-only. A second launch for a project whose jail is running is refused.
+   your host uid and carry your Git identity. Managed settings, the agents and the Git data of D18 are read-only,
+   and `.git` cannot be renamed. A second launch for a project whose jail is running is refused.
 2. A project opened for the first time asks for its own login. An MCP server or a `CLAUDE.md` that one jail adds
    to its config directory does not load in another project's jail, and no jail can read another project's
    session history.
@@ -377,9 +419,12 @@ Verified only in the docs so far. A run on your host must confirm each one:
 8. **Inherited MCP server.** The subagents see the Tokensave server that `crew-lead` declares in its frontmatter.
 9. **First-run dialogs.** Which dialogs of Claude Code (onboarding, workspace trust, approval of a repository's
    `.mcp.json`) a new context and a new project show in `bypassPermissions` mode.
-10. **Image.** The image builds on amd64 and arm64, and `claude`, `tokensave`, `go`, `node` and `uv` run in it as
+10. **Git mounts.** In a jail on a real Docker host, renaming `.git` or `.git/worktrees` fails, writing
+   `.git/config`, a hook or the record of one of your worktrees fails, the coding flow of §6.2 and the skill
+   `crew-runs` work, and Docker creates nothing in the repository.
+11. **Image.** The image builds on amd64 and arm64, and `claude`, `tokensave`, `go`, `node` and `uv` run in it as
    the jail user.
-11. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
+12. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
    to see what each level costs.
 
 ## 11. Sources

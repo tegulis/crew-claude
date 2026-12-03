@@ -34,5 +34,7 @@ git worktree prune
 - `git worktree remove` refuses a worktree with uncommitted or untracked files. Show the files and ask before
   `--force`.
 - `git branch -D` deletes commits that no other branch holds. Name them before deleting.
+- `git worktree prune` reports an error for each of the user's own worktrees whose directory is outside the jail.
+  Their records are read-only and stay; that is expected.
 - A research run directory is removed with `rm -r <run>` after the user confirmed it.
 - Report what was removed and what stayed.

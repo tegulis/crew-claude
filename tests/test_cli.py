@@ -235,6 +235,20 @@ def test_api_credentials_of_the_host_stay_out(home, project, docker, monkeypatch
 
 
 def test_the_project_gets_no_crew_files(home, project, docker):
+    """Only Git's own empty directory `worktrees`, which a read-only mount needs."""
     before = sorted(path.relative_to(project).as_posix() for path in project.rglob("*"))
     crew(project)
-    assert sorted(path.relative_to(project).as_posix() for path in project.rglob("*")) == before
+    after = sorted(path.relative_to(project).as_posix() for path in project.rglob("*"))
+    assert sorted(set(after) - set(before)) == [".git/worktrees"] and set(before) <= set(after)
+    assert not any((project / ".git/worktrees").iterdir())
+
+
+def test_git_data_is_protected_in_the_session(home, project, docker):
+    crew(project)
+    (session,) = docker.sessions()
+    git = project / ".git"
+    for path in ("config", "hooks"):
+        assert f"type=bind,source={git / path},target={git / path},readonly" in session
+    for path in (git, git / "worktrees"):
+        assert f"type=bind,source={path},target={path}" in session
+    assert not (git / "commondir").exists() and not (git / "config.worktree").exists()

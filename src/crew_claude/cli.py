@@ -8,7 +8,7 @@ from pathlib import Path
 
 import click
 
-from . import CrewError, __version__, contexts, harness, image, jail, login
+from . import CrewError, __version__, contexts, harness, image, jail, login, repository
 from .paths import MAINTAIN_CONFIG, Home, slug_for
 from .render import render, render_all
 
@@ -77,7 +77,9 @@ def _project(home: Home, project: Path, requested: str | None, shell: bool) -> i
     _warn(login.status(home, name, slug, tag, host, f"the project {project} in the context '{name}'", renew))
     if not host.git_name or not host.git_email:
         _warn(f"Git has no user.name or user.email for {project}, so commits in the jail will fail until you set them.")
-    return _run(jail.project_jail(home, name, project, slug, tag, host, SHELL if shell else LEAD))
+    built = jail.project_jail(home, name, project, slug, tag, host, SHELL if shell else LEAD)
+    repository.prepare(project)
+    return _run(built)
 
 
 def _maintain(home: Home, requested: str | None, shell: bool) -> int:
