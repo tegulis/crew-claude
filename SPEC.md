@@ -53,7 +53,6 @@ HOST
 │                                          .claude.json, settings.json, rules/, session history
 │                                          (projects/<path>/); maintain/ in place of <slug> for the
 │                                          maintain session
-├─ ~/.crew-claude/claude/<context>/        config directory of versions before 0.6.0, read and kept (below)
 ├─ ~/.crew-claude/contexts/<context>.json  yours: model per tier, effort per role, extra settings
 ├─ ~/.crew-claude/projects/<slug>          one line: the project's context
 ├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, AGENTS.md,
@@ -106,30 +105,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   home and runs where the last one left them. So these stay fixed: the paths above under `~/.crew-claude` (except
   `shared/` and `build/`), the slug, the container name, the jail's `CLAUDE_CONFIG_DIR`, and the working directory
   of each jail, from which Claude Code names a project's session directory. A version that changes one of them
-  copies the data to the new place, leaves the old place as it was, and keeps reading it for projects that start
-  later. `tests/test_state_layout.py` pins them.
-- **The config directory of versions before 0.6.0.** They mounted `claude/<context>/` in every jail of a context.
-  Each config directory of a project or a maintain session takes its sessions from there once, at the first start,
-  `--login` or `--maintain` when no running jail mounts the old directory; until then, and while Docker cannot
-  tell, it takes nothing. A session is `<id>.jsonl` and the directory `<id>/` (subagents, tool results) under
-  `projects/<name made from the working directory>/`, and nothing else there is copied. A missing file is copied
-  with its times, from which Claude Code orders sessions, and so is an old file that goes on from the copy in the
-  config directory (a session that a jail of an old version went on writing). A copy that goes on from the old
-  file (a session resumed in the new place) is up to date. A file that differs otherwise stays, and the launcher
-  names it. A file over 256 MiB, a
-  directory more than 8 levels deep and what goes over 4 GiB in all are left out and named. An error is named,
-  does not stop the start, and the next start tries again; `config/<context>/.sessions-from-claude/` records the
-  config directories that are done. The first config directory of the context to start without a login, other than
-  through `--login`, gets a copy of the old `.credentials.json`, and `config/<context>/.login-from-claude` records
-  which one. No other copy is made, because Claude Code clears a login whose refresh token another copy has spent:
-  the old login is not copied when another config directory holds a copy of it. Every jail of the context could
-  write the old directory, so the launcher follows no link in it or in the project's config directory, takes
-  nothing but sessions and the login (no `.claude.json`, settings, `CLAUDE.md`, memory or MCP servers), and leaves
-  the old directory as it is. Two things remain open:
-  - Any jail of the context could write any session there, so a copied session may hold text that another
-    project's jail wrote, and a resumed session loads it. The old login may likewise be one that a jail put there.
-  - A copy of the old login that you made by hand and that has refreshed since is not recognized, so the launcher
-    gives the old login to another project, which then has to log in again.
+  copies the data to the new place, leaves the old place as it was, and reads it for projects that start later,
+  until you say that it may stop. `tests/test_state_layout.py` pins them.
 - **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
   the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank above every user and
   project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot change crew's rules,
@@ -489,10 +466,7 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 14. A delivered run leaves the remote as it was unless you or a preference asked for a pull request. With `gh` logged
     in and the request made, the delivery branch is on the remote, a pull request for it is open, and the base branch,
     the tags, the issues and the checkout's `.git/config` are unchanged.
-15. After an upgrade from any earlier version, also one before 0.6.0, each project lists its earlier sessions in
-    `/resume`, including a project that starts for the first time long after the others and one whose jail of the
-    old version ran during the upgrade. A project with its own login keeps it, and the login of a version before
-    0.6.0 goes to one project of its context.
+15. After an upgrade, each project is still logged in and lists its earlier sessions in `/resume`.
 
 ## 10. Sources
 

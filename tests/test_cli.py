@@ -183,67 +183,6 @@ def test_login_takes_the_current_directory_and_binds_the_context(home, project, 
     assert f"type=bind,source={home.config('company', slug_for(project))},target=/home/crew/.claude" in session
 
 
-def test_a_project_takes_its_sessions_and_the_login_of_a_version_before_0_6(home, project, docker):
-    old = home.legacy_config("default")
-    session = old / "projects" / project_key(project) / f"{SESSION}.jsonl"
-    session.parent.mkdir(parents=True)
-    session.write_text("{}\n")
-    (old / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"refreshToken": "r", "accessToken": "a"}}))
-
-    result = crew(project)
-    assert result.exit_code == 0, result.output
-    config = home.config("default", slug_for(project))
-    assert (config / "projects" / project_key(project) / f"{SESSION}.jsonl").read_text() == "{}\n"
-    assert (config / ".credentials.json").read_bytes() == (old / ".credentials.json").read_bytes()
-    assert "session files" in result.output and "login" in result.output
-    assert not [arg for arg in docker.sessions()[0] if str(old) in arg]
-
-
-def test_login_and_maintain_take_their_sessions_too(home, project, docker):
-    old = home.legacy_config("default")
-    for key in (project_key(project), "-home-crew--crew-claude"):
-        (old / "projects" / key).mkdir(parents=True)
-        (old / "projects" / key / f"{SESSION}.jsonl").write_text("x")
-    assert crew("--login", project).exit_code == 0
-    assert crew("--maintain").exit_code == 0
-    sessions = home.config("default", slug_for(project)) / "projects" / project_key(project)
-    assert (sessions / f"{SESSION}.jsonl").is_file()
-    assert (home.config("default", "maintain") / "projects/-home-crew--crew-claude" / f"{SESSION}.jsonl").is_file()
-
-
-def test_login_leaves_the_old_login_for_another_project(home, project, docker):
-    old = home.legacy_config("default")
-    old.mkdir(parents=True)
-    (old / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"refreshToken": "r"}}))
-    assert crew("--login", project).exit_code == 0
-    assert not (home.config("default", slug_for(project)) / ".credentials.json").exists()
-
-
-def test_an_old_jail_that_still_runs_keeps_its_directory_until_it_stops(home, project, docker):
-    old = home.legacy_config("default")
-    (old / "projects" / project_key(project)).mkdir(parents=True)
-    (old / "projects" / project_key(project) / f"{SESSION}.jsonl").write_text("x")
-    (old / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"refreshToken": "r"}}))
-    docker.set(mounts={"crew-claude-web-12345678": [str(old)]})
-    result = crew(project)
-    assert result.exit_code == 0 and len(docker.sessions()) == 1
-    assert "crew-claude-web-12345678" in result.output
-    config = home.config("default", slug_for(project))
-    assert not (config / "projects").exists() and not (config / ".credentials.json").exists()
-
-    docker.set(mounts={})
-    assert crew(project).exit_code == 0
-    assert (config / "projects" / project_key(project) / f"{SESSION}.jsonl").read_text() == "x"
-    assert (config / ".credentials.json").is_file()
-
-
-SESSION = "04c1f84f-81f3-4aa1-a71b-c27512500abc"
-
-
-def project_key(project):
-    return "".join(c if c.isascii() and c.isalnum() else "-" for c in str(project))
-
-
 def test_maintain_mounts_the_state_and_renders_every_context_afterwards(home, docker):
     add_context(home, "default")
     add_context(home, "company")

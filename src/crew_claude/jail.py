@@ -6,7 +6,6 @@ A jail gets exactly the mounts and the variables named here. Docker passes no ho
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 from dataclasses import dataclass
@@ -211,34 +210,6 @@ def prepare(home: Home, context: str, name: str) -> None:
         jail_home = home.jail_home(name)
         for mount_point in (CONFIG, STATE):
             (jail_home / Path(mount_point).relative_to(JAIL_HOME)).mkdir(parents=True, exist_ok=True)
-
-
-def mounting(path: Path) -> list[str] | None:
-    """The running crew-claude containers that mount `path`, or None when Docker cannot tell."""
-    listed = subprocess.run(
-        ["docker", "ps", "--filter", "name=crew-claude-", "--format", "{{.Names}}"], capture_output=True, text=True
-    )
-    if listed.returncode != 0:
-        return None
-    names = listed.stdout.split()
-    if not names:
-        return []
-    inspected = subprocess.run(
-        ["docker", "container", "inspect", "--format", "{{json .Name}}\t{{json .Mounts}}", *names],
-        capture_output=True,
-        text=True,
-    )
-    if inspected.returncode != 0:
-        return None
-    found = []
-    try:
-        for line in inspected.stdout.splitlines():
-            name, mounts = (json.loads(part) for part in line.split("\t", 1))
-            if any(mount.get("Source") == str(path) for mount in mounts or []):
-                found.append(name.lstrip("/"))
-    except (ValueError, AttributeError):
-        return None
-    return found
 
 
 def is_running(name: str) -> bool:

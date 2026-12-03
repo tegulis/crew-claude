@@ -1,7 +1,4 @@
-"""A `docker` command for the tests. It records each call and answers the queries the launcher makes.
-
-`mounts` maps the name of each running container that `docker ps` lists to the sources it mounts.
-"""
+"""A `docker` command for the tests. It records each call and answers the queries the launcher makes."""
 
 import json
 import os
@@ -23,12 +20,6 @@ if argv[:2] == ["image", "inspect"]:
     if state["image_user"] is None:
         sys.exit(1)
     print(state["image_user"])
-elif argv[:2] == ["container", "inspect"] and "Mounts" in argv[3]:
-    for name in argv[4:]:
-        mounts = [{"Source": source} for source in state["mounts"].get(name, [])]
-        print(json.dumps("/" + name) + "\t" + json.dumps(mounts))
-elif argv[0] == "ps":
-    sys.exit(state["ps_status"]) if state["ps_status"] else print("\n".join(state["mounts"]))
 elif argv[:2] == ["container", "inspect"]:
     running = state["containers"].get(argv[-1])
     if running is None:
@@ -58,8 +49,6 @@ class Docker:
             calls=[],
             image_user=f"{os.getuid()}:{os.getgid()}",
             containers={},
-            mounts={},
-            ps_status=0,
             build_status=0,
             context="default",
             selected_builder="default",
