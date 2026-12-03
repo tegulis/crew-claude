@@ -12,6 +12,15 @@ def test_an_image_of_this_user_is_used_as_it_is(docker):
     assert [call[0] for call in docker.calls] == ["image"]
 
 
+@pytest.mark.parametrize("context", ["default", "rootless"])
+def test_the_daemon_builds_whichever_builder_is_selected(docker, context):
+    """A selected builder with the docker-container driver would keep the image in its cache."""
+    docker.set(image_user=None, context=context, selected_builder="pedantic_tharp")
+    assert image.ensure() == f"crew-claude:{__version__}"
+    build = next(call for call in docker.calls if call[0] == "build")
+    assert "--load" not in build and "--builder" not in build
+
+
 @pytest.mark.parametrize("image_user", [None, "4242:4242"])
 def test_a_missing_image_or_one_of_another_user_is_built(docker, image_user):
     docker.set(image_user=image_user)
@@ -22,13 +31,6 @@ def test_a_missing_image_or_one_of_another_user_is_built(docker, image_user):
     uid, gid = USER.split(":")
     assert f"UID={uid}" in build and f"GID={gid}" in build
     assert build[-1] == str(image.CONTEXT)
-
-
-def test_the_build_loads_the_image_from_a_builder_that_only_caches(docker):
-    """The docker-container driver of buildx leaves the result in the build cache unless `--load` is given."""
-    docker.set(image_user=None, builder_stores_images=False)
-    assert image.ensure() == f"crew-claude:{__version__}"
-    assert "--load" in next(call for call in docker.calls if call[0] == "build")
 
 
 def test_a_build_that_leaves_no_image_is_reported(docker, monkeypatch):

@@ -136,9 +136,10 @@ needed on the host.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
   ripgrep, jq, build tools, Python with uv, Node, Claude Code pinned to a version of at least 2.1.321 (the first
   with Fable 5.2 [fable]), a pinned Tokensave, and a pinned Go **[D16]**. Downloads are checked against pinned
-  SHA-256 sums. The build loads the image into Docker's image store (`--load`), whichever builder is in use.
-  Auto-update is off. A new Claude Code version means a new Crew version. The image creates the user `crew` with
-  your uid and gid and records them in a label, so it is built on your machine, and built again for another user.
+  SHA-256 sums. The Docker daemon builds it, whichever buildx builder is selected, so the image is in the
+  daemon's store. Auto-update is off. A new Claude Code version means a new Crew version. The image creates the
+  user `crew` with your uid and gid and records them in a label, so it is built on your machine, and built again
+  for another user.
 - **Jail.** `docker run --rm --init`, named `crew-claude-<slug>`. The slug is `<dir name>-<first 8 hex digits of
   the SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
   non-root user, has `--cap-drop=ALL`, has `no-new-privileges`, and has a 1024-process limit. It gets 3/8 of the

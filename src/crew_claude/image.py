@@ -38,17 +38,26 @@ def ensure() -> str:
 
     uid, gid = user.split(":")
     print(f"Building the image {TAG}. The first build takes a few minutes.", flush=True)
-    # A builder with the docker-container driver keeps the result in its cache unless it is told to load it.
-    build = ["docker", "build", "--load", "--tag", TAG, "--label", f"{USER_LABEL}={user}"]
+    build = ["docker", "build", "--tag", TAG, "--label", f"{USER_LABEL}={user}"]
     build += ["--build-arg", f"UID={uid}", "--build-arg", f"GID={gid}", str(CONTEXT)]
-    if subprocess.run(build).returncode != 0:
+    if subprocess.run(build, env=os.environ | {"BUILDX_BUILDER": _daemon_builder()}).returncode != 0:
         raise CrewError(f"The image {TAG} could not be built. The output of `docker build` is above.")
     if _stored_for() != user:
         raise CrewError(
             f"The image {TAG} was built, and Docker's image store does not hold it. "
-            "Check the builder with `docker buildx ls`: `docker buildx use default` selects the one that stores images."
+            "`docker buildx ls` shows the builders: the one with the driver `docker` stores images."
         )
     return TAG
+
+
+def _daemon_builder() -> str:
+    """The builder that is the Docker daemon itself. It carries the name of the Docker context.
+
+    The daemon writes a build result straight into its image store. A builder the user selected with
+    `docker buildx use` may run in a container of its own, and its result would have to be exported and loaded.
+    """
+    shown = subprocess.run(["docker", "context", "show"], capture_output=True, text=True)
+    return shown.stdout.strip() if shown.returncode == 0 and shown.stdout.strip() else "default"
 
 
 def _stored_for() -> str | None:

@@ -25,8 +25,12 @@ elif argv[:2] == ["container", "inspect"]:
     if running is None:
         sys.exit(1)
     print("true" if running else "false")
+elif argv[:2] == ["context", "show"]:
+    print(state["context"])
 elif argv[0] == "build":
-    if state["build_status"] == 0 and (state["builder_stores_images"] or "--load" in argv):
+    # The builder the user selected keeps its result in a cache. The daemon's own builder stores the image.
+    builder = os.environ.get("BUILDX_BUILDER", state["selected_builder"])
+    if state["build_status"] == 0 and builder == state["context"]:
         state["image_user"] = next(arg.split("=", 1)[1] for arg in argv if arg.startswith("crew-claude.user="))
         json.dump(state, open(state_file, "w"))
     sys.exit(state["build_status"])
@@ -46,7 +50,8 @@ class Docker:
             image_user=f"{os.getuid()}:{os.getgid()}",
             containers={},
             build_status=0,
-            builder_stores_images=True,
+            context="default",
+            selected_builder="default",
             auth_text="Logged in with a Claude account\nSign-in ends: between 2099-01-01 and 2099-01-04 (2099-01-04T00:00:00.000Z)",
             auth_status=0,
             run_status=0,
