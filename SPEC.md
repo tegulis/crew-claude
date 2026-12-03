@@ -101,6 +101,12 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   of them refreshes the token, and a shared file would let one jail swap the account under the others. Binding a
   project to another context switches to that context's directory for the project. The maintain session has its
   own directory, `config/<context>/maintain/`.
+- **State that outlasts a version.** A new version finds every project's login, session history, binding, memory,
+  home and runs where the last one left them. So these stay fixed: the paths above under `~/.crew-claude` (except
+  `shared/` and `build/`), the slug, the container name, the jail's `CLAUDE_CONFIG_DIR`, and the working directory
+  of each jail, from which Claude Code names a project's session directory. A version that changes one of them
+  copies the data to the new place, leaves the old place as it was, and keeps reading it for projects that start
+  later. `tests/test_state_layout.py` pins them.
 - **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
   the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank above every user and
   project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot change crew's rules,
