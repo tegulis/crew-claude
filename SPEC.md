@@ -6,7 +6,7 @@
 > the recommendations in `REVIEW.md`, which also compares A and B. **[D12]** the project, its command and its state
 > directory are named `crew-claude`, **[D13]** agents and skills live in the managed scope, **[D14]** a repository
 > adds MCP servers and nothing else, **[D15]** the rules for AI agents are the package's `AGENTS.md`, **[D16]** the
-> image carries Go.
+> image carries Go, **[D17]** a jail uses the Tokensave index that a checkout already has.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -146,8 +146,10 @@ needed on the host.
   host's CPUs and half of its memory. A project that holds the state directory or lies in it is refused, because
   the logins of every context are there.
 - **Tokensave** runs as an MCP server in the jail. `crew-lead` declares it in its frontmatter, and its subagents
-  inherit it. Its index is kept in the jail's home, outside the checkout (`TOKENSAVE_STATE_DIR`). The entry script
-  of a project jail, `crew-enter`, builds or updates the index before the session starts.
+  inherit it. A checkout that has its own index (`.tokensave/`) keeps it, and the jail uses and updates that one
+  **[D17]**. Any other project's index is kept in the jail's home, outside the checkout (`TOKENSAVE_STATE_DIR`).
+  The entry script of a project jail, `crew-enter`, runs `tokensave sync` before the session starts, and
+  `tokensave init` when there is no index.
 
 ## 5. Agents and models
 
