@@ -2,7 +2,7 @@
 
 A team of Claude Code agents that works on your projects, one Docker jail per project, on a Claude Max login.
 `crew-lead` decides how much a request needs, workers make the change in Git worktrees outside your checkout, a
-stronger model reviews each attempt, and you get a branch.
+stronger model reviews each attempt, and you get a branch, or a pull request when you ask for one.
 
 `SPEC.md` holds the design and its decisions, and `PLAN.md` what is left for later. `AGENTS.md` holds the rules
 every agent follows, in this repository and in every jail.
@@ -53,6 +53,23 @@ A context file maps the tiers to models, sets the effort per role, and adds mana
 }
 ```
 
+## Pull requests
+
+`crew-lead` pushes a delivery branch and opens its pull request when you ask for it or approve it, or a line of the
+context's `preferences.md` says so (SPEC §6.2). It merges nothing. This works for repositories on github.com, and
+each project needs a login of its own:
+
+1. On GitHub, create a fine-grained personal access token for the one repository, with read and write access to
+   Contents and Pull requests, and to Workflows when a branch changes `.github/workflows/`.
+2. Run `crew-claude --shell <dir>`, or `docker exec -it crew-claude-<slug> bash` while the project's jail runs, and
+   in it `gh auth login --with-token`. Paste the token, press Enter and Ctrl-D. `gh auth status` confirms it.
+3. Protect the default branch with a ruleset on GitHub. Without one, the token can push to it, force-push and merge
+   (SPEC §8).
+
+`gh` keeps the token unencrypted in `~/.crew-claude/homes/<slug>/.config/gh/`. `gh auth logout` in the jail removes
+it, and deleting it on GitHub revokes it. In the jail, remotes written as `git@github.com:` or
+`ssh://git@github.com/` go over HTTPS. A remote that uses an SSH host alias, or another host, is not set up.
+
 ## State
 
 Everything is under `~/.crew-claude`, or under the directory `CREW_CLAUDE_HOME` names: logins, context files,
@@ -64,9 +81,9 @@ once, and the session histories in that directory stay there.
 
 ## Risks
 
-The Claude login is readable inside a jail, so use crew-claude on repositories you trust. The parts of `.git` that
-make your Git run commands are read-only in the jail, with gaps that SPEC §8 lists along with what else you accept
-by running crew-claude.
+The Claude login, and the GitHub token you give a project, are readable inside its jail, so use crew-claude on
+repositories you trust. The parts of `.git` that make your Git run commands are read-only in the jail, with gaps
+that SPEC §8 lists along with the other risks of running crew-claude.
 
 ## Develop
 

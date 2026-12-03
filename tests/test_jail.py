@@ -90,17 +90,71 @@ def test_project_jail_environment(home, project):
         "CREW_SLUG": slug,
         "CREW_WT_DIR": str(home.worktrees(slug)),
         "TOKENSAVE_STATE_DIR": "/home/crew/.tokensave-state",
-        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_COUNT": "6",
         "GIT_CONFIG_KEY_0": "gc.auto",
         "GIT_CONFIG_VALUE_0": "0",
         "GIT_CONFIG_KEY_1": "maintenance.auto",
         "GIT_CONFIG_VALUE_1": "false",
+        "GIT_CONFIG_KEY_2": "credential.https://github.com.helper",
+        "GIT_CONFIG_VALUE_2": "",
+        "GIT_CONFIG_KEY_3": "credential.https://github.com.helper",
+        "GIT_CONFIG_VALUE_3": "!gh auth git-credential",
+        "GIT_CONFIG_KEY_4": "url.https://github.com/.insteadOf",
+        "GIT_CONFIG_VALUE_4": "git@github.com:",
+        "GIT_CONFIG_KEY_5": "url.https://github.com/.insteadOf",
+        "GIT_CONFIG_VALUE_5": "ssh://git@github.com/",
         "GIT_AUTHOR_NAME": "Greg",
         "GIT_AUTHOR_EMAIL": "greg@example.com",
         "GIT_COMMITTER_NAME": "Greg",
         "GIT_COMMITTER_EMAIL": "greg@example.com",
         "TERM": "xterm",
     }
+
+
+@pytest.fixture
+def jail_git(home, project, tmp_path):
+    """Git on a repository of its own, with the variables of a project jail and a `gh` that holds a token."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text(
+        '#!/bin/sh\n[ "$*" = "auth git-credential get" ] && printf "username=tester\\npassword=from-gh\\n"\n'
+    )
+    (bin_dir / "gh").chmod(0o755)
+    variables = {key: value for key, value in env(build(home, project).argv()).items() if key.startswith("GIT_CONFIG")}
+    variables |= {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path)}
+    variables |= {"GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
+    repo = tmp_path / "repo"
+
+    def git(*args, input=None):
+        command = ["git", "-C", str(repo), *args]
+        return subprocess.run(command, env=variables, input=input, capture_output=True, text=True)
+
+    subprocess.run(["git", "init", "-q", str(repo)], env=variables, check=True)
+    # A helper of the repository's configuration, which would answer before `gh`.
+    git("config", "credential.helper", "!f() { echo username=host; echo password=from-repository; }; f")
+    return git
+
+
+def test_github_over_https_takes_the_token_of_gh(jail_git):
+    filled = jail_git("credential", "fill", input="protocol=https\nhost=github.com\n\n").stdout.splitlines()
+    assert "password=from-gh" in filled
+    elsewhere = jail_git("credential", "fill", input="protocol=https\nhost=example.com\n\n").stdout.splitlines()
+    assert "password=from-repository" in elsewhere
+
+
+@pytest.mark.parametrize(
+    "url, used",
+    [
+        ("git@github.com:acme/api.git", "https://github.com/acme/api.git"),
+        ("ssh://git@github.com/acme/api.git", "https://github.com/acme/api.git"),
+        ("https://github.com/acme/api.git", "https://github.com/acme/api.git"),
+        ("git@example.com:acme/api.git", "git@example.com:acme/api.git"),
+    ],
+)
+def test_a_github_remote_in_ssh_form_goes_over_https(jail_git, url, used):
+    jail_git("remote", "add", "origin", url)
+    assert jail_git("remote", "get-url", "origin").stdout.strip() == used
+    assert jail_git("remote", "get-url", "--push", "origin").stdout.strip() == used
 
 
 def test_without_a_git_identity_none_is_invented(home, project):

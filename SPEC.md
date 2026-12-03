@@ -10,7 +10,9 @@
 > uses the Tokensave index that a checkout already has, **[D18]** a jail works on the repository itself, with no
 > clone, and gets read-only the existing files of `.git` that make host Git run a command; crew creates no file
 > there and accepts the routes that stay open, **[D19]** habits are imported from user scope,
-> **[D20]** no agent has a Tokensave tool that writes, **[D21]** the risks that §8 marks with it are accepted.
+> **[D20]** no agent has a Tokensave tool that writes, **[D21]** the risks that §8 marks with it are accepted,
+> **[D22]** `crew-lead` pushes a delivery branch and opens its pull request when you ask for it or approve it, or a
+> preference says so; crew merges nothing, force-pushes nothing and leaves issues alone.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -39,7 +41,7 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 - No Docker inside jails, no egress allowlist, no enterprise sandboxing.
 - No cost or quota tracking **[D5]**. `crew-lead` ignores the Max quota. Runs stop when Claude Code reaches the
   limit [plan].
-- No pushing, no PR creation, no issue queue, no multi-user features.
+- No merging, no force-pushing, no issue queue, no multi-user features **[D22]**.
 - No guarantees enforced by code inside the jail. Flow rules are prompts. The hard boundaries are mounts, which
   login is present, and tool lists.
 
@@ -61,7 +63,7 @@ HOST
 │     ├─ .claude/agents/                   crew-*.md (one file for each role and tier)
 │     └─ .claude/skills/                   the skills the package ships
 ├─ ~/.crew-claude/memory/<context>/        preferences.md, notes/, runs.jsonl
-├─ ~/.crew-claude/homes/<slug>/            private home of each project (caches, tokensave index)
+├─ ~/.crew-claude/homes/<slug>/            private home of each project (caches, tokensave index, GitHub token)
 └─ ~/.crew-claude/wt/<slug>/               run directories: worktrees, research answers
 
 JAIL (one for each project; user `crew` with your host uid and gid)
@@ -80,7 +82,7 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
        CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, TOKENSAVE_STATE_DIR, TERM and COLORTERM of your terminal,
-       GIT_CONFIG_* setting gc.auto=0 and maintenance.auto=false
+       GIT_CONFIG_* setting gc.auto=0, maintenance.auto=false and the access to GitHub (below)
   never in env: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN
 ```
 
@@ -131,6 +133,12 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   these paths, stops the launch.
 - **Git identity.** The launcher reads your effective `user.name` and `user.email` for the repository and sets the
   `GIT_*` variables. If you have no identity, `git commit` fails and `crew-lead` asks you for one.
+- **GitHub [D22].** The image has Git and `gh`. The jail gets no credential of the host: you log `gh` in once per
+  project, and it stores the token in the jail's home. `GIT_CONFIG_*` makes `gh auth git-credential` the only
+  credential helper for `https://github.com`, in place of any that `.git/config` names, and has Git use HTTPS for
+  remotes in the forms `git@github.com:` and `ssh://git@github.com/`. `git push` works with
+  the read-only `.git/config`. With `-u` it pushes and cannot record the upstream there, so `crew-lead` pushes
+  without it and names the head branch to `gh pr create`. Other hosts are not set up.
 
 ## 4. Launcher
 
@@ -274,7 +282,8 @@ level and the agents.
 
 1. **Plan.** Read `~/.crew-claude/preferences.md` and the relevant notes. Choose the level. Ask only for
    what is missing and needed, and remember the answer.
-2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, and for each attempt
+2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, a note of the branch the
+   checkout is on, and for each attempt
    `git worktree add -b crew-tmp/<run>/<n> "$run/<n>" "$base"`. If this fails (no repository, no commit), say why
    and stop. Crew does not use Claude Code's `isolation: worktree` **[D7]**: it creates worktrees inside the
    repository under `.claude/worktrees/`, branches from the default branch, and takes no branch name
@@ -299,8 +308,14 @@ level and the agents.
      are.
 8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and
    anything left behind. Append one line to `~/.crew-claude/runs.jsonl`: `date`, `repo`, `context`, `type`,
-   `level`, `attempts` (worker model, reviewer model, verdict), `judge_model`, `outcome`, `branch`.
-   If something reusable came up, write one note.
+   `level`, `attempts` (worker model, reviewer model, verdict), `judge_model`, `outcome`, `branch`, `base`,
+   `commit`. If something reusable came up, write one note.
+9. **Pull request [D22].** Only when you ask for it or approve it, or a line of `preferences.md` says so; otherwise
+   the report offers it. `crew-lead` pushes a delivery branch that still points to its reviewed commit, as a new
+   branch on the remote and without force or tags, and opens the pull request with `gh pr create`. Before the push
+   it fetches. It asks you first when the pull request would hold commits of yours that the remote lacks, which no
+   reviewer saw, or when the base branch gained commits; a rebase is a new coding run. It merges nothing, creates
+   and changes no issue, and makes no other change on GitHub. Workers, reviewers and the judge push nothing.
 
 ### 6.3 Research
 
@@ -349,6 +364,17 @@ default the reviewer runs whatever checks the repository has, and the summary sa
   login also opens your claude.ai account and spends your Max quota, which is worse than the API key risk in
   SPEC-A. Use crew only on repositories you trust, and log out (`/logout`) to revoke a login you think has leaked.
   Logins of other projects and contexts are never present in the jail.
+- **The GitHub token is readable inside the jail,** once you log `gh` in. Every agent and all code the jail runs
+  can read it from the jail's home, where it stays until you remove it, and can send it anywhere. It reaches what
+  you gave it: a fine-grained token for one repository limits that, and the token `gh auth login` gets in a browser
+  reaches your other repositories too.
+- **What `crew-lead` may publish is prompted, not enforced.** Any agent, or code in the jail, can do with the token
+  all that it permits. Write access to Contents includes pushing and force-pushing to branches and merging pull
+  requests, and write access to Pull requests includes commenting [pat]. Only GitHub limits that: a ruleset on the
+  default branch can refuse direct pushes and force pushes, and a required approval stops the merge of a pull
+  request the token opened, because its author cannot approve it.
+- **A pushed branch runs the repository's workflows** that a push or a pull request starts, with the secrets GitHub
+  gives them, before you have read the change.
 - **Single-lab review.** See §5.1. Review is not proof [R5][R6].
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal use, but a confused agent
   could still change it. Push important work first.
@@ -390,7 +416,7 @@ default the reviewer runs whatever checks the repository has, and the summary sa
   and that a new Tokensave version adds is offered until it is denied. A test compares the list with the pinned
   version's tools that are not marked read-only, and relies on those marks.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
-  others.
+  others, among them a line that has `crew-lead` open pull requests unasked.
 - **A repository can keep your habits from loading [D21].** `claudeMdExcludes` in its `.claude/settings.json` covers
   user-scope files such as the rule of **[D19]**.
 - **Quota is not watched [D5].** A level 5 run can use a large part of a 5-hour window. When the limit is reached,
@@ -431,6 +457,9 @@ default the reviewer runs whatever checks the repository has, and the summary sa
     Its `.mcp.json` servers do **[D14]**. Its `env` can still move subagents to another model (§8).
 13. `crew-claude --maintain` can change a context's tier model and a memory file. A running jail picks up the change in
     its next session.
+14. A delivered run leaves the remote as it was unless you or a preference asked for a pull request. With `gh` logged
+    in and the request made, the delivery branch is on the remote, a pull request for it is open, and the base branch,
+    the tags, the issues and the checkout's `.git/config` are unchanged.
 
 ## 10. Sources
 
@@ -448,6 +477,7 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 - [haiku] Introducing Claude Haiku 5.5: https://www.anthropic.com/claude-haiku-5-5
 - [cost-guide] Optimizing for cost and intelligence: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
 - [fable] Fable models on your plan: https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
+- [pat] Permissions of fine-grained tokens: https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens
 - Tokensave: https://github.com/aovestdipaperino/tokensave
 - [R1] Gloaguen et al., "Evaluating AGENTS.md", 2026: https://arxiv.org/abs/2602.11988
 - [R5] Kim et al., "Correlated Errors in Large Language Models", ICML 2025: https://arxiv.org/abs/2506.07962

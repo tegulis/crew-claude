@@ -73,5 +73,8 @@ def test_build_context_pins_every_tool():
     major, minor, patch = (int(part) for part in dockerfile.split("CLAUDE_CODE_VERSION=")[1].split()[0].split("."))
     assert (major, minor, patch) >= (2, 1, 321)
     assert ":latest" not in dockerfile
+    # What `git push` over HTTPS and `gh pr create` need.
+    installed = dockerfile.split("--no-install-recommends")[1].split("&&")[0].split()
+    assert {"ca-certificates", "gh", "git"} <= set(installed)
     assert "USER crew" in dockerfile
     assert os.access(image.CONTEXT / "crew-enter", os.X_OK)

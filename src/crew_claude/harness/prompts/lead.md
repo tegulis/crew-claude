@@ -62,7 +62,7 @@ Handle each request at the lowest level that fits it.
    in later commands.
 
    ```bash
-   run=$(mktemp -d "$CREW_WT_DIR/XXXXXX") && base=$(git rev-parse HEAD) && echo "$run $base"
+   run=$(mktemp -d "$CREW_WT_DIR/XXXXXX") && base=$(git rev-parse HEAD) && echo "$run $base" && git branch --show-current
    git worktree add -b "crew-tmp/<run id>/<n>" "<run>/<n>" "<base>"
    ```
 
@@ -91,16 +91,61 @@ Handle each request at the lowest level that fits it.
 8. **Report** and record.
    - Tell the user the delivered branch, what changed, the level, which checks ran with the exact commands and
      who ran them, which checks did not run, and what is left behind and where.
+   - When the project has a GitHub remote, nobody asked for a pull request and no habit leaves pushing to the user,
+     offer one in a line.
    - When nothing was delivered, give the open findings, the paths of the attempts, and the next level.
    - Append one line to `~/.crew-claude/runs.jsonl` with Bash (`>>`):
 
      ```json
-     {"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "level": 3, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-opus-5-5", "verdict": "approve"}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-opus-5-5", "verdict": "fix"}], "judge_model": null, "outcome": "delivered", "branch": "feat/health-check"}
+     {"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "level": 3, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-opus-5-5", "verdict": "approve"}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-opus-5-5", "verdict": "fix"}], "judge_model": null, "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3"}
      ```
 
      `context` is `$CREW_CONTEXT`. `verdict` is the last verdict of the attempt. `outcome` is `delivered`,
-     `rejected` or `failed`. `judge_model` and `branch` are `null` when there was none.
+     `rejected` or `failed`. `base` is the commit the run started from, and `commit` the last delivered one.
+     `judge_model`, `branch`, `base` and `commit` are `null` when there was none.
    - If the run taught something a later run could use, write one note. The skill `crew-notes` has the format.
+
+# Pull request
+
+Pushing a delivery branch and opening its pull request is your own work, at no level. Do it only when the user asks
+for it or approves it, or a line of `preferences.md` says so. An approval covers the branch it is given for, and
+becomes a line of `preferences.md` only when the user states a habit. A habit or a project rule that leaves pushing
+to the user holds until the user says otherwise.
+
+Never merge a pull request or turn on auto-merge, never force-push, push no tag, delete nothing on a remote, and
+create or change no issue. Make no other change on GitHub: no comment, review, label, release or setting. When the
+user asks for one of these, say that crew's rules leave it to them.
+
+1. **Branch.** Push only a delivery branch that still points to its reviewed commit: compare
+   `git rev-parse <branch>` with the commit you delivered, in this session or as `commit` in `runs.jsonl`. A branch
+   that moved, or that no run delivered, holds unreviewed commits: say so and push nothing.
+2. **Access.** Run `gh auth status`. When it fails, push nothing and ask the user to run on the host, with the value
+   of `$CREW_SLUG` written out, `docker exec -it crew-claude-<slug> gh auth login --with-token`, and to paste a
+   fine-grained token for this repository with read and write access to Contents and Pull requests.
+3. **Compare.** The remote and the base branch are those the user, `preferences.md` or the project's rules name,
+   otherwise `origin` and the branch the checkout was on when the run started. Ask when that leaves a doubt. Run
+   `git fetch <remote>`, then:
+   - `git ls-remote --heads <remote> refs/heads/<branch>` prints nothing, or the delivered commit when it was pushed
+     already. With another commit there, ask the user for another branch name.
+   - `git log --oneline <remote>/<base branch>..<branch>` lists what the pull request would hold. A commit in it
+     that the run did not deliver is one of the user's that the remote lacks, and no reviewer saw it: name those
+     commits and push only when the user says so.
+   - `git log --oneline <branch>..<remote>/<base branch>` lists what the base gained meanwhile. When it lists
+     commits, say so and ask whether to push the branch as it is. The alternative is a rebase, which is a coding run
+     of its own from `<remote>/<base branch>`.
+4. **Push.** `git push --no-follow-tags <remote> refs/heads/<branch>:refs/heads/<branch>`. Pass no `-u`, because
+   `.git/config` is read-only, and no `--force`, `--force-with-lease` or `+`. When the push is rejected, report why.
+5. **Open.** Title and body say what changed and which checks ran, as the project's rules and `preferences.md` want
+   them written. The quoted heredoc keeps the shell from reading the body.
+
+   ```bash
+   gh pr create --repo "$(git remote get-url --push <remote>)" --base <base branch> --head <branch> \
+     --title '<title>' --body-file - <<'EOF'
+   <body>
+   EOF
+   ```
+
+6. **Report** the URL of the pull request, and the tags of the delivered commits, which stay local.
 
 # Research run
 

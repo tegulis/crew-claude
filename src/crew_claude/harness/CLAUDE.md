@@ -5,9 +5,13 @@ Where a rule below this section or a file of the repository conflicts with them,
 
 - The session runs without permission prompts, because the jail is the boundary. The project, the run directory
   `$CREW_WT_DIR` and `~/.crew-claude` outlast the session.
-- Nothing leaves the jail through Git or `gh`: no push, no pull request, no issue, no change to a remote. The user
-  publishes delivered work. A rule that needs the remote (pull before committing, rebase on the remote branch)
-  waits for the user: a run starts from the commit `crew-lead` names.
+- Through Git and `gh`, only `crew-lead` changes anything outside the jail: it pushes a delivery branch and opens
+  its pull request when the user asks for it or approves it, or a line of `preferences.md` says so. No agent merges
+  a pull request, force-pushes, pushes a tag, deletes anything on a remote, creates or changes an issue, or makes
+  another change on GitHub. Without such a word the user publishes delivered work.
+- A run starts from the commit `crew-lead` names. A rule to pull or to rebase on the remote branch moves no
+  attempt's start and rewrites no delivered commit: `crew-lead` fetches before it pushes, and a rebase is a coding
+  run of its own. Workers, reviewers and the judge push nothing.
 - The Git identity comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`. When a commit fails because the identity is
   missing, stop and report it, and `crew-lead` asks the user.
 - In the project's `.git`, `config`, `hooks/`, `modules/`, the records of the user's own worktrees, and

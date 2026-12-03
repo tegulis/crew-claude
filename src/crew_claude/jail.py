@@ -21,6 +21,20 @@ STATE = f"{JAIL_HOME}/.crew-claude"
 ETC = "/etc/claude-code"
 TOKENSAVE_STATE = f"{JAIL_HOME}/.tokensave-state"
 
+GIT_SETTINGS = (
+    # Housekeeping would fail on the read-only records of the user's worktrees. The host's Git does it.
+    ("gc.auto", "0"),
+    ("maintenance.auto", "false"),
+    # Git asks `gh` for the token that `gh auth login` stored in the jail's home. The empty value drops the helpers
+    # that a configuration file names, which would be programs of the host.
+    ("credential.https://github.com.helper", ""),
+    ("credential.https://github.com.helper", "!gh auth git-credential"),
+    # The jail has no SSH key of yours, so a remote in SSH form goes over HTTPS with that token.
+    ("url.https://github.com/.insteadOf", "git@github.com:"),
+    ("url.https://github.com/.insteadOf", "ssh://git@github.com/"),
+)
+"""The Git settings of a project jail (SPEC §3)."""
+
 PIDS_LIMIT = 1024
 PASSED_ON = ("TERM", "COLORTERM")
 """Host variables a jail inherits, so that Claude Code draws for the user's terminal."""
@@ -130,8 +144,7 @@ def project_jail(
         "CREW_SLUG": slug,
         "CREW_WT_DIR": str(worktrees),
         "TOKENSAVE_STATE_DIR": TOKENSAVE_STATE,
-        # Housekeeping would fail on the read-only records of the user's worktrees. The host's Git does it.
-        **_git_settings({"gc.auto": "0", "maintenance.auto": "false"}),
+        **_git_settings(GIT_SETTINGS),
     }
     if host.git_name:
         env |= {"GIT_AUTHOR_NAME": host.git_name, "GIT_COMMITTER_NAME": host.git_name}
@@ -141,10 +154,10 @@ def project_jail(
     return Jail(image, tuple(mounts), env, str(project), ("crew-enter", *command), host, container_name(slug))
 
 
-def _git_settings(settings: dict[str, str]) -> dict[str, str]:
-    """Git settings as the variables that Git reads after every configuration file."""
+def _git_settings(settings: tuple[tuple[str, str], ...]) -> dict[str, str]:
+    """Git settings as the variables that Git reads after every configuration file. A key may repeat."""
     env = {"GIT_CONFIG_COUNT": str(len(settings))}
-    for index, (key, value) in enumerate(settings.items()):
+    for index, (key, value) in enumerate(settings):
         env |= {f"GIT_CONFIG_KEY_{index}": key, f"GIT_CONFIG_VALUE_{index}": value}
     return env
 

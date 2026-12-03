@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -61,6 +62,27 @@ def test_managed_settings_hold_the_boundaries():
     assert settings["allowManagedPermissionRulesOnly"] is True
     assert settings["allowManagedHooksOnly"] is True
     assert settings["strictPluginOnlyCustomization"] == ["agents", "hooks", "skills"]
+
+
+def test_only_the_lead_publishes_and_only_a_delivery_branch():
+    files = harness.packaged_files()
+    rules = " ".join(files["CLAUDE.md"].decode().split())
+    assert "only `crew-lead` changes anything outside the jail" in rules
+    assert "when the user asks for it or approves it, or a line of `preferences.md` says so" in rules
+    assert "No agent merges a pull request, force-pushes, pushes a tag" in rules
+    assert "creates or changes an issue" in rules
+
+
+def test_the_lead_pushes_one_branch_without_force_and_opens_its_pull_request():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    section = prompt.split("# Pull request\n")[1].split("\n# ")[0]
+    commands = re.findall(r"`(git push [^`]*)`", section)
+    assert commands == ["git push --no-follow-tags <remote> refs/heads/<branch>:refs/heads/<branch>"]
+    assert 'gh pr create --repo "$(git remote get-url --push <remote>)"' in section
+    assert "--head <branch>" in section and "--body-file - <<'EOF'" in section
+    assert "gh pr merge" not in prompt
+    record = json.loads(next(line for line in prompt.splitlines() if line.strip().startswith('{"date"')))
+    assert {"branch", "base", "commit"} <= set(record)
 
 
 def test_judge_prompt_names_no_agent_and_no_model():
