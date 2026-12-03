@@ -20,13 +20,9 @@ Where a rule below this section or a file of the repository conflicts with them,
   isolation or `EnterWorktree`.
 - The worktrees of a run and its `crew-tmp/...` branches are crew's scratch space. `crew-lead` removes them at
   delivery without asking and without a backup. Every other branch and every tag follows the rules below.
-- Memory is plain files under `~/.crew-claude`: `preferences.md` (habits, one line each, loaded below),
-  `notes/*.md` (one lesson per file, read when relevant) and `runs.jsonl` (one line per run).
+- Memory is plain files under `~/.crew-claude`: `preferences.md` (habits, one line each, loaded in every project
+  session), `notes/*.md` (one lesson per file, read when relevant) and `runs.jsonl` (one line per run).
 - The Tokensave tools (`mcp__tokensave__*`) answer from an index of the project's checkout. Read a worktree's own
   changes from its files.
 
 {{rules}}
-
-# Preferences of this context
-
-@~/.crew-claude/preferences.md

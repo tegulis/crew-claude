@@ -1,8 +1,18 @@
 #!/bin/sh
-# Entry of a project jail: bring Tokensave's index of the project up to date, then run the command.
+# Entry of a project jail: have Claude Code load the context's preferences, bring Tokensave's index of the project
+# up to date, then run the command.
 # A checkout with its own index (.tokensave/) keeps it, and the jail updates that one. Any other project is
 # indexed under $TOKENSAVE_STATE_DIR in the jail's home, so the checkout stays as it is.
-# A failure of Tokensave never stops the session.
+# A failure of either step never stops the session.
+
+# A user-scope rule imports the preferences. Claude Code loads such an import without asking, and one in the managed
+# CLAUDE.md only after the user approves external imports for the project (SPEC §7). The jail writes the rule, so a
+# link in the project's config directory leads nowhere on the host. The old file is removed first, so a link in its
+# place is not written through.
+rule="$CLAUDE_CONFIG_DIR/rules/crew-preferences.md"
+mkdir -p "${rule%/*}" && rm -f "$rule" &&
+    printf '%s\n' '# Preferences of this context' '' '@~/.crew-claude/preferences.md' >"$rule" ||
+    echo "crew-claude: $rule cannot be written, so preferences.md may not load." >&2
 
 # `tokensave sync` finds the index in either place, and in a Git repository it creates a missing one. Elsewhere
 # it reports that there is no index, and `init` creates one.

@@ -151,12 +151,14 @@ def test_managed_settings_take_the_context_settings_on_top(home):
     assert settings["model"] == "claude-sonnet-5-5"
 
 
-def test_claude_md_holds_jail_rules_then_the_rules_then_the_import(home):
+def test_claude_md_holds_jail_rules_then_the_rules(home):
     render(home, contexts.load(home, "default"))
     text = (home.etc("default") / "CLAUDE.md").read_text()
     rules = harness.packaged_files()["AGENTS.md"].decode().strip()
-    assert text.index("# Crew jail rules") < text.index(rules) < text.index("@~/.crew-claude/preferences.md")
+    assert text.index("# Crew jail rules") < text.index(rules)
     assert "{{rules}}" not in text
+    # An import here would wait for the approval of external imports. `crew-enter` imports from user scope.
+    assert "@~/" not in text
 
 
 def test_hooks_and_skills_are_copied(home):

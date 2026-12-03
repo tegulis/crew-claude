@@ -4,7 +4,7 @@ No project is mounted. The current directory is `~/.crew-claude`, and it holds t
 | Path | Content |
 |---|---|
 | `contexts/<context>.json` | the user's settings for one Claude account |
-| `memory/<context>/preferences.md` | habits, one line each, loaded into every session of the context |
+| `memory/<context>/preferences.md` | habits, one line each, loaded into every project session of the context |
 | `memory/<context>/notes/*.md` | one lesson per file |
 | `memory/<context>/runs.jsonl` | one line per run |
 | `shared/` | the harness: prompts, managed settings, hooks, skills |

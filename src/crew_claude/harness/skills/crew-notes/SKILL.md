@@ -10,7 +10,7 @@ project could use.
 
 ## Preferences
 
-`~/.crew-claude/preferences.md` is loaded into every session. One habit per line, the whole file under 50 lines.
+`~/.crew-claude/preferences.md` is loaded into every project session. One habit per line, the whole file under 50 lines.
 A habit that holds for one repository names it:
 
 ```markdown

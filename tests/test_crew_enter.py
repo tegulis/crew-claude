@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import crew_claude
+from crew_claude import jail
 
 SCRIPT = Path(crew_claude.__file__).parent / "image" / "crew-enter"
 
@@ -27,10 +28,13 @@ def enter(tmp_path):
     fake.write_text(FAKE_TOKENSAVE)
     fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
     calls = tmp_path / "calls"
+    config = tmp_path / "config"
+    config.mkdir()
 
     def run(*command, sync_output="sync done", sync_status=0, init_status=0, path=f"{bin_dir}:/usr/bin:/bin"):
         env = {
             "PATH": path,
+            "CLAUDE_CONFIG_DIR": str(config),
             "TOKENSAVE_CALLS": str(calls),
             "TOKENSAVE_STATE_DIR": str(tmp_path / "state"),
             "SYNC_OUTPUT": sync_output,
@@ -42,6 +46,8 @@ def enter(tmp_path):
         calls.unlink(missing_ok=True)
         return result, made
 
+    run.config = config
+    run.rule = config / "rules/crew-preferences.md"
     return run
 
 
@@ -67,3 +73,39 @@ def test_the_session_starts_without_tokensave(enter):
     result, calls = enter("echo", "session", path="/usr/bin:/bin")
     assert calls == [] and result.stdout == "session\n"
 
+
+
+def test_a_user_scope_rule_imports_the_preferences_of_the_context(enter):
+    result, _ = enter("cat", str(enter.rule))
+    memory = jail.STATE.replace(jail.JAIL_HOME, "~", 1)
+    assert result.stdout.splitlines()[-1] == f"@{memory}/preferences.md"
+    assert result.stderr == ""
+
+
+def test_the_rule_is_written_anew_and_the_users_files_stay(enter):
+    (enter.config / "CLAUDE.md").write_text("Mine.\n")
+    (enter.config / "rules").mkdir()
+    (enter.config / "rules/mine.md").write_text("Mine too.\n")
+    enter.rule.write_text("stale")
+    enter("true")
+    assert "@~/" in enter.rule.read_text()
+    assert (enter.config / "CLAUDE.md").read_text() == "Mine.\n"
+    assert (enter.config / "rules/mine.md").read_text() == "Mine too.\n"
+
+
+def test_a_link_in_place_of_the_rule_is_replaced(enter, tmp_path):
+    other = tmp_path / "other"
+    other.write_text("untouched")
+    enter.rule.parent.mkdir()
+    enter.rule.symlink_to(other)
+    enter("true")
+    assert not enter.rule.is_symlink() and "@~/" in enter.rule.read_text()
+    assert other.read_text() == "untouched"
+
+
+def test_a_rule_that_cannot_be_written_does_not_stop_the_session(enter):
+    (enter.config / "rules").write_text("a file in the way")
+    result, calls = enter("echo", "session")
+    assert result.stdout == "session\n" and result.returncode == 0
+    assert "preferences.md may not load" in result.stderr
+    assert calls == ["sync"]

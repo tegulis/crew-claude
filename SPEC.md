@@ -9,7 +9,7 @@
 > **[D15]** the rules for AI agents are the package's `AGENTS.md`, **[D16]** the image carries Go, **[D17]** a jail
 > uses the Tokensave index that a checkout already has, **[D18]** a jail works on the repository itself, with no
 > clone, and gets read-only the existing files of `.git` that make host Git run a command; crew creates no file
-> there and accepts the routes that stay open.
+> there and accepts the routes that stay open, **[D19]** habits are imported from user scope.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -47,8 +47,9 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 ```
 HOST
 ├─ ~/.crew-claude/config/<context>/<slug>/ CLAUDE CONFIG DIR of a project: .credentials.json (the login),
-│                                          .claude.json, settings.json, session history (projects/<path>/);
-│                                          maintain/ in place of <slug> for the maintain session
+│                                          .claude.json, settings.json, rules/, session history
+│                                          (projects/<path>/); maintain/ in place of <slug> for the
+│                                          maintain session
 ├─ ~/.crew-claude/contexts/<context>.json  yours: model per tier, effort per role, extra settings
 ├─ ~/.crew-claude/projects/<slug>          one line: the project's context
 ├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, AGENTS.md,
@@ -175,8 +176,8 @@ needed on the host.
 - **Tokensave** runs as an MCP server in the jail. `crew-lead` declares it in its frontmatter, and its subagents
   inherit it. A checkout that has its own index (`.tokensave/`) keeps it, and the jail uses and updates that one
   **[D17]**. Any other project's index is kept in the jail's home, outside the checkout (`TOKENSAVE_STATE_DIR`).
-  The entry script of a project jail, `crew-enter`, runs `tokensave sync` before the session starts, and
-  `tokensave init` when there is no index.
+  The entry script of a project jail, `crew-enter`, writes the rule that imports your preferences (§7). It then
+  runs `tokensave sync` before the session starts, and `tokensave init` when there is no index.
 
 ## 5. Agents and models
 
@@ -313,14 +314,19 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 
 | Path in the jail | Content | Loaded |
 |---|---|---|
-| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then your rules for AI agents, in full **[D9]**: the package's `AGENTS.md` **[D15]**. It imports `@~/.crew-claude/preferences.md`. | Every session, including subagents |
+| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then your rules for AI agents, in full **[D9]**: the package's `AGENTS.md` **[D15]** | Every session, including subagents |
 | `/etc/claude-code/.claude/skills/` | The skills the package ships **[D13]**: `crew-runs` (leftover runs) and `crew-notes` (memory formats) | On demand |
-| `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every session, through the import |
+| `~/.claude/rules/crew-preferences.md` | The import of `preferences.md`, a user-scope rule that `crew-enter` writes at each start of a project jail | Every project session, including subagents |
+| `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
 | `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
 | `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | By you |
 
 - A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file, so the project's rules apply to the
   project [memory].
+- **Habits are imported from user scope [D19].** Claude Code loads such an import without asking. It loads one in
+  the managed `CLAUDE.md` only after you approve external imports for the project, a dialog that defaults to No and
+  covers the repository's imports too [memory]. The rule is a file of its own, so a `CLAUDE.md` in the config
+  directory stays as it is. The jail writes it, so the host follows no link in the config directory.
 - Claude Code's auto memory is off **[D8]** (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), so all memory stays in the
   files above, where you can see and tidy it.
 - Agents write memory with ordinary tools: they append a line to `preferences.md` or create a file in `notes/`.
@@ -362,6 +368,8 @@ default the reviewer runs whatever checks the repository has, and the summary sa
     a file in the checkout that `include.path` in `.git/config` names, are as writable as the checkout.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
   others.
+- **A repository can keep your habits from loading.** `claudeMdExcludes` in its `.claude/settings.json` covers
+  user-scope files such as the rule of **[D19]**.
 - **Quota is not watched [D5].** A level 5 run can use a large part of a 5-hour window. When the limit is reached,
   Claude Code stops new requests until the window resets, possibly in the middle of a run [plan]. The worktrees of
   an unfinished run stay in place.
@@ -413,7 +421,8 @@ Verified only in the docs so far. A run on your host must confirm each one:
 4. **Locks [D14].** A repository's agents, hooks and skills do not load, and its `.mcp.json` servers do.
 5. **`Agent(...)` allowlist** with the eight agent names, and denying `general-purpose`, `Explore`, `Plan` and
    `fork`.
-6. **`@~/.crew-claude/preferences.md` import** from the managed `CLAUDE.md`.
+6. **Preferences.** A project session loads `preferences.md` through the user-scope rule **[D19]**, and no dialog
+   asks about external imports.
 7. **Level choice.** Run a fixed set of prompts ten times with each candidate lead model (Sonnet 5.5, Opus 5.5).
    Count the levels chosen and any skipped or reordered steps. This decides the lead model.
 8. **Inherited MCP server.** The subagents see the Tokensave server that `crew-lead` declares in its frontmatter.
