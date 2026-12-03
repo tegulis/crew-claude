@@ -4,8 +4,8 @@ A team of Claude Code agents that works on your projects, one Docker jail per pr
 `crew-lead` decides how much a request needs, workers make the change in Git worktrees outside your checkout, a
 stronger model reviews each attempt, and you get a branch.
 
-`SPEC.md` holds the design and its decisions. `AGENTS.md` holds the rules every agent follows, in this repository
-and in every jail.
+`SPEC.md` holds the design and its decisions, and `PLAN.md` what is left for later. `AGENTS.md` holds the rules
+every agent follows, in this repository and in every jail.
 
 ## Requirements
 
@@ -76,8 +76,7 @@ uv run pytest
 ```
 
 The tests run the command against a recording `docker`, so they need no Docker daemon. The test of the denied
-Tokensave tools runs where the version the image pins is installed, and is skipped elsewhere. SPEC §10 lists what
-only a run on a real host can confirm.
+Tokensave tools runs where the version the image pins is installed, and is skipped elsewhere.
 
 | Module | Holds |
 |---|---|

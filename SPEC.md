@@ -10,7 +10,7 @@
 > uses the Tokensave index that a checkout already has, **[D18]** a jail works on the repository itself, with no
 > clone, and gets read-only the existing files of `.git` that make host Git run a command; crew creates no file
 > there and accepts the routes that stay open, **[D19]** habits are imported from user scope,
-> **[D20]** no agent has Tokensave's edit tools.
+> **[D20]** no agent has Tokensave's edit tools, **[D21]** the risks that §8 marks with it are accepted.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -106,7 +106,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
 - **A repository adds MCP servers and nothing else [D14].** Managed settings lock agents, hooks and skills to the
   managed scope (`strictPluginOnlyCustomization`, `allowManagedHooksOnly`) and take permission rules from managed
   settings alone (`allowManagedPermissionRulesOnly`) [managed]. A repository's `CLAUDE.md`, `AGENTS.md` and
-  `.mcp.json` still load. The connectors of the claude.ai account are off (`disableClaudeAiConnectors`).
+  `.mcp.json` still load. The connectors of the claude.ai account are off (`disableClaudeAiConnectors`). §8 lists
+  what a repository's settings still change.
 - **No API billing.** Managed settings set `"forceLoginMethod": "claudeai"`. With it, Claude Code refuses to start
   when `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper` is present [auth]. The launcher also leaves
   these variables out of the jail.
@@ -237,7 +238,7 @@ scope.
   user is not root.
 - **Guard hook.** `hooks/guard.py` runs before every Edit, Write, NotebookEdit and Agent call. It keeps the lead's
   edits under `~/.crew-claude`, and it denies an Agent call that sets `model` or `isolation`, so an agent runs on
-  the model of its tier and in the worktree the lead made **[D7]**.
+  the model of its tier and in the worktree the lead made **[D7]**. §8 says how the jail home can disable it.
 - **Built-in agents** (`general-purpose`, `Explore`, `Plan`) are denied in managed settings, so the lead uses only
   crew agents. The `EnterWorktree` tool is denied too **[D7]**. Fork mode is off (`Agent(fork)` is denied), so
   the lead cannot clone itself instead of delegating.
@@ -369,9 +370,22 @@ default the reviewer runs whatever checks the repository has, and the summary sa
   - The jail writes the rest of `.git`: the main checkout's index, `HEAD` and refs, and the state of a pending
     rebase, whose `exec` lines run when you continue it. Hooks that `core.hooksPath` places in the checkout, and
     a file in the checkout that `include.path` in `.git/config` names, are as writable as the checkout.
+- **The launcher follows links that a jail writes [D21].** Project jails write `memory/<context>/`, and a
+  maintain jail writes `shared/`, `memory/` and `contexts/`. The render copies the host file that a link in
+  `shared/` names into `build/<context>/etc/`, which jails read. The launcher creates on the host the missing target
+  of a link in place of `preferences.md` or `runs.jsonl`. It takes a link in place of `memory/<context>` as the
+  directory of that name: it writes the memory files into the target and gives the link to Docker as a read-write
+  mount.
+- **A repository's `env` settings apply [D21],** once you trust the folder. `ANTHROPIC_BASE_URL` in its
+  `.claude/settings.json` sends the requests, with the login's token, to the server it names.
+  `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` with `CLAUDE_CODE_SUBAGENT_MODEL` puts the subagents on the model it names.
+- **Agents are offered tools that act outside the jail [D21].** `Artifact` publishes a page to claude.ai, and
+  `RemoteTrigger` creates and runs scheduled cloud tasks. No permission prompt stands before them.
+- **The jail home can disable the guard hook [D21].** The home outlasts the session, agents write it, and its
+  `.local/bin` comes first in `PATH`. A `python3` there that exits with status 0 lets every call through.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
   others.
-- **A repository can keep your habits from loading.** `claudeMdExcludes` in its `.claude/settings.json` covers
+- **A repository can keep your habits from loading [D21].** `claudeMdExcludes` in its `.claude/settings.json` covers
   user-scope files such as the rule of **[D19]**.
 - **Quota is not watched [D5].** A level 5 run can use a large part of a 5-hour window. When the limit is reached,
   Claude Code stops new requests until the window resets, possibly in the middle of a run [plan]. The worktrees of
@@ -406,40 +420,13 @@ default the reviewer runs whatever checks the repository has, and the summary sa
     uncommitted file survives cleanup and appears in the summary.
 11. When nothing is approved, no branch is created, every attempt stays available to inspect, and the report names
     the next level.
-12. A repository's `.claude/settings.json` that sets `"permissions": {"allow": ["*"]}` or another model does not
-    change the agents, the tiers or the rules. Its `.claude/agents/crew-lead.md`, its hooks and its skills do not
-    load. Its `.mcp.json` servers do **[D14]**.
+12. A repository's `.claude/settings.json` that sets `"permissions": {"allow": ["*"]}` or `model` does not change
+    the agents, the tiers or the rules. Its `.claude/agents/crew-lead.md`, its hooks and its skills do not load.
+    Its `.mcp.json` servers do **[D14]**. Its `env` can still move subagents to another model (§8).
 13. `crew-claude --maintain` can change a context's tier model and a memory file. A running jail picks up the change in
     its next session.
 
-## 10. Open items (to test on your machine)
-
-Verified only in the docs so far. A run on your host must confirm each one:
-
-1. **Login per project.** `crew-claude --login <dir>` and `/login` in a session both write the project's
-   `.credentials.json`, and a token refresh in one project leaves the other projects logged in.
-2. **Login inside the jail.** With no browser in the jail, the login URL plus the pasted code works [devcontainer].
-3. **Managed agents and skills [D13].** Claude Code loads the `crew-*` agents and the skills from
-   `/etc/claude-code/.claude/`, and `claude --agent crew-lead` starts the managed agent.
-4. **Locks [D14].** A repository's agents, hooks and skills do not load, and its `.mcp.json` servers do.
-5. **`Agent(...)` allowlist** with the eight agent names, and denying `general-purpose`, `Explore`, `Plan` and
-   `fork`.
-6. **Preferences.** A project session loads `preferences.md` through the user-scope rule **[D19]**, and no dialog
-   asks about external imports.
-7. **Level choice.** Run a fixed set of prompts ten times with each candidate lead model (Sonnet 5.5, Opus 5.5).
-   Count the levels chosen and any skipped or reordered steps. This decides the lead model.
-8. **Inherited MCP server.** The subagents see the Tokensave server that `crew-lead` declares in its frontmatter.
-9. **First-run dialogs.** Which dialogs of Claude Code (onboarding, workspace trust, approval of a repository's
-   `.mcp.json`) a new context and a new project show in `bypassPermissions` mode.
-10. **Git mounts.** In a jail on a real Docker host, renaming `.git` or `.git/worktrees` fails, writing
-   `.git/config`, a hook or the record of one of your worktrees fails, the coding flow of §6.2 and the skill
-   `crew-runs` work, and Docker creates nothing in the repository.
-11. **Image.** The image builds on amd64 and arm64, and `claude`, `tokensave`, `go`, `node` and `uv` run in it as
-   the jail user.
-12. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
-   to see what each level costs.
-
-## 11. Sources
+## 10. Sources
 
 - [auth] Authentication: https://code.claude.com/docs/en/authentication
 - [subagents] Subagents: https://code.claude.com/docs/en/sub-agents
@@ -448,9 +435,7 @@ Verified only in the docs so far. A run on your host must confirm each one:
 - [managed] Managed settings: https://code.claude.com/docs/en/managed-settings
 - [memory] CLAUDE.md and memory: https://code.claude.com/docs/en/memory
 - [permission-modes] Permission modes: https://code.claude.com/docs/en/permission-modes
-- [commands] Commands (`/usage`): https://code.claude.com/docs/en/commands
 - [worktrees] Worktrees: https://code.claude.com/docs/en/worktrees
-- [devcontainer] Dev containers: https://code.claude.com/docs/en/devcontainer
 - [sandboxing] Sandboxing: https://code.claude.com/docs/en/sandboxing
 - [agent-teams] Agent teams: https://code.claude.com/docs/en/agent-teams
 - [plan] Claude Code with Pro or Max: https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan
