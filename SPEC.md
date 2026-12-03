@@ -113,11 +113,13 @@ needed on the host.
 | `crew-claude --context <name> [dir]` | Bind the project to another context, then start. |
 | `crew-claude --login [--context <name>]` | Start a jail with no project and run `claude auth login` in it. Use this for the first login and for renewal. |
 | `crew-claude --maintain [--context <name>]` | No project mounted. The harness and all of `~/.crew-claude/memory/` and `~/.crew-claude/contexts/` are mounted read-write, as `shared/`, `memory/` and `contexts/` under the jail's `~/.crew-claude`. Runs `claude --agent crew-maintain`. Renders every context again when it exits. |
-| `crew-claude --shell …` | The same jail with `bash` in place of Claude Code. |
+| `crew-claude --shell …` | The same jail with `bash` in place of Claude Code. It goes with a project or with `--maintain`. |
 
+- **Exit status.** The command exits with the status of the session it started.
 - **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail
   [auth]. With no login, it tells you to run `crew-claude --login`, or to run `/login` in the session. When the
-  `Sign-in ends` date is less than 7 days away, it prints a warning. It never blocks a start.
+  `Sign-in ends` date is less than 7 days away, it prints a warning. The line gives a range, and its first day
+  counts. It never blocks a start.
 - **Harness.** The package owns the harness (SPEC-A model). The copy in `~/.crew-claude/shared/` carries a stamp:
   the Crew version and a digest of the packaged files. When the stamp differs from the package, the launcher
   replaces the whole copy without asking. A change that should last goes into the crew-claude repository. Your
@@ -366,7 +368,11 @@ Verified only in the docs so far. A run on your host must confirm each one:
 7. **Level choice.** Run a fixed set of prompts ten times with each candidate lead model (Sonnet 5.5, Opus 5.5).
    Count the levels chosen and any skipped or reordered steps. This decides the lead model.
 8. **Inherited MCP server.** The subagents see the Tokensave server that `crew-lead` declares in its frontmatter.
-9. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
+9. **First-run dialogs.** Which dialogs of Claude Code (onboarding, workspace trust, approval of a repository's
+   `.mcp.json`) a new context and a new project show in `bypassPermissions` mode.
+10. **Image.** The image builds on amd64 and arm64, and `claude`, `tokensave`, `go`, `node` and `uv` run in it as
+   the jail user.
+11. **Quota per level.** Optional: check `/usage` [commands] before and after levels 3 to 5 on one sample task,
    to see what each level costs.
 
 ## 11. Sources

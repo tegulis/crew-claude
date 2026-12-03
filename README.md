@@ -1,7 +1,66 @@
 # crew-claude
 
-A team of Claude Code agents that works on your projects inside one Docker jail per project, on a Claude Max
-login. `SPEC.md` holds the design and its decisions. `AGENTS.md` holds the rules every agent follows.
+A team of Claude Code agents that works on your projects, one Docker jail per project, on a Claude Max login.
+`crew-lead` decides how much a request needs, workers make the change in Git worktrees outside your checkout, a
+stronger model reviews each attempt, and you get a branch.
+
+`SPEC.md` holds the design and its decisions. `AGENTS.md` holds the rules every agent follows, in this repository
+and in every jail.
+
+## Requirements
+
+Linux, Docker, Git, Python 3.11 or later, and a Claude Max subscription. Claude Code is not needed on the host.
+
+## Install
+
+```
+uv tool install .
+```
+
+## Use
+
+```
+crew-claude --login        # once per Claude account: prints a URL, takes the code
+crew-claude ~/code/api     # start the crew for a project; without a directory, the current one
+```
+
+The first start builds the image `crew-claude:<version>`, which takes a few minutes.
+
+| Command | Starts |
+|---|---|
+| `crew-claude [dir]` | `crew-lead` in the jail of the project |
+| `crew-claude --shell [dir]` | `bash` in the same jail |
+| `crew-claude --context <name> [dir]` | the project on another Claude account, from now on |
+| `crew-claude --login [--context <name>]` | the login of an account, for the first time or to renew it |
+| `crew-claude --maintain [--context <name>]` | `crew-maintain`, which tidies memory and changes settings with you |
+
+SPEC §4 describes each command, and SPEC §6 describes how the crew handles a request.
+
+## Contexts
+
+A context is one Claude account with its own settings and memory. `default` exists after the first start. For a
+second account, copy `~/.crew-claude/contexts/default.json` to `company.json`, run
+`crew-claude --login --context company`, and start a project with `crew-claude --context company <dir>`.
+
+A context file maps the tiers to models, sets the effort per role, and adds managed settings:
+
+```json
+{
+  "models": {"fast": "claude-haiku-5-5", "standard": "claude-sonnet-5-5", "frontier": "claude-opus-5-5", "top": "claude-fable-5-2"},
+  "effort": {"lead": "medium", "maintain": "medium", "worker": "medium", "reviewer": "high", "judge": "high"},
+  "settings": {}
+}
+```
+
+## State
+
+Everything is under `~/.crew-claude`, or under the directory `CREW_CLAUDE_HOME` names: logins, context files,
+memory, the worktrees of runs, and the private home of each jail. SPEC §3 has the layout.
+
+## Risks
+
+The Claude login is readable inside a jail, so use crew-claude on repositories you trust. SPEC §8 lists what
+else you accept by running it.
 
 ## Develop
 
@@ -9,3 +68,15 @@ login. `SPEC.md` holds the design and its decisions. `AGENTS.md` holds the rules
 uv sync
 uv run pytest
 ```
+
+The tests run the command against a recording `docker`, so they need no Docker daemon. SPEC §10 lists what only
+a run on a real host can confirm.
+
+| Module | Holds |
+|---|---|
+| `paths`, `contexts` | the state layout, slugs, context files, project bindings |
+| `harness`, `harness/` | the prompts, managed settings, hook and skills, and their installation to `shared/` |
+| `agents`, `render` | the agent table, and the rendering of `build/<context>/etc/` |
+| `image`, `image/` | the Dockerfile and the build |
+| `jail`, `login` | the `docker run` command of each jail, and the login check |
+| `cli` | the command |
