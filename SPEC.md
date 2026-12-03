@@ -10,7 +10,7 @@
 > uses the Tokensave index that a checkout already has, **[D18]** a jail works on the repository itself, with no
 > clone, and gets read-only the existing files of `.git` that make host Git run a command; crew creates no file
 > there and accepts the routes that stay open, **[D19]** habits are imported from user scope,
-> **[D20]** no agent has Tokensave's edit tools, **[D21]** the risks that §8 marks with it are accepted.
+> **[D20]** no agent has a Tokensave tool that writes, **[D21]** the risks that §8 marks with it are accepted.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -221,10 +221,12 @@ scope.
 | `crew-judge-top` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
 | `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
 
-- **Tokensave tools [D20].** Every agent of a project jail has Tokensave's tools, less the ones that managed
-  settings deny: those that edit files, and `tokensave_more`, which adds tools to the running server. A relative
-  path in a Tokensave edit changes your checkout, also when a worker in a worktree gives it. Without
-  `tokensave_more` no agent gets the tools of Tokensave's further areas.
+- **Tokensave tools [D20].** Every agent of a project jail has Tokensave's tools, `tokensave_more` and what it
+  lists among them, less those that managed settings deny by name: every tool that Tokensave does not mark
+  read-only. Some edit files, and a relative path in such an edit changes your checkout, also when a worker in a
+  worktree gives it. `diagnostics` and `run_affected_tests` run build tools in the checkout. The session and
+  record tools save notes and health baselines in Tokensave, and crew's memory is §7. `vuln_reachability` reviews
+  dependency advisories and can fetch them when Tokensave's operator enables that.
 - **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, workers
   `medium`, reviewers `high`, judges `high`. The context file can change them.
 - **Shared prompts.** Workers, reviewers and judges share one prompt file for each role: `prompts/worker.md`,
@@ -383,6 +385,10 @@ default the reviewer runs whatever checks the repository has, and the summary sa
   `RemoteTrigger` creates and runs scheduled cloud tasks. No permission prompt stands before them.
 - **The jail home can disable the guard hook [D21].** The home outlasts the session, agents write it, and its
   `.local/bin` comes first in `PATH`. A `python3` there that exits with status 0 lets every call through.
+- **`tokensave_more` changes the tools of every agent [D21].** The agents share one Tokensave server, so the tools
+  one of them lists appear for all, with their schemas in each context. The denial goes by name: a tool that writes
+  and that a new Tokensave version adds is offered until it is denied. A test compares the list with the pinned
+  version's tools that are not marked read-only, and relies on those marks.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
   others.
 - **A repository can keep your habits from loading [D21].** `claudeMdExcludes` in its `.claude/settings.json` covers

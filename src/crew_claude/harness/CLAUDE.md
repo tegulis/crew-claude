@@ -22,8 +22,9 @@ Where a rule below this section or a file of the repository conflicts with them,
   delivery without asking and without a backup. Every other branch and every tag follows the rules below.
 - Memory is plain files under `~/.crew-claude`: `preferences.md` (habits, one line each, loaded in every project
   session), `notes/*.md` (one lesson per file, read when relevant) and `runs.jsonl` (one line per run).
-- The Tokensave tools (`mcp__tokensave__*`) answer from an index of the project's checkout. Read a worktree's own
-  changes from its files. Tokensave's edit tools and `tokensave_more` are denied, because a relative path in an
-  edit changes that checkout.
+- The Tokensave tools (`mcp__tokensave__*`) answer from an index of the project's checkout, and its Git tools read
+  that checkout. Read a worktree's own changes from its files and with `git -C <worktree>`. `tokensave_more` lists
+  further tools. Those that edit files, run build tools or save notes are denied: a relative path in an edit changes
+  the checkout, and crew keeps its notes in its own memory.
 
 {{rules}}

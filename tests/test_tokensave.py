@@ -86,11 +86,14 @@ def writers(tools):
     return {name for name, tool in tools.items() if not tool.get("annotations", {}).get("readOnlyHint")}
 
 
-def test_every_edit_tool_and_the_tool_that_adds_more_are_denied(server):
+def test_every_tool_that_is_not_read_only_is_denied(server):
     deny = json.loads(harness.packaged_files()["managed-settings.json"])["permissions"]["deny"]
     denied = {rule.removeprefix(PREFIX) for rule in deny if rule.startswith(PREFIX)}
-    listed = server.tools()
-    server.call("tokensave_more", {"area": "edit"})
-    with_edits = server.tools()
-    added = set(with_edits) - set(listed)
-    assert denied == writers(listed) | added | {"tokensave_more"}
+    core = server.tools()
+    server.call("tokensave_more", {"area": "all"})
+    # Once all are listed, `tokensave_more` leaves the list.
+    every = core | server.tools()
+    assert len(every) > len(core)
+    # The agents reach the read-only tools through `tokensave_more`.
+    assert "tokensave_more" in core and "tokensave_more" not in denied
+    assert denied == writers(every)

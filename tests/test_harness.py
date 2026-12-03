@@ -48,7 +48,13 @@ def test_managed_settings_hold_the_boundaries():
                 "replace_lines",
                 "replace_symbol",
                 "ast_grep_rewrite",
-                "more",
+                "diagnostics",
+                "run_affected_tests",
+                "record_decision",
+                "record_code_area",
+                "session_start",
+                "session_end",
+                "vuln_reachability",
             )
         ),
     }

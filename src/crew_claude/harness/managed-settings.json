@@ -18,7 +18,13 @@
       "mcp__tokensave__tokensave_replace_lines",
       "mcp__tokensave__tokensave_replace_symbol",
       "mcp__tokensave__tokensave_ast_grep_rewrite",
-      "mcp__tokensave__tokensave_more"
+      "mcp__tokensave__tokensave_diagnostics",
+      "mcp__tokensave__tokensave_run_affected_tests",
+      "mcp__tokensave__tokensave_record_decision",
+      "mcp__tokensave__tokensave_record_code_area",
+      "mcp__tokensave__tokensave_session_start",
+      "mcp__tokensave__tokensave_session_end",
+      "mcp__tokensave__tokensave_vuln_reachability"
     ]
   },
   "skipDangerousModePermissionPrompt": true,
