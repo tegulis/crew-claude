@@ -13,11 +13,7 @@ from . import CrewError
 from .contexts import Context
 
 TOKENSAVE = "mcp__tokensave__*"
-# Tokensave's own edit tools, and the tool that lists further ones. Agents without Edit and Write do not get them,
-# and neither does the lead, whose edits the guard hook confines.
-TOKENSAVE_WRITES = ", ".join(
-    f"mcp__tokensave__tokensave_{tool}" for tool in ("str_replace", "multi_str_replace", "more")
-)
+"""Every Tokensave tool that the harness's managed settings leave: they deny the edit tools to all agents."""
 # Declared by the agents that run as the main thread. Subagents inherit the main thread's MCP tools.
 TOKENSAVE_SERVER = [{"tokensave": {"type": "stdio", "command": "tokensave", "args": ["serve"]}}]
 
@@ -67,7 +63,6 @@ def _reviewer(tier: str, reviews: str) -> Agent:
         tier,
         f"Reviewer of the {tier} tier: reviews one attempt of a {reviews} worker and returns approve or fix.",
         tools=f"Read, Grep, Glob, Bash, WebFetch, WebSearch, {TOKENSAVE}",
-        disallowed=TOKENSAVE_WRITES,
     )
 
 
@@ -85,7 +80,6 @@ SUBAGENTS = (
         "top",
         "Judge: picks one of two approved attempts or rejects both.",
         tools=f"Read, Grep, Glob, Bash, {TOKENSAVE}",
-        disallowed=TOKENSAVE_WRITES,
     ),
 )
 
@@ -96,7 +90,6 @@ LEAD = Agent(
     "Lead of the crew: chooses the level of a request, starts workers, reviewers and the judge, and reports.",
     tools=f"Agent({', '.join(agent.name for agent in SUBAGENTS)}), "
     f"Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, {TOKENSAVE}",
-    disallowed=TOKENSAVE_WRITES,
     declares_tokensave=True,
 )
 

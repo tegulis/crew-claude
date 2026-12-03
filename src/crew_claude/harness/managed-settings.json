@@ -7,7 +7,18 @@
       "Agent(Explore)",
       "Agent(Plan)",
       "Agent(fork)",
-      "EnterWorktree"
+      "EnterWorktree",
+      "mcp__tokensave__tokensave_str_replace",
+      "mcp__tokensave__tokensave_multi_str_replace",
+      "mcp__tokensave__tokensave_create_file",
+      "mcp__tokensave__tokensave_delete_symbol",
+      "mcp__tokensave__tokensave_insert_at",
+      "mcp__tokensave__tokensave_insert_at_symbol",
+      "mcp__tokensave__tokensave_rename",
+      "mcp__tokensave__tokensave_replace_lines",
+      "mcp__tokensave__tokensave_replace_symbol",
+      "mcp__tokensave__tokensave_ast_grep_rewrite",
+      "mcp__tokensave__tokensave_more"
     ]
   },
   "skipDangerousModePermissionPrompt": true,

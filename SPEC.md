@@ -9,7 +9,8 @@
 > **[D15]** the rules for AI agents are the package's `AGENTS.md`, **[D16]** the image carries Go, **[D17]** a jail
 > uses the Tokensave index that a checkout already has, **[D18]** a jail works on the repository itself, with no
 > clone, and gets read-only the existing files of `.git` that make host Git run a command; crew creates no file
-> there and accepts the routes that stay open, **[D19]** habits are imported from user scope.
+> there and accepts the routes that stay open, **[D19]** habits are imported from user scope,
+> **[D20]** no agent has Tokensave's edit tools.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -219,8 +220,10 @@ scope.
 | `crew-judge-top` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
 | `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
 
-- **Tokensave tools.** Every agent of a project jail has Tokensave's tools. The lead, the reviewers and the judge
-  do not get the ones that edit files.
+- **Tokensave tools [D20].** Every agent of a project jail has Tokensave's tools, less the ones that managed
+  settings deny: those that edit files, and `tokensave_more`, which adds tools to the running server. A relative
+  path in a Tokensave edit changes your checkout, also when a worker in a worktree gives it. Without
+  `tokensave_more` no agent gets the tools of Tokensave's further areas.
 - **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, workers
   `medium`, reviewers `high`, judges `high`. The context file can change them.
 - **Shared prompts.** Workers, reviewers and judges share one prompt file for each role: `prompts/worker.md`,

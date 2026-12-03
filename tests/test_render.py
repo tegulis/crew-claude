@@ -98,7 +98,6 @@ def test_reviewers_and_the_judge_cannot_edit_or_nest(home, name, builtin):
     render(home, contexts.load(home, "default"))
     front, _ = agent_file(home, name)
     assert front["tools"].split(", ") == [*builtin, "mcp__tokensave__*"]
-    assert "str_replace" in front["disallowedTools"]
 
 
 def test_roles_share_one_prompt(home):
@@ -139,14 +138,8 @@ def test_managed_settings_take_the_context_settings_on_top(home):
     settings = json.loads((home.etc("company") / "managed-settings.json").read_text())
     assert settings["cleanupPeriodDays"] == 7
     assert settings["permissions"]["defaultMode"] == "bypassPermissions"
-    assert settings["permissions"]["deny"] == [
-        "Agent(general-purpose)",
-        "Agent(Explore)",
-        "Agent(Plan)",
-        "Agent(fork)",
-        "EnterWorktree",
-        "Bash(curl *)",
-    ]
+    packaged = json.loads((home.shared / "managed-settings.json").read_text())["permissions"]["deny"]
+    assert settings["permissions"]["deny"] == [*packaged, "Bash(curl *)"]
     assert settings["forceLoginMethod"] == "claudeai"
     assert settings["model"] == "claude-sonnet-5-5"
 

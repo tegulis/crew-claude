@@ -23,6 +23,7 @@ Where a rule below this section or a file of the repository conflicts with them,
 - Memory is plain files under `~/.crew-claude`: `preferences.md` (habits, one line each, loaded in every project
   session), `notes/*.md` (one lesson per file, read when relevant) and `runs.jsonl` (one line per run).
 - The Tokensave tools (`mcp__tokensave__*`) answer from an index of the project's checkout. Read a worktree's own
-  changes from its files.
+  changes from its files. Tokensave's edit tools and `tokensave_more` are denied, because a relative path in an
+  edit changes that checkout.
 
 {{rules}}

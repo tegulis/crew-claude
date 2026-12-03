@@ -35,6 +35,22 @@ def test_managed_settings_hold_the_boundaries():
         "Agent(Plan)",
         "Agent(fork)",
         "EnterWorktree",
+        *(
+            f"mcp__tokensave__tokensave_{tool}"
+            for tool in (
+                "str_replace",
+                "multi_str_replace",
+                "create_file",
+                "delete_symbol",
+                "insert_at",
+                "insert_at_symbol",
+                "rename",
+                "replace_lines",
+                "replace_symbol",
+                "ast_grep_rewrite",
+                "more",
+            )
+        ),
     }
     assert settings["allowManagedPermissionRulesOnly"] is True
     assert settings["allowManagedHooksOnly"] is True
