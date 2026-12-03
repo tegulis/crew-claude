@@ -23,7 +23,8 @@ No project is mounted. The current directory is `~/.crew-claude`, and it holds t
 - `effort` sets the effort of a role: `low`, `medium`, `high`, `xhigh` or `max`.
 - `settings` is merged on top of the harness's managed settings: objects merge key by key, lists are joined, and
   any other value replaces the harness's value.
-- A new context is a new file. Its login is made with `crew-claude --login --context <name>`.
+- A new context is a new file. Each project has its own login, made with
+  `crew-claude --login --context <name> <dir>` or with `/login` in the project's session.
 
 # Memory
 

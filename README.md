@@ -20,8 +20,8 @@ uv tool install .
 ## Use
 
 ```
-crew-claude --login        # once per Claude account: prints a URL, takes the code
-crew-claude ~/code/api     # start the crew for a project; without a directory, the current one
+crew-claude --login ~/code/api   # once per project: prints a URL, takes the code
+crew-claude ~/code/api           # start the crew for a project; without a directory, the current one
 ```
 
 The first start builds the image `crew-claude:<version>`, which takes a few minutes.
@@ -31,7 +31,7 @@ The first start builds the image `crew-claude:<version>`, which takes a few minu
 | `crew-claude [dir]` | `crew-lead` in the jail of the project |
 | `crew-claude --shell [dir]` | `bash` in the same jail |
 | `crew-claude --context <name> [dir]` | the project on another Claude account, from now on |
-| `crew-claude --login [--context <name>]` | the login of an account, for the first time or to renew it |
+| `crew-claude --login [--context <name>] [dir]` | the login of the project, for the first time or to renew it |
 | `crew-claude --maintain [--context <name>]` | `crew-maintain`, which tidies memory and changes settings with you |
 
 SPEC §4 describes each command, and SPEC §6 describes how the crew handles a request.
@@ -39,8 +39,9 @@ SPEC §4 describes each command, and SPEC §6 describes how the crew handles a r
 ## Contexts
 
 A context is one Claude account with its own settings and memory. `default` exists after the first start. For a
-second account, copy `~/.crew-claude/contexts/default.json` to `company.json`, run
-`crew-claude --login --context company`, and start a project with `crew-claude --context company <dir>`.
+second account, copy `~/.crew-claude/contexts/default.json` to `company.json` and run
+`crew-claude --login --context company <dir>`. Each project has its own login, so that no project's jail can change
+what another project's Claude Code loads (SPEC §3).
 
 A context file maps the tiers to models, sets the effort per role, and adds managed settings:
 
@@ -56,6 +57,10 @@ A context file maps the tiers to models, sets the effort per role, and adds mana
 
 Everything is under `~/.crew-claude`, or under the directory `CREW_CLAUDE_HOME` names: logins, context files,
 memory, the worktrees of runs, and the private home of each jail. SPEC §3 has the layout.
+
+Versions before 0.6.0 kept one login per context in `~/.crew-claude/claude/<context>/`, shared by every project.
+crew-claude no longer reads that directory and names it at each start until you remove it. Each project logs in
+once, and the session histories in that directory stay there.
 
 ## Risks
 

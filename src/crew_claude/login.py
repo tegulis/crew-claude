@@ -13,22 +13,23 @@ WARN_DAYS = 7
 TIMEOUT = 60
 
 
-def status(home: Home, context: str, image: str, host: jail.Host) -> str | None:
-    """Run `claude auth status --text` in a short-lived jail. Returns what the user should know, if anything."""
-    check = jail.account_jail(home, context, image, host, ("claude", "auth", "status", "--text"), name=None)
+def status(home: Home, context: str, name: str, image: str, host: jail.Host, subject: str, renew: str) -> str | None:
+    """Run `claude auth status --text` in a short-lived jail with the config directory of the project `name` (its
+    slug) or of `MAINTAIN_CONFIG`. Returns what the user should know, if anything."""
+    check = jail.account_jail(home, context, name, image, host, ("claude", "auth", "status", "--text"), None)
     try:
         result = subprocess.run(
             check.argv(interactive=False), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT
         )
     except subprocess.TimeoutExpired:
-        return f"The login of the context '{context}' could not be checked within {TIMEOUT} seconds."
-    return advice(context, result.returncode, result.stdout, date.today())
+        return f"The Claude login for {subject} could not be checked within {TIMEOUT} seconds."
+    return advice(subject, renew, result.returncode, result.stdout, date.today())
 
 
-def advice(context: str, returncode: int, text: str, today: date) -> str | None:
-    renew = f"`crew-claude --login --context {context}`"
+def advice(subject: str, renew: str, returncode: int, text: str, today: date) -> str | None:
+    """`subject` names what is logged in, and `renew` tells the user how to log it in."""
     if returncode != 0:
-        return f"The context '{context}' has no Claude login. Run {renew}, or run /login in the session."
+        return f"There is no Claude login for {subject}. {renew}"
 
     line = next((line.strip() for line in text.splitlines() if line.strip().startswith("Sign-in")), None)
     if line is None:
@@ -37,7 +38,7 @@ def advice(context: str, returncode: int, text: str, today: date) -> str | None:
     days = [date.fromisoformat(day) for day in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", line) if _is_date(day)]
     ends_soon = bool(days) and (min(days) - today).days < WARN_DAYS
     if ends_soon or "any day now" in line or "may have ended" in line:
-        return f"The Claude login of the context '{context}' ends soon ({line}). Renew it with {renew}."
+        return f"The Claude login for {subject} ends soon ({line}). {renew}"
     return None
 
 

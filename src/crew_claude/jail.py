@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import CrewError
-from .paths import Home
+from .paths import MAINTAIN_CONFIG, Home
 
 JAIL_HOME = "/home/crew"
 CONFIG = f"{JAIL_HOME}/.claude"
@@ -104,9 +104,11 @@ def _base_env(context: str, host: Host) -> dict[str, str]:
     }
 
 
-def _account_mounts(home: Home, context: str) -> tuple[Mount, ...]:
-    """The login of the context and crew's managed scope. Every jail has both."""
-    return (Mount(home.claude(context), CONFIG), Mount(home.etc(context), ETC, readonly=True))
+def _account_mounts(home: Home, context: str, name: str) -> tuple[Mount, ...]:
+    """The Claude config directory of the project or the maintain session, and crew's managed scope. Every jail
+    has both. No jail sees another project's config directory, so nothing it writes there reaches another
+    project."""
+    return (Mount(home.config(context, name), CONFIG), Mount(home.etc(context), ETC, readonly=True))
 
 
 def project_jail(
@@ -123,7 +125,7 @@ def project_jail(
     mounts += [
         Mount(worktrees, str(worktrees)),
         Mount(home.jail_home(slug), JAIL_HOME),
-        *_account_mounts(home, context),
+        *_account_mounts(home, context, slug),
         Mount(home.memory(context), STATE),
     ]
 
@@ -158,7 +160,7 @@ def _check_project(home: Home, project: Path, worktrees: Path) -> None:
 def maintain_jail(home: Home, context: str, image: str, host: Host, command: tuple[str, ...]) -> Jail:
     """No project. The harness, every context's memory and the context files are writable."""
     mounts = (
-        *_account_mounts(home, context),
+        *_account_mounts(home, context, MAINTAIN_CONFIG),
         Mount(home.shared, f"{STATE}/shared"),
         Mount(home.memory_root, f"{STATE}/memory"),
         Mount(home.contexts, f"{STATE}/contexts"),
@@ -166,21 +168,26 @@ def maintain_jail(home: Home, context: str, image: str, host: Host, command: tup
     return Jail(image, mounts, _base_env(context, host), STATE, command, host, "crew-claude-maintain")
 
 
-def account_jail(home: Home, context: str, image: str, host: Host, command: tuple[str, ...], name: str | None) -> Jail:
-    """No project and no memory: for `claude auth login` and `claude auth status`."""
-    return Jail(image, _account_mounts(home, context), _base_env(context, host), JAIL_HOME, command, host, name)
+def account_jail(
+    home: Home, context: str, name: str, image: str, host: Host, command: tuple[str, ...], container: str | None
+) -> Jail:
+    """No project and no memory: for `claude auth login` and `claude auth status` of a project (`name` is its
+    slug) or of the maintain session (`MAINTAIN_CONFIG`)."""
+    mounts = _account_mounts(home, context, name)
+    return Jail(image, mounts, _base_env(context, host), JAIL_HOME, command, host, container)
 
 
-def prepare(home: Home, context: str, slug: str | None = None) -> None:
-    """Create the host directories a jail mounts. Docker would create a missing one as root."""
-    home.claude(context).mkdir(parents=True, exist_ok=True, mode=0o700)
+def prepare(home: Home, context: str, name: str) -> None:
+    """Create the host directories a jail of the project `name` (its slug) or of `MAINTAIN_CONFIG` mounts. Docker would
+    create a missing one as root."""
+    home.config(context, name).mkdir(parents=True, exist_ok=True, mode=0o700)
     memory = home.memory(context)
     (memory / "notes").mkdir(parents=True, exist_ok=True)
-    for name in ("preferences.md", "runs.jsonl"):
-        (memory / name).touch()
-    if slug:
-        home.worktrees(slug).mkdir(parents=True, exist_ok=True)
-        jail_home = home.jail_home(slug)
+    for file in ("preferences.md", "runs.jsonl"):
+        (memory / file).touch()
+    if name != MAINTAIN_CONFIG:
+        home.worktrees(name).mkdir(parents=True, exist_ok=True)
+        jail_home = home.jail_home(name)
         for mount_point in (CONFIG, STATE):
             (jail_home / Path(mount_point).relative_to(JAIL_HOME)).mkdir(parents=True, exist_ok=True)
 

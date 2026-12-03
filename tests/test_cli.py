@@ -77,7 +77,7 @@ def test_a_missing_login_is_reported_and_does_not_block(home, project, docker):
     docker.set(auth_status=1, auth_text="Not logged in")
     result = crew(project)
     assert result.exit_code == 0
-    assert "no Claude login" in result.output and "crew-claude --login --context default" in result.output
+    assert "no Claude login for the project" in result.output and f"crew-claude --login {project}" in result.output
     assert len(docker.sessions()) == 1
 
 
@@ -95,17 +95,21 @@ def test_a_second_launch_for_a_running_jail_is_refused(home, project, docker):
     assert docker.runs() == []
 
 
-def test_two_projects_of_one_context_share_the_login_and_the_memory(home, project, tmp_path, docker):
-    other = tmp_path / "code" / "web"
+def test_two_projects_of_one_context_share_the_memory_and_not_the_login(home, project, tmp_path, docker):
+    other = (tmp_path / "code" / "web").resolve()
     other.mkdir()
     crew(project)
     crew(other)
     first, second = docker.sessions()
     assert option(first, "--name") != option(second, "--name")
-    for shared in (home.claude("default"), home.memory("default")):
-        assert [arg for arg in first if f"source={shared}," in arg] == [arg for arg in second if f"source={shared}," in arg]
-    assert f"type=bind,source={home.jail_home(slug_for(project))},target=/home/crew" in first
-    assert f"type=bind,source={home.jail_home(slug_for(other.resolve()))},target=/home/crew" in second
+    memory = f"type=bind,source={home.memory('default')},target=/home/crew/.crew-claude"
+    assert memory in first and memory in second
+    for session, path in ((first, project), (second, other)):
+        slug = slug_for(path)
+        assert f"type=bind,source={home.jail_home(slug)},target=/home/crew" in session
+        assert f"type=bind,source={home.config('default', slug)},target=/home/crew/.claude" in session
+    checks = [run for run in docker.runs() if run[-3:] == ["auth", "status", "--text"]]
+    assert f"type=bind,source={home.config('default', slug_for(other))},target=/home/crew/.claude" in checks[1]
 
 
 def test_context_option_binds_the_project(home, project, docker):
@@ -114,10 +118,11 @@ def test_context_option_binds_the_project(home, project, docker):
     assert crew("--context", "company", project).exit_code == 0
     assert contexts.bound(home, slug_for(project)) == "company"
     assert crew(project).exit_code == 0  # The binding is remembered: no question.
+    config = home.config("company", slug_for(project))
     for session in docker.sessions():
-        assert f"type=bind,source={home.claude('company')},target=/home/crew/.claude" in session
+        assert f"type=bind,source={config},target=/home/crew/.claude" in session
         assert "CREW_CONTEXT=company" in session
-        assert not [arg for arg in session if str(home.claude("default")) in arg or str(home.memory("default")) in arg]
+        assert not [arg for arg in session if "/default" in arg]
 
 
 def test_with_several_contexts_the_first_launch_asks(home, project, docker):
@@ -153,18 +158,37 @@ def test_shell_starts_bash_in_the_same_jail(home, project, docker):
     assert shell[: shell.index(f"crew-claude:{__version__}")] == lead[: lead.index(f"crew-claude:{__version__}")]
 
 
-def test_login_runs_claude_auth_login_without_a_project(home, docker):
-    result = crew("--login")
+def test_login_logs_the_project_in_without_mounting_it(home, project, docker):
+    result = crew("--login", project)
     assert result.exit_code == 0, result.output
+    slug = slug_for(project)
     (session,) = docker.runs()
     assert session[-3:] == ["claude", "auth", "login"]
-    assert option(session, "--name") == "crew-claude-login-default"
+    assert option(session, "--name") == f"crew-claude-login-{slug}"
     mounted = [arg for arg in session if arg.startswith("type=bind")]
     assert mounted == [
-        f"type=bind,source={home.claude('default')},target=/home/crew/.claude",
+        f"type=bind,source={home.config('default', slug)},target=/home/crew/.claude",
         f"type=bind,source={home.etc('default')},target=/etc/claude-code,readonly",
     ]
     assert json.loads((home.etc("default") / "managed-settings.json").read_text())["forceLoginMethod"] == "claudeai"
+
+
+def test_login_takes_the_current_directory_and_binds_the_context(home, project, docker, monkeypatch):
+    add_context(home, "default")
+    add_context(home, "company")
+    monkeypatch.chdir(project)
+    assert crew("--login", "--context", "company").exit_code == 0
+    assert contexts.bound(home, slug_for(project)) == "company"
+    (session,) = docker.runs()
+    assert f"type=bind,source={home.config('company', slug_for(project))},target=/home/crew/.claude" in session
+
+
+def test_an_unused_shared_config_directory_is_reported(home, project, docker):
+    (home.root / "claude" / "default").mkdir(parents=True)
+    result = crew(project)
+    assert result.exit_code == 0
+    assert f"{home.root / 'claude'} is not used any more" in result.output
+    assert not [arg for arg in docker.sessions()[0] if f"{home.root / 'claude'}" in arg]
 
 
 def test_maintain_mounts_the_state_and_renders_every_context_afterwards(home, docker):
@@ -177,6 +201,7 @@ def test_maintain_mounts_the_state_and_renders_every_context_afterwards(home, do
     assert option(session, "--workdir") == "/home/crew/.crew-claude"
     for part in ("shared", "memory", "contexts"):
         assert f"type=bind,source={home.root / part},target=/home/crew/.crew-claude/{part}" in session
+    assert f"type=bind,source={home.config('default', 'maintain')},target=/home/crew/.claude" in session
     assert (home.etc("company") / ".claude/agents/crew-lead.md").is_file()
 
 
@@ -194,7 +219,7 @@ def test_the_exit_status_of_the_session_is_passed_on(home, project, docker):
 
 
 @pytest.mark.parametrize(
-    "args", [("--login", "--maintain"), ("--login", "--shell"), ("--login", "."), ("--maintain", ".")]
+    "args", [("--login", "--maintain"), ("--login", "--shell"), ("--maintain", ".")]
 )
 def test_modes_that_do_not_combine(home, docker, args):
     result = crew(*args)

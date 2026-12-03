@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from crew_claude import CrewError, jail
-from crew_claude.paths import Home, slug_for
+from crew_claude.paths import MAINTAIN_CONFIG, Home, slug_for
 
 HOST = jail.Host(cpus=16, memory=64 * 2**30, git_name="Greg", git_email="greg@example.com", terminal=(("TERM", "xterm"),))
 IMAGE = "crew-claude:test"
@@ -51,7 +51,7 @@ def test_project_jail_has_the_mounts_of_the_design(home, project):
         f"{project}/.git/hooks": (f"{project}/.git/hooks", True),
         str(home.worktrees(slug)): (str(home.worktrees(slug)), False),
         "/home/crew": (str(home.jail_home(slug)), False),
-        "/home/crew/.claude": (str(home.claude("company")), False),
+        "/home/crew/.claude": (str(home.config("company", slug)), False),
         "/etc/claude-code": (str(home.etc("company")), True),
         "/home/crew/.crew-claude": (str(home.memory("company")), False),
     }
@@ -105,7 +105,7 @@ def test_api_credentials_of_the_host_never_reach_a_jail(home, project, monkeypat
     jails = [
         build(home, project, host=host),
         jail.maintain_jail(home, "company", IMAGE, host, ("claude",)),
-        jail.account_jail(home, "company", IMAGE, host, ("claude", "auth", "login"), None),
+        jail.account_jail(home, "company", slug_for(project), IMAGE, host, ("claude", "auth", "login"), None),
     ]
     for built in jails:
         argv = built.argv()
@@ -153,6 +153,15 @@ def test_two_contexts_share_nothing(home, project):
         assert "company" not in source
 
 
+def test_two_projects_of_a_context_have_their_own_claude_config(home, project, tmp_path):
+    other = tmp_path / "code" / "web"
+    other.mkdir()
+    first = mounts(build(home, project).argv())["/home/crew/.claude"][0]
+    second = mounts(build(home, other).argv())["/home/crew/.claude"][0]
+    assert first != second
+    assert not first.startswith(second) and not second.startswith(first)
+
+
 @pytest.mark.parametrize("where", ["state", "state/wt/x", "."])
 def test_a_project_around_or_inside_the_state_directory_is_refused(home, tmp_path, where):
     project = (tmp_path / where).resolve()
@@ -179,7 +188,7 @@ def test_maintain_jail_mounts_state_and_no_project(home):
     built = jail.maintain_jail(home, "company", IMAGE, HOST, ("claude", "--agent", "crew-maintain"))
     argv = built.argv()
     assert mounts(argv) == {
-        "/home/crew/.claude": (str(home.claude("company")), False),
+        "/home/crew/.claude": (str(home.config("company", MAINTAIN_CONFIG)), False),
         "/etc/claude-code": (str(home.etc("company")), True),
         "/home/crew/.crew-claude/shared": (str(home.shared), False),
         "/home/crew/.crew-claude/memory": (str(home.memory_root), False),
@@ -191,9 +200,12 @@ def test_maintain_jail_mounts_state_and_no_project(home):
 
 
 def test_account_jail_holds_the_login_and_the_managed_scope_only(home):
-    built = jail.account_jail(home, "company", IMAGE, HOST, ("claude", "auth", "login"), "crew-claude-login-company")
+    built = jail.account_jail(home, "company", "api-12345678", IMAGE, HOST, ("claude", "auth", "login"), "login")
     argv = built.argv()
-    assert set(mounts(argv)) == {"/home/crew/.claude", "/etc/claude-code"}
+    assert mounts(argv) == {
+        "/home/crew/.claude": (str(home.config("company", "api-12345678")), False),
+        "/etc/claude-code": (str(home.etc("company")), True),
+    }
     assert argv[-3:] == ["claude", "auth", "login"]
     assert "--cap-drop=ALL" in argv
 
@@ -201,6 +213,7 @@ def test_account_jail_holds_the_login_and_the_managed_scope_only(home):
 def test_prepare_creates_what_docker_would_create_as_root(home, project):
     slug = slug_for(project)
     jail.prepare(home, "company", slug)
+    jail.prepare(home, "company", MAINTAIN_CONFIG)
     rendered = str(home.etc("company"))  # The renderer makes this one.
     for source, _ in mounts(build(home, project).argv()).values():
         assert os.path.exists(source) or source == rendered, source
@@ -208,13 +221,15 @@ def test_prepare_creates_what_docker_would_create_as_root(home, project):
     assert (memory / "preferences.md").read_text() == ""
     assert (memory / "runs.jsonl").is_file() and (memory / "notes").is_dir()
     assert (home.jail_home(slug) / ".claude").is_dir() and (home.jail_home(slug) / ".crew-claude").is_dir()
-    assert home.claude("company").stat().st_mode & 0o777 == 0o700
+    for name in (slug, MAINTAIN_CONFIG):
+        assert home.config("company", name).stat().st_mode & 0o777 == 0o700
+    assert not home.worktrees(MAINTAIN_CONFIG).exists() and not home.jail_home(MAINTAIN_CONFIG).exists()
 
 
 def test_prepare_keeps_existing_memory(home):
-    jail.prepare(home, "company")
+    jail.prepare(home, "company", MAINTAIN_CONFIG)
     (home.memory("company") / "preferences.md").write_text("- Ask before creating the branch.\n")
-    jail.prepare(home, "company")
+    jail.prepare(home, "company", MAINTAIN_CONFIG)
     assert (home.memory("company") / "preferences.md").read_text() == "- Ask before creating the branch.\n"
 
 

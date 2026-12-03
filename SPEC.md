@@ -1,12 +1,13 @@
 # SPEC: crew-claude, jailed Claude Code agent teams on a Max subscription
 
 > **Status: FINAL.** Built on SPEC-A, with parts of SPEC-B, rewritten for Claude Code. Greg's decisions:
-> **[D1]** one Docker jail per project, **[D2]** one shared config directory per context, **[D3]** the SPEC-A ladder
-> on Claude models, shifted up so coding starts at Sonnet, **[D4]** one context per Claude account, **[D5]** no quota guard. **[D6]** to **[D11]** follow
-> the recommendations in `REVIEW.md`, which also compares A and B. **[D12]** the project, its command and its state
-> directory are named `crew-claude`, **[D13]** agents and skills live in the managed scope, **[D14]** a repository
-> adds MCP servers and nothing else, **[D15]** the rules for AI agents are the package's `AGENTS.md`, **[D16]** the
-> image carries Go, **[D17]** a jail uses the Tokensave index that a checkout already has.
+> **[D1]** one Docker jail per project, **[D2]** one Claude config directory, and so one login, per project,
+> **[D3]** the SPEC-A ladder on Claude models, shifted up so coding starts at Sonnet, **[D4]** one context per
+> Claude account, **[D5]** no quota guard. **[D6]** to **[D11]** follow the recommendations in `REVIEW.md`, which
+> also compares A and B. **[D12]** the project, its command and its state directory are named `crew-claude`,
+> **[D13]** agents and skills live in the managed scope, **[D14]** a repository adds MCP servers and nothing else,
+> **[D15]** the rules for AI agents are the package's `AGENTS.md`, **[D16]** the image carries Go, **[D17]** a jail
+> uses the Tokensave index that a checkout already has.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -20,7 +21,8 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 - Code is never delivered without review. A stronger model reviews each attempt. When there are two attempts, a
   model that took no part in the run picks one.
 - Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model.
-- You log in once per account. Every project, new or running, uses that login **[D2]**.
+- You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
+  history, is its own.
 - Work happens in Git worktrees outside the repository, inside a container jail per project. Crew writes nothing
   of its own into a repository.
 - Each context (personal, company) has its own Claude account, settings and memory **[D4]**.
@@ -41,8 +43,9 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 
 ```
 HOST
-├─ ~/.crew-claude/claude/<context>/        CLAUDE CONFIG DIR of the context: .credentials.json (the login),
-│                                          .claude.json, settings.json, session history (projects/<path>/)
+├─ ~/.crew-claude/config/<context>/<slug>/ CLAUDE CONFIG DIR of a project: .credentials.json (the login),
+│                                          .claude.json, settings.json, session history (projects/<path>/);
+│                                          maintain/ in place of <slug> for the maintain session
 ├─ ~/.crew-claude/contexts/<context>.json  yours: model per tier, effort per role, extra settings
 ├─ ~/.crew-claude/projects/<slug>          one line: the project's context
 ├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, AGENTS.md,
@@ -61,7 +64,7 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   <project>/.git/config, hooks    (same host path)                ro  (when .git is a directory)
   ~/.crew-claude/wt/<slug>        (same host path)                rw
   /home/crew                      ← homes/<slug>                  rw
-  /home/crew/.claude              ← claude/<context>              rw  (the shared login)
+  /home/crew/.claude              ← config/<context>/<slug>       rw  (the project's login)
   /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount)
   /home/crew/.crew-claude         ← memory/<context>              rw
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
@@ -77,12 +80,14 @@ JAIL (one for each project; user `crew` with your host uid and gid)
 - **Context** means one Claude account, one context file and one memory directory **[D4]**. A context exists when
   `contexts/<context>.json` exists. The package ships `default`. You create any other context, for example
   `company`.
-- **Single login [D2].** `claude/<context>/` is the Claude Code config directory of the context. It is mounted
-  read-write into every jail of that context, and `CLAUDE_CONFIG_DIR` points to it. A `/login` in any jail writes
-  `.credentials.json` there, so every running and future jail of the context uses it, and so does a project you
-  open for the first time. Each account renews in one place. Same-path mounts give each project its own folder
-  under `projects/`, so session histories do not mix. This is the method the Claude Code docs give for several
-  accounts on one machine [auth].
+- **One config directory per project [D2].** `config/<context>/<slug>/` is the Claude Code config directory of
+  the project in its context, and `CLAUDE_CONFIG_DIR` points to it [auth]. A config directory carries code (the
+  MCP servers in `.claude.json`), instructions (`CLAUDE.md`, `settings.json`) and transcripts, so no jail mounts
+  one that another project uses. Each project therefore has its own login: `crew-claude --login` or a `/login` in
+  the session writes `.credentials.json` there. A copy of one login in several directories would break when one
+  of them refreshes the token, and a shared file would let one jail swap the account under the others. Binding a
+  project to another context switches to that context's directory for the project. The maintain session has its
+  own directory, `config/<context>/maintain/`.
 - **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
   the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank above every user and
   project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot change crew's rules,
@@ -111,15 +116,15 @@ needed on the host.
 |---|---|
 | `crew-claude [dir]` | Resolve `realpath`. Find the context: on first use take the only one or ask, then store it. Render `build/<context>/`. Check the login (below). Start the jail with the mounts in §3. Run `claude --agent crew-lead` in `<project>`. |
 | `crew-claude --context <name> [dir]` | Bind the project to another context, then start. |
-| `crew-claude --login [--context <name>]` | Start a jail with no project and run `claude auth login` in it. Use this for the first login and for renewal. |
+| `crew-claude --login [--context <name>] [dir]` | Bind the project as above, start a jail with the project's config directory and no project, and run `claude auth login` in it. Use this for the first login and for renewal. |
 | `crew-claude --maintain [--context <name>]` | No project mounted. The harness and all of `~/.crew-claude/memory/` and `~/.crew-claude/contexts/` are mounted read-write, as `shared/`, `memory/` and `contexts/` under the jail's `~/.crew-claude`. Runs `claude --agent crew-maintain`. Renders every context again when it exits. |
 | `crew-claude --shell …` | The same jail with `bash` in place of Claude Code. It goes with a project or with `--maintain`. |
 
 - **Exit status.** The command exits with the status of the session it started.
-- **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail
-  [auth]. With no login, it tells you to run `crew-claude --login`, or to run `/login` in the session. When the
-  `Sign-in ends` date is less than 7 days away, it prints a warning. The line gives a range, and its first day
-  counts. It never blocks a start.
+- **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail with
+  the config directory of the project or of the maintain session [auth]. With no login, it tells you to run
+  `crew-claude --login <dir>`, or to run `/login` in the session. When the `Sign-in ends` date is less than 7
+  days away, it prints a warning. The line gives a range, and its first day counts. It never blocks a start.
 - **Harness.** The package owns the harness (SPEC-A model). The copy in `~/.crew-claude/shared/` carries a stamp:
   the Crew version and a digest of the packaged files. When the stamp differs from the package, the launcher
   replaces the whole copy without asking. A change that should last goes into the crew-claude repository. Your
@@ -309,10 +314,7 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 - **The Claude login is readable inside the jail.** A hostile repository could steal `.credentials.json`. That
   login also opens your claude.ai account and spends your Max quota, which is worse than the API key risk in
   SPEC-A. Use crew only on repositories you trust, and log out (`/logout`) to revoke a login you think has leaked.
-  Logins of other contexts are never present in the jail.
-- **One shared config directory per context.** Several jails write `.claude.json` and the session history at the
-  same time. Claude Code also does this when you run several sessions on one host, but it is not tested across
-  containers (§10).
+  Logins of other projects and contexts are never present in the jail.
 - **Single-lab review.** See §5.1. Review is not proof [R5][R6].
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal use, but a confused agent
   could still change it. Push important work first.
@@ -327,10 +329,12 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 
 ## 9. Acceptance criteria
 
-1. Two project jails of one context run at the same time. Both use one login made by a single `/login`. Files and
-   commits belong to your host uid and carry your Git identity. Managed settings, the agents, `.git/config` and
-   `.git/hooks` are read-only. A second launch for a project whose jail is running is refused.
-2. A project opened for the first time, after a login in another project, starts with no login prompt.
+1. Two project jails of one context run at the same time, each with its own login. Files and commits belong to
+   your host uid and carry your Git identity. Managed settings, the agents, `.git/config` and `.git/hooks` are
+   read-only. A second launch for a project whose jail is running is refused.
+2. A project opened for the first time asks for its own login. An MCP server or a `CLAUDE.md` that one jail adds
+   to its config directory does not load in another project's jail, and no jail can read another project's
+   session history.
 3. With `ANTHROPIC_API_KEY` set on the host, the jail does not contain it. If it is injected anyway, Claude Code
    refuses to start.
 4. A `company` jail has neither the personal login nor personal memory, and the other way round. A line added to
@@ -359,8 +363,8 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 
 Verified only in the docs so far. A run on your host must confirm each one:
 
-1. **Shared config directory across containers.** Two jails write `.claude.json` and refresh the login at the same
-   time, with no corruption and no second login.
+1. **Login per project.** `crew-claude --login <dir>` and `/login` in a session both write the project's
+   `.credentials.json`, and a token refresh in one project leaves the other projects logged in.
 2. **Login inside the jail.** With no browser in the jail, the login URL plus the pasted code works [devcontainer].
 3. **Managed agents and skills [D13].** Claude Code loads the `crew-*` agents and the skills from
    `/etc/claude-code/.claude/`, and `claude --agent crew-lead` starts the managed agent.

@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ENV_HOME = "CREW_CLAUDE_HOME"
+MAINTAIN_CONFIG = "maintain"
+"""The config directory of the maintain session. A slug always ends in a digest, so no project takes this name."""
 
 
 @dataclass(frozen=True)
@@ -44,9 +46,15 @@ class Home:
         """The rendered directory that a jail mounts at `/etc/claude-code`."""
         return self.root / "build" / context / "etc"
 
-    def claude(self, context: str) -> Path:
-        """The Claude Code config directory of a context. It holds the login."""
-        return self.root / "claude" / context
+    def config(self, context: str, name: str) -> Path:
+        """The Claude Code config directory of a project (`name` is its slug) or of the maintain session
+        (`MAINTAIN_CONFIG`) in a context. It holds the login, `.claude.json` and the session history."""
+        return self.root / "config" / context / name
+
+    @property
+    def unused_config(self) -> Path:
+        """Where versions before 0.6.0 kept one Claude Code config directory per context, shared by its jails."""
+        return self.root / "claude"
 
     @property
     def memory_root(self) -> Path:
