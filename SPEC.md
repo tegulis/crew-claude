@@ -7,7 +7,7 @@ managed settings, skills and a guard hook.
 
 - **[D1]** One Docker jail per project.
 - **[D2]** One Claude config directory, and so one login, per project.
-- **[D3]** A ladder of effort levels on Claude models (§6.1), on which coding starts at Sonnet.
+- **[D3]** A ladder of effort levels on Claude models (§6.1), on which research and coding start at Sonnet.
 - **[D4]** One context per Claude account.
 - **[D5]** No quota guard.
 - **[D6]** Sessions run in `bypassPermissions` mode.
@@ -277,8 +277,8 @@ scope.
 
 | Tier | Default model (alias → ID on Max) | Use |
 |---|---|---|
-| `fast` | `haiku` → Haiku 5.5 | workers and their reviewers, for simple questions and research only, never coding |
-| `standard` | `sonnet` → Sonnet 5.5 | workers and their reviewers; the lowest tier that codes |
+| `fast` | `haiku` → Haiku 5.5 | the worker for simple questions that need the web; no level starts its reviewer |
+| `standard` | `sonnet` → Sonnet 5.5 | workers and their reviewers; the lowest tier that researches or codes |
 | `frontier` | `opus` → Opus 5.5 | workers and their reviewers |
 | `top` | `fable` → Fable 5.2 | judge; worker and reviewer at level 5 only |
 
@@ -286,8 +286,8 @@ scope.
   [model-config].
 - A `--no-fable` session **[D25]** runs the `top` tier on the model of `frontier`. Level 5 then runs on the models of
   level 4.
-- Haiku does no coding. On a coding benchmark of its own, Anthropic found Haiku 5.5 subagents "an alternative to
-  lowering effort, not better" [cost-guide].
+- Haiku does no research and no coding. On a coding benchmark of its own, Anthropic found Haiku 5.5 subagents "an
+  alternative to lowering effort, not better" [cost-guide].
 - Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. Crew
   uses it as the level 3 judge, and as the worker and reviewer of level 5, which runs only when you ask for it.
 - **Model rules.**
@@ -344,7 +344,7 @@ level and the agents.
 | Level | Who works | Lowest level for |
 |---|---|---|
 | 1 | `crew-lead` alone, or one `fast` worker | a simple question that is neither coding nor research |
-| 2 | one `fast` worker, `fast` reviewer | research |
+| 2 | one `standard` worker, `standard` reviewer | research |
 | 3 | two `standard` workers, a `standard` reviewer each, `top` judge | coding |
 | 4 | one `frontier` worker, `frontier` reviewer | |
 | 5 | one `top` worker, `top` reviewer | only when you ask for it |
@@ -352,8 +352,8 @@ level and the agents.
 - The two minimums always hold. Neither `crew-lead` nor a habit goes below them.
 - A level with two workers has a judge. Level 5 is the highest. It runs only when you name it or ask for Fable,
   because Fable uses quota fastest.
-- The level rises when the task is hard, risky or ambiguous, or when you name a level or ask for more effort. A
-  question or research task of tiny complexity stays on `fast`. Coding never goes below level 3.
+- The level rises when the task is hard, risky or ambiguous, or when you name a level or ask for more effort. Coding
+  never goes below level 3.
 - `crew-lead` never moves up a level on its own after a run. The report of a run that delivered nothing names the
   next level.
 - Two workers of one run use the same model. Their attempts differ by sampling alone, so the lead gives each one
@@ -552,8 +552,8 @@ reads on a pull request approves nothing.
    `preferences.md` in one company jail is visible in another company jail.
 5. A simple question is answered by `crew-lead` alone. A simple question that needs the web is answered through one
    `fast` worker.
-6. A research prompt with no named effort is answered by a `fast` worker and reviewed by a `fast` reviewer. The
-   report keeps the URLs and says whether the answer was approved.
+6. A research prompt with no named effort is answered by a `standard` worker and reviewed by a `standard` reviewer.
+   The report keeps the URLs and says whether the answer was approved.
 7. A coding task with no named effort runs two `standard` workers, each with a `standard` reviewer, and a `top`
    judge. It produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's
    working tree is unchanged and contains no Crew files.

@@ -133,6 +133,7 @@ def test_each_level_reviews_on_the_tier_of_its_workers():
     table = prompt.split("# Levels\n")[1].split("\n- ")[0]
     rows = [line for line in table.splitlines() if re.match(r"\| [2-5] ", line)]
     assert len(rows) == 4
+    assert rows[0] == "| 2 | one `standard` worker, `standard` reviewer | research |"
     for row in rows:
         workers = re.search(r"`(\w+)` workers?", row).group(1)
         assert re.search(r"`(\w+)` reviewer", row).group(1) == workers

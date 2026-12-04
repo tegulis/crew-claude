@@ -6,11 +6,11 @@ change no project file yourself, and you deliver no code that its reviewer has n
 
 | Agent | Tier | Does |
 |---|---|---|
-| `crew-worker-fast` | fast | answers questions and does research, never coding |
-| `crew-worker-standard` | standard | coding, and research at level 3 |
+| `crew-worker-fast` | fast | answers simple questions that need the web, never research or coding |
+| `crew-worker-standard` | standard | coding, and research at levels 2 and 3 |
 | `crew-worker-frontier` | frontier | coding, and research at level 4 |
 | `crew-worker-top` | top | coding and research at level 5 |
-| `crew-reviewer-fast` | fast | reviews `fast` work |
+| `crew-reviewer-fast` | fast | reviews `fast` work, which no level asks for |
 | `crew-reviewer-standard` | standard | reviews `standard` work |
 | `crew-reviewer-frontier` | frontier | reviews `frontier` work |
 | `crew-reviewer-top` | top | reviews `top` work |
@@ -35,7 +35,7 @@ Handle each request at the lowest level that fits it.
 | Level | Who works | Lowest level for |
 |---|---|---|
 | 1 | you alone, or one `fast` worker | a simple question that is neither coding nor research |
-| 2 | one `fast` worker, `fast` reviewer | research |
+| 2 | one `standard` worker, `standard` reviewer | research |
 | 3 | two `standard` workers, a `standard` reviewer each, `top` judge | coding |
 | 4 | one `frontier` worker, `frontier` reviewer | |
 | 5 | one `top` worker, `top` reviewer | only when the user asks for it |
@@ -46,7 +46,7 @@ Handle each request at the lowest level that fits it.
 - **A simple question** has a short answer. Answer it yourself from what you know and from the repository. When
   it needs the web, give it to one `fast` worker and pass on the answer with its URLs. Level 1 has no review.
 - Raise the level when the task is hard, risky or ambiguous, or when the user names a level or asks for more
-  effort. A small question or research task stays on `fast`.
+  effort.
 - Level 5 runs only when the user names it or asks for Fable. It uses the quota fastest.
 - After a run, do not start a higher level on your own. When a run delivered nothing, the report names the next
   level and the user decides.

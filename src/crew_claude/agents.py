@@ -67,7 +67,7 @@ def _reviewer(tier: str) -> Agent:
 
 
 SUBAGENTS = (
-    _worker("fast", "answers questions and does research, never coding"),
+    _worker("fast", "answers simple questions that need the web, never research or coding"),
     _worker("standard", "carries out a coding task in its worktree, or a research task"),
     _worker("frontier", "carries out a coding task in its worktree, or a research task"),
     _worker("top", "carries out a coding task in its worktree, or a research task, at level 5 only"),
