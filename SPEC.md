@@ -188,7 +188,9 @@ needed on the host.
   the SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
   non-root user, has `--cap-drop=ALL`, has `no-new-privileges`, and has a 1024-process limit. It gets 3/8 of the
   host's CPUs and half of its memory. A project that holds the state directory or lies in it is refused, because
-  the logins of every context are there.
+  the logins of every context are there. The launcher also refuses to run as root on the host, a project or state
+  directory under `/home/crew` or `/etc/claude-code`, a mounted path that contains a comma, and a second
+  `--maintain` while one runs, whatever its context.
 - **Tokensave** runs as an MCP server in the jail. `crew-lead` declares it in its frontmatter, and its subagents
   inherit it. A checkout that has its own index (`.tokensave/`) keeps it, and the jail uses and updates that one
   **[D17]**. Any other project's index is kept in the jail's home, outside the checkout (`TOKENSAVE_STATE_DIR`).
@@ -241,8 +243,8 @@ scope.
   worktree gives it. `diagnostics` and `run_affected_tests` run build tools in the checkout. The session and
   record tools save notes and health baselines in Tokensave, and crew's memory is §7. `vuln_reachability` reviews
   dependency advisories and can fetch them when Tokensave's operator enables that.
-- **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, workers
-  `medium`, reviewers `high`, judges `high`. The context file can change them.
+- **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, maintain
+  `medium`, workers `medium`, reviewers `high`, judges `high`. The context file can change them.
 - **Shared prompts.** Workers, reviewers and judges share one prompt file for each role: `prompts/worker.md`,
   `prompts/reviewer.md`, `prompts/judge.md`. The renderer copies a prompt into every tier file of that role.
   Claude Code has no file include in frontmatter, so rendering does the job of OpenCode's `{file:…}`.
@@ -329,7 +331,7 @@ Research has the same shape without Git. The attempt directory holds the worker'
 a URL and the date of its source, and the worker's own estimates are marked as estimates. The reviewer opens the
 sources. `crew-lead` changes no answer itself, because anything it added would be unreviewed. An answer that is not
 approved after the fix round is reported as not approved, with the open findings. With two attempts, the judge picks
-one or reports the disagreement.
+one or reports the disagreement. The run directory stays until you ask `crew-lead` to remove it.
 
 ### 6.4 Habits are preferences, not modes
 
@@ -428,8 +430,8 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 - **Quota is not watched [D5].** A level 5 run can use a large part of a 5-hour window. When the limit is reached,
   Claude Code stops new requests until the window resets, possibly in the middle of a run [plan]. The worktrees of
   an unfinished run stay in place.
-- **Leftover run directories pile up** after rejected or crashed runs. Nothing deletes them automatically; ask
-  `crew-lead` to list and clean them.
+- **Leftover run directories pile up** after research runs and after rejected or crashed runs. Nothing deletes them
+  automatically; ask `crew-lead` to list and clean them.
 - **Harness edits do not last.** A new version of Crew replaces them.
 
 ## 9. Acceptance criteria

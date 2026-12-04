@@ -33,6 +33,7 @@ The first start builds the image `crew-claude:<version>`, which takes a few minu
 | `crew-claude --context <name> [dir]` | the project on another Claude account, from now on |
 | `crew-claude --login [--context <name>] [dir]` | the login of the project, for the first time or to renew it |
 | `crew-claude --maintain [--context <name>]` | `crew-maintain`, which tidies memory and changes settings with you |
+| `crew-claude --maintain --shell [--context <name>]` | `bash` in the jail of the maintain session |
 
 SPEC §4 describes each command, and SPEC §6 describes how the crew handles a request.
 
@@ -96,7 +97,7 @@ Tokensave tools runs where the version the image pins is installed, and is skipp
 | `paths`, `contexts` | the state layout, slugs, context files, project bindings |
 | `harness`, `harness/` | the prompts, managed settings, hook and skills, and their installation to `shared/` |
 | `agents`, `render` | the agent table, and the rendering of `build/<context>/etc/` |
-| `image`, `image/` | the Dockerfile and the build |
+| `image`, `image/` | the Dockerfile, the entry script `crew-enter` and the build |
 | `jail`, `login` | the `docker run` command of each jail, and the login check |
 | `repository` | the parts of a project's `.git` that its jail gets read-only |
 | `cli` | the command |
