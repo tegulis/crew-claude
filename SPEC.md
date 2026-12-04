@@ -388,8 +388,11 @@ level and the agents.
      are.
 8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and
    anything left behind. Append one line to `~/.crew-claude/runs.jsonl`: `date`, `repo`, `context`, `type`,
-   `level`, `attempts` (worker model, reviewer model, verdict), `judge_model`, `outcome`, `branch`, `base`,
-   `commit`. If something reusable came up, write one note.
+   `level`, `attempts` (worker model, reviewer model, last verdict, `fix_round`: whether findings went back to the
+   worker), `judge_model`, `picked` (the number of the attempt the judge picked, counted from 1 in the order of
+   `attempts`; `null` when no judge ran or it picked none), `outcome`, `branch`, `base`, `commit`. A reader takes a
+   field that a line lacks as unknown, and older lines stay as they are. If something reusable came up, write one
+   note.
 9. **Pull request [D22].** Only when you ask for it or approve it, or a line of `preferences.md` says so; otherwise
    the report offers it. `crew-lead` pushes a delivery branch that still points to its reviewed commit, as a new
    branch on the remote and without force or tags, and opens the pull request with `gh pr create`. Before the push
@@ -404,7 +407,8 @@ Research has the same shape without Git. The attempt directory holds the worker'
 a URL and the date of its source, and the worker's own estimates are marked as estimates. The reviewer opens the
 sources. `crew-lead` changes no answer itself, because anything it added would be unreviewed. An answer that is not
 approved after the fix round is reported as not approved, with the open findings. With two attempts, the judge picks
-one or reports the disagreement. The run directory stays until you ask `crew-lead` to remove it.
+one or reports the disagreement. The line in `runs.jsonl` is that of §6.2. The run directory stays until you ask
+`crew-lead` to remove it.
 
 ### 6.4 Habits are preferences, not modes
 

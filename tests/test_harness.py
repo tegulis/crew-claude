@@ -85,8 +85,26 @@ def test_the_lead_pushes_one_branch_without_force_and_opens_its_pull_request():
     assert 'gh pr create --repo "$(git remote get-url --push <remote>)"' in section
     assert "--head <branch>" in section and "--body-file - <<'EOF'" in section
     assert "gh pr merge" not in prompt
-    record = json.loads(next(line for line in prompt.splitlines() if line.strip().startswith('{"date"')))
-    assert {"branch", "base", "commit"} <= set(record)
+    assert {"branch", "base", "commit"} <= set(recorded_run(prompt))
+
+
+def recorded_run(prompt):
+    """The example line of `runs.jsonl` in the lead prompt."""
+    return json.loads(next(line for line in prompt.splitlines() if line.strip().startswith('{"date"')))
+
+
+def test_a_recorded_run_shows_fix_rounds_and_the_pick_of_the_judge():
+    files = harness.packaged_files()
+    prompt = files["prompts/lead.md"].decode()
+    record = recorded_run(prompt)
+    assert [attempt["fix_round"] for attempt in record["attempts"]] == [False, True]
+    assert record["judge_model"] is None and record["picked"] is None
+    lead = " ".join(prompt.split())
+    assert "`picked` is the number of the attempt the judge picked, counted from 1 in the order of `attempts`" in lead
+    assert "`null` when no judge ran or the judge rejected both" in lead
+    assert "`picked` is `null` also when the judge reports a disagreement" in lead
+    assert "may lack a field: read it as unknown" in lead
+    assert "A field that a line lacks is unknown" in " ".join(files["prompts/maintain.md"].decode().split())
 
 
 def test_the_lead_writes_on_a_pull_request_through_comments_alone():
