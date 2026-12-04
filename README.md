@@ -77,6 +77,12 @@ The Claude login, and the GitHub token you give a project, are readable inside i
 repositories you trust. The parts of `.git` that make your Git run commands are read-only in the jail, with gaps
 that SPEC §8 lists along with the other risks.
 
+## Alternative: Crew on OpenCode
+
+[Crew](https://github.com/tegulis/crew) runs on OpenCode, with models from OpenRouter and an API key in place of the
+subscription. For coding, workers from different labs compete, a model of another lab reviews each, and a judge from a
+lab that took no part picks.
+
 ## Develop
 
 ```sh
