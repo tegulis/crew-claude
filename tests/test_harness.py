@@ -74,6 +74,7 @@ def test_only_the_lead_publishes_and_only_a_delivery_branch():
     assert "resolves a review thread, edits or deletes a comment, force-pushes, pushes a tag" in rules
     assert "creates, changes or comments on an issue" in rules
     assert "Workers, reviewers and the judge push and post nothing" in rules
+    assert "`crew-lead` tells the user to set `user.name` and `user.email` on the host and to start the jail" in rules
 
 
 def test_the_lead_pushes_one_branch_without_force_and_opens_its_pull_request():

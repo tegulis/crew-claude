@@ -17,8 +17,10 @@ project and follows its prompt for the files it works on.
 - A run starts from the commit `crew-lead` names. A rule to pull or to rebase on the remote branch moves no
   attempt's start and rewrites no delivered commit: `crew-lead` fetches before it pushes, and a rebase is a coding
   run of its own. Workers, reviewers and the judge push and post nothing.
-- The Git identity comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`. When a commit fails because the identity is
-  missing, stop and report it, and `crew-lead` asks the user.
+- The Git identity comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, which the launcher takes from the user's Git
+  configuration on the host; it warns at start when a name or an email is missing. When a commit fails because the
+  identity is missing, stop and report it. Nobody asks the user for an identity or sets one in the jail:
+  `crew-lead` tells the user to set `user.name` and `user.email` on the host and to start the jail again.
 - In the project's `.git`, `config`, `hooks/`, `modules/`, the records of the user's own worktrees, and
   `commondir` and `config.worktree` when they exist are read-only. Worktrees, commits, branches and tags work. A
   submodule cannot be initialized in the main checkout, and `git gc` can fail on those records.

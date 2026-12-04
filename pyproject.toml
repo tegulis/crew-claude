@@ -1,6 +1,6 @@
 [project]
 name = "crew-claude"
-version = "0.12.1"
+version = "0.12.2"
 description = "Jailed Claude Code agent teams on a Max subscription"
 readme = "README.md"
 requires-python = ">=3.11"
