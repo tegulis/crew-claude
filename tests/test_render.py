@@ -212,6 +212,63 @@ def test_render_all_reports_broken_contexts_and_renders_the_rest(home):
     assert (home.etc("default") / "managed-settings.json").is_file()
 
 
+def no_fable_settings(home, name="default"):
+    return json.loads((home.etc(name, no_fable=True) / "managed-settings.json").read_text())
+
+
+def test_without_fable_opus_takes_its_places(home):
+    render(home, contexts.without_fable(contexts.load(home, "default")))
+    etc = home.etc("default", no_fable=True)
+    assert not home.etc("default").exists()
+    assert no_fable_settings(home)["deniedModels"] == ["fable"]
+    assert no_fable_settings(home)["env"] == {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-opus-5-5"}
+    for agent in AGENTS:
+        text = (etc / ".claude/agents" / f"{agent.name}.md").read_text()
+        assert "fable" not in text.split("\n---\n")[0]
+    for role in ("worker", "reviewer", "judge"):
+        assert f'model: "claude-opus-5-5"' in (etc / ".claude/agents" / f"crew-{role}-top.md").read_text()
+    lead = (etc / ".claude/agents/crew-lead.md").read_text()
+    assert "| top | `claude-opus-5-5` |" in lead and "# No Fable in this session" in lead
+
+
+def test_with_fable_the_lead_hears_nothing_of_it(home):
+    render(home, contexts.load(home, "default"))
+    assert "No Fable" not in agent_file(home, "crew-lead")[1]
+    assert "deniedModels" not in json.loads((home.etc("default") / "managed-settings.json").read_text())
+
+
+def test_without_fable_the_context_cannot_bring_it_back(home):
+    models = {"fast": "claude-haiku-5-5", "standard": "fable", "frontier": "claude-opus-next", "top": "claude-fable-5"}
+    lifting = {"deniedModels": ["haiku"], "model": "fable", "env": {"A": "1", "CLAUDE_CODE_SUBAGENT_MODEL": "fable"}}
+    context = write_context(home, "company", models=models, settings=lifting)
+    render(home, contexts.without_fable(context))
+    settings = no_fable_settings(home, "company")
+    assert settings["deniedModels"] == ["haiku", "fable"]
+    assert settings["model"] == "claude-opus-next"
+    assert settings["env"] == {"A": "1", "CLAUDE_CODE_SUBAGENT_MODEL": "claude-opus-next"}
+    replaced = {**models, "standard": "claude-opus-next", "top": "claude-opus-next"}
+    assert contexts.without_fable(context).models == replaced
+
+
+def test_a_fable_frontier_tier_gives_way_to_the_default_opus(home):
+    models = {**contexts.DEFAULT_CONTEXT["models"], "frontier": "claude-fable-5-1"}
+    context = write_context(home, "company", models=models)
+    assert set(contexts.without_fable(context).models.values()) == {
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+    }
+
+
+def test_render_all_renews_the_no_fable_variant_once_a_session_used_it(home):
+    render_all(home)
+    assert not home.etc("default", no_fable=True).exists()
+    render(home, contexts.without_fable(contexts.load(home, "default")))
+    write_context(home, "default", models={**contexts.DEFAULT_CONTEXT["models"], "frontier": "claude-opus-next"})
+    assert render_all(home) == {}
+    assert "claude-opus-next" in (home.etc("default", no_fable=True) / ".claude/agents/crew-judge-top.md").read_text()
+
+
 def test_merge():
     assert merge({"a": {"b": 1, "c": [1]}, "d": 1}, {"a": {"c": [1, 2], "e": 3}, "d": {"f": 1}}) == {
         "a": {"b": 1, "c": [1, 2], "e": 3},

@@ -16,7 +16,7 @@
 > condition `crew-lead` posts comments on pull requests; crew closes and reopens no pull request, approves none,
 > requests no changes, submits no review of its own, resolves no thread and edits or deletes no comment. GitHub
 > records a comment on the diff or a reply as a `COMMENTED` review (§6.5), **[D24]** every reviewer is on its worker's
-> tier, so a model reviews work of its own tier.
+> tier, so a model reviews work of its own tier, **[D25]** `--no-fable` starts a session that uses no Fable model.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -61,8 +61,9 @@ HOST
 ├─ ~/.crew-claude/projects/<slug>          one line: the project's context
 ├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, AGENTS.md,
 │                                          managed-settings.json, hooks/, skills/,
-│                                          prompts/{lead,maintain,worker,reviewer,judge}.md
-├─ ~/.crew-claude/build/<context>/etc/     rendered by the launcher from the harness and the context file:
+│                                          prompts/{lead,maintain,worker,reviewer,judge,no-fable}.md
+├─ ~/.crew-claude/build/<context>/etc/     rendered by the launcher from the harness and the context file
+│     │                                    (etc-no-fable/ beside it for `--no-fable` sessions):
 │     ├─ managed-settings.json, CLAUDE.md, hooks/
 │     ├─ .claude/agents/                   crew-*.md (one file for each role and tier)
 │     └─ .claude/skills/                   the skills the package ships
@@ -81,7 +82,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   ~/.crew-claude/wt/<slug>        (same host path)                rw
   /home/crew                      ← homes/<slug>                  rw
   /home/crew/.claude              ← config/<context>/<slug>       rw  (the project's login)
-  /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount)
+  /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount;
+                                    etc-no-fable under --no-fable)
   /home/crew/.crew-claude         ← memory/<context>              rw
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
@@ -163,6 +165,7 @@ needed on the host.
 | `crew-claude --login [--context <name>] [dir]` | Bind the project as above, start a jail with the project's config directory and no project, and run `claude auth login` in it. Use this for the first login and for renewal. |
 | `crew-claude --maintain [--context <name>]` | No project mounted. The harness and all of `~/.crew-claude/memory/` and `~/.crew-claude/contexts/` are mounted read-write, as `shared/`, `memory/` and `contexts/` under the jail's `~/.crew-claude`. Runs `claude --agent crew-maintain`. Renders every context again when it exits. |
 | `crew-claude --shell …` | The same jail with `bash` in place of Claude Code. It goes with a project or with `--maintain`. |
+| `crew-claude --no-fable …` | The same session without any Fable model (below). It goes with a project, `--shell` and `--maintain`. |
 
 - **Exit status.** The command exits with the status of the session it started.
 - **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail with
@@ -181,8 +184,24 @@ needed on the host.
   - `CLAUDE.md` is the harness file with `AGENTS.md` inserted (§7);
   - `hooks/` and `skills/` are copied.
 
-  The launcher renders before each start, and `crew-claude --maintain` renders when it exits. The launch stops if
-  the context gives no model to a tier that an agent uses.
+  The launcher renders before each start, and `crew-claude --maintain` renders when it exits, `etc-no-fable/`
+  included where a session has used it. The launch stops if the context gives no model to a tier that an agent
+  uses.
+- **No Fable [D25].** `--no-fable` holds for the session it starts: the launcher renders and mounts
+  `build/<context>/etc-no-fable/`, and leaves the context file, the binding, `etc/` and so every other jail as they
+  are. In that render a tier or a `model` setting that names a Fable model has the model of `frontier` instead (the
+  default context's, when `frontier` names none or a Fable model), and `crew-lead` is told. On top of the context's
+  `settings`, managed settings add `"deniedModels": ["fable"]` and set `CLAUDE_CODE_SUBAGENT_MODEL` to that model.
+- **What `--no-fable` enforces.** Claude Code refuses a Fable model in `/model` and leaves it out of the picker. It
+  replaces one that `--model`, a variable, an alias variable or a settings file names, a repository's among them,
+  and drops it from a fallback chain and as an advisor [model-config]. It also ignores a `modelOverrides` entry that
+  maps another model to a Fable ID. For `deniedModels` the documentation does not say so: it was seen in the pinned
+  Claude Code, and a new pin needs the same look. A subagent resumed from a session that had Fable runs on the model
+  of `CLAUDE_CODE_SUBAGENT_MODEL` [subagents].
+- **What it cannot enforce.** Code in the jail can call the API itself with the login, or run another Claude Code,
+  such as one it puts into the jail home, whose `.local/bin` comes first in `PATH`. Settings that an organization
+  delivers from claude.ai replace crew's managed settings, `deniedModels` with them [managed]. A server that a
+  repository's `ANTHROPIC_BASE_URL` names answers with whatever model it likes.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
   ripgrep, jq, build tools, Python with uv, Node, Claude Code pinned to a version of at least 2.1.321 (the first
   with Fable 5.2 [fable]), a pinned Tokensave, and a pinned Go **[D16]**. Downloads are checked against pinned
@@ -220,6 +239,9 @@ scope.
 
 - The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
   [model-config].
+- A `--no-fable` session **[D25]** runs the `top` tier on the model of `frontier`. With the default context the
+  judge still takes no other part in its run, because level 3, the one level with a judge, works and reviews on
+  `standard`. Level 5 then runs on the models of level 4.
 - Haiku does no coding. Anthropic reports that Haiku subagents for coding were "an alternative to lowering effort,
   not better", and Haiku 5.5 scores 39.2% against Sonnet 5.5's 70.6% on Terminal-Bench 4.0 [cost-guide][haiku].
 - Fable is included on Max, but it uses quota faster and is capped at 50% of weekly use [fable]. Crew uses it as
@@ -447,6 +469,8 @@ reads on a pull request approves nothing.
 - **A repository's `env` settings apply [D21],** once you trust the folder. `ANTHROPIC_BASE_URL` in its
   `.claude/settings.json` sends the requests, with the login's token, to the server it names.
   `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` with `CLAUDE_CODE_SUBAGENT_MODEL` puts the subagents on the model it names.
+  Under `--no-fable`, crew's own `CLAUDE_CODE_SUBAGENT_MODEL` ranks above the repository's, so its `FORCE` puts
+  them on that model.
 - **Agents are offered tools that act outside the jail [D21].** `Artifact` publishes a page to claude.ai, and
   `RemoteTrigger` creates and runs scheduled cloud tasks. No permission prompt stands before them.
 - **The jail home can disable the guard hook [D21].** The home outlasts the session, agents write it, and its
@@ -503,6 +527,9 @@ reads on a pull request approves nothing.
     comment or thread reply appears on its pull request, which stays open and unmerged, gains no approval and no
     requested changes, and has no thread resolved. A line comment or reply adds a review in the state `COMMENTED`.
 15. After an upgrade, each project is still logged in and lists its earlier sessions in `/resume`.
+16. In a `--no-fable` session, the agents of the `top` tier run on the model of `frontier`, `/model` refuses Fable,
+    and a repository's settings that name a Fable model, in `modelOverrides` too, bring none back. A jail of the same context that was
+    started without the flag, before or after, keeps Fable.
 
 ## 10. Sources
 

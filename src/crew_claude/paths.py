@@ -46,9 +46,10 @@ class Home:
         """The installed copy of the harness."""
         return self.root / "shared"
 
-    def etc(self, context: str) -> Path:
-        """The rendered directory that a jail mounts at `/etc/claude-code`."""
-        return self.root / "build" / context / "etc"
+    def etc(self, context: str, no_fable: bool = False) -> Path:
+        """The rendered directory that a jail mounts at `/etc/claude-code`. `--no-fable` sessions have one of their
+        own, so that their settings reach no other jail."""
+        return self.root / "build" / context / ("etc-no-fable" if no_fable else "etc")
 
     def config(self, context: str, name: str) -> Path:
         """The Claude Code config directory of a project (`name` is its slug) or of the maintain session

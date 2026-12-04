@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import CrewError
 from .paths import Home
@@ -43,6 +43,8 @@ class Context:
     """Effort per role, with the defaults filled in."""
     settings: dict
     """Merged on top of the harness's managed settings."""
+    no_fable: bool = False
+    """The context of a `--no-fable` session. It is never stored."""
 
 
 def names(home: Home) -> list[str]:
@@ -91,6 +93,24 @@ def _check(section: dict, keys: tuple[str, ...], values: tuple[str, ...] | None,
         if not isinstance(value, str) or not value or (values and value not in values):
             allowed = f" Allowed: {', '.join(values)}." if values else ""
             raise CrewError(f"{path}: '{label}.{key}' has the invalid value {value!r}.{allowed}")
+
+
+def is_fable(model: str) -> bool:
+    """Whether a model ID or alias names a Fable model."""
+    return "fable" in model.lower()
+
+
+def opus(context: Context) -> str:
+    """The model that takes the place of a Fable model: that of the context's `frontier` tier, or the default
+    context's when the context gives that tier none or a Fable model."""
+    model = context.models.get("frontier")
+    return model if model and not is_fable(model) else DEFAULT_CONTEXT["models"]["frontier"]
+
+
+def without_fable(context: Context) -> Context:
+    """The context as a `--no-fable` session sees it (SPEC §4)."""
+    models = {tier: opus(context) if is_fable(model) else model for tier, model in context.models.items()}
+    return replace(context, models=models, no_fable=True)
 
 
 def bound(home: Home, slug: str) -> str | None:

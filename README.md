@@ -31,6 +31,7 @@ The first start builds the image `crew-claude:<version>`, which takes a few minu
 | `crew-claude [dir]` | `crew-lead` in the jail of the project |
 | `crew-claude --shell [dir]` | `bash` in the same jail |
 | `crew-claude --context <name> [dir]` | the project on another Claude account, from now on |
+| `crew-claude --no-fable [dir]` | a session that uses no Fable model; Opus takes its places (SPEC §4) |
 | `crew-claude --login [--context <name>] [dir]` | the login of the project, for the first time or to renew it |
 | `crew-claude --maintain [--context <name>]` | `crew-maintain`, which tidies memory and changes settings with you |
 | `crew-claude --maintain --shell [--context <name>]` | `bash` in the jail of the maintain session |

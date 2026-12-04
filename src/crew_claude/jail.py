@@ -118,15 +118,22 @@ def _base_env(context: str, host: Host) -> dict[str, str]:
     }
 
 
-def _account_mounts(home: Home, context: str, name: str) -> tuple[Mount, ...]:
+def _account_mounts(home: Home, context: str, name: str, no_fable: bool) -> tuple[Mount, ...]:
     """The Claude config directory of the project or the maintain session, and crew's managed scope. Every jail
     has both. No jail sees another project's config directory, so nothing it writes there reaches another
     project."""
-    return (Mount(home.config(context, name), CONFIG), Mount(home.etc(context), ETC, readonly=True))
+    return (Mount(home.config(context, name), CONFIG), Mount(home.etc(context, no_fable), ETC, readonly=True))
 
 
 def project_jail(
-    home: Home, context: str, project: Path, slug: str, image: str, host: Host, command: tuple[str, ...]
+    home: Home,
+    context: str,
+    project: Path,
+    slug: str,
+    image: str,
+    host: Host,
+    command: tuple[str, ...],
+    no_fable: bool = False,
 ) -> Jail:
     worktrees = home.worktrees(slug)
     _check_project(home, project, worktrees)
@@ -136,7 +143,7 @@ def project_jail(
     mounts += [
         Mount(worktrees, str(worktrees)),
         Mount(home.jail_home(slug), JAIL_HOME),
-        *_account_mounts(home, context, slug),
+        *_account_mounts(home, context, slug, no_fable),
         Mount(home.memory(context), STATE),
     ]
 
@@ -177,10 +184,12 @@ def _check_project(home: Home, project: Path, worktrees: Path) -> None:
                 )
 
 
-def maintain_jail(home: Home, context: str, image: str, host: Host, command: tuple[str, ...]) -> Jail:
+def maintain_jail(
+    home: Home, context: str, image: str, host: Host, command: tuple[str, ...], no_fable: bool = False
+) -> Jail:
     """No project. The harness, every context's memory and the context files are writable."""
     mounts = (
-        *_account_mounts(home, context, MAINTAIN_CONFIG),
+        *_account_mounts(home, context, MAINTAIN_CONFIG, no_fable),
         Mount(home.shared, f"{STATE}/shared"),
         Mount(home.memory_root, f"{STATE}/memory"),
         Mount(home.contexts, f"{STATE}/contexts"),
@@ -189,11 +198,18 @@ def maintain_jail(home: Home, context: str, image: str, host: Host, command: tup
 
 
 def account_jail(
-    home: Home, context: str, name: str, image: str, host: Host, command: tuple[str, ...], container: str | None
+    home: Home,
+    context: str,
+    name: str,
+    image: str,
+    host: Host,
+    command: tuple[str, ...],
+    container: str | None,
+    no_fable: bool = False,
 ) -> Jail:
     """No project and no memory: for `claude auth login` and `claude auth status` of a project (`name` is its
     slug) or of the maintain session (`MAINTAIN_CONFIG`)."""
-    mounts = _account_mounts(home, context, name)
+    mounts = _account_mounts(home, context, name, no_fable)
     return Jail(image, mounts, _base_env(context, host), JAIL_HOME, command, host, container)
 
 

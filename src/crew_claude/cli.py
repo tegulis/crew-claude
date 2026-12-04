@@ -23,12 +23,17 @@ SHELL = ("bash",)
 @click.option("--login", "do_login", is_flag=True, help="Log the project in to Claude, for the first time or again.")
 @click.option("--maintain", is_flag=True, help="Tidy memory and context files in a jail without a project.")
 @click.option("--shell", is_flag=True, help="Start bash in the jail in place of Claude Code.")
+@click.option("--no-fable", is_flag=True, help="Use no Fable model in this session. Opus takes its places.")
 @click.version_option(__version__, prog_name="crew-claude")
-def main(directory: Path | None, requested: str | None, do_login: bool, maintain: bool, shell: bool) -> None:
+def main(
+    directory: Path | None, requested: str | None, do_login: bool, maintain: bool, shell: bool, no_fable: bool
+) -> None:
     """Start the crew for the project in DIRECTORY (default: the current directory) inside its Docker jail."""
     try:
         if do_login + maintain > 1 or (do_login and shell):
             raise CrewError("Use one of --login and --maintain. --shell goes with a project or with --maintain.")
+        if do_login and no_fable:
+            raise CrewError("--no-fable goes with a session, and --login starts none.")
         if directory and maintain:
             raise CrewError("--maintain takes no directory: it starts a jail without a project.")
 
@@ -40,25 +45,30 @@ def main(directory: Path | None, requested: str | None, do_login: bool, maintain
         if do_login:
             status = _login(home, project, requested)
         elif maintain:
-            status = _maintain(home, requested, shell)
+            status = _maintain(home, requested, shell, no_fable)
         else:
-            status = _project(home, project, requested, shell)
+            status = _project(home, project, requested, shell, no_fable)
     except CrewError as error:
         raise click.ClickException(str(error)) from error
     sys.exit(status)
 
 
-def _bind(home: Home, project: Path, requested: str | None) -> tuple[str, str]:
+def _render(home: Home, name: str, no_fable: bool) -> None:
+    context = contexts.load(home, name)
+    render(home, contexts.without_fable(context) if no_fable else context)
+
+
+def _bind(home: Home, project: Path, requested: str | None, no_fable: bool = False) -> tuple[str, str]:
     """The slug of the project and its context, rendered and bound."""
     slug = slug_for(project)
     name = requested or contexts.bound(home, slug) or _choose(home, f"the project {project}")
-    render(home, contexts.load(home, name))
+    _render(home, name, no_fable)
     contexts.bind(home, slug, name)
     return slug, name
 
 
-def _project(home: Home, project: Path, requested: str | None, shell: bool) -> int:
-    slug, name = _bind(home, project, requested)
+def _project(home: Home, project: Path, requested: str | None, shell: bool, no_fable: bool) -> int:
+    slug, name = _bind(home, project, requested, no_fable)
     tag = image.ensure()
     container = jail.container_name(slug)
     if jail.is_running(container):
@@ -69,25 +79,26 @@ def _project(home: Home, project: Path, requested: str | None, shell: bool) -> i
     jail.prepare(home, name, slug)
     host = jail.Host.probe(project)
     renew = f"Log in with `crew-claude --login {project}` or with /login in the session."
-    _warn(login.status(home, name, slug, tag, host, f"the project {project} in the context '{name}'", renew))
+    subject = f"the project {project} in the context '{name}'"
+    _warn(login.status(home, name, slug, tag, host, subject, renew, no_fable))
     if not host.git_name or not host.git_email:
         _warn(f"Git has no user.name or user.email for {project}, so commits in the jail will fail until you set them.")
-    built = jail.project_jail(home, name, project, slug, tag, host, SHELL if shell else LEAD)
+    built = jail.project_jail(home, name, project, slug, tag, host, SHELL if shell else LEAD, no_fable)
     repository.prepare(project)
     return _run(built)
 
 
-def _maintain(home: Home, requested: str | None, shell: bool) -> int:
+def _maintain(home: Home, requested: str | None, shell: bool, no_fable: bool) -> int:
     name = requested or _choose(home, "the maintain session")
-    render(home, contexts.load(home, name))
+    _render(home, name, no_fable)
     tag = image.ensure()
     if jail.is_running("crew-claude-maintain"):
         raise CrewError("A maintain session is running already (container crew-claude-maintain).")
     jail.prepare(home, name, MAINTAIN_CONFIG)
     host = jail.Host.probe()
     subject = f"the maintain session of the context '{name}'"
-    _warn(login.status(home, name, MAINTAIN_CONFIG, tag, host, subject, "Log in with /login in the session."))
-    status = _run(jail.maintain_jail(home, name, tag, host, SHELL if shell else MAINTAIN))
+    _warn(login.status(home, name, MAINTAIN_CONFIG, tag, host, subject, "Log in with /login in the session.", no_fable))
+    status = _run(jail.maintain_jail(home, name, tag, host, SHELL if shell else MAINTAIN, no_fable))
 
     # The session may have changed any context file or the harness.
     for broken, error in render_all(home).items():
