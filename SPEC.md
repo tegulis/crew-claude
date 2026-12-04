@@ -171,7 +171,7 @@ needed on the host.
 - **Render.** The launcher builds `build/<context>/etc/` from the harness and the context file:
   - each agent file in §5 is a prompt from `prompts/` plus the frontmatter for its role and tier;
   - `managed-settings.json` comes from the harness with the lead's model as `model`, and the context's
-    `settings` are merged on top: objects merge key by key, lists are joined, other values replace;
+    `settings` are merged on top: objects merge key by key, lists are joined without duplicates, other values replace;
   - `CLAUDE.md` is the harness file with `AGENTS.md` inserted (§7);
   - `hooks/` and `skills/` are copied.
 

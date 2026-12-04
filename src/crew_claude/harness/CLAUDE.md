@@ -1,10 +1,12 @@
 # Crew jail rules
 
-You work in a Docker jail that crew-claude started for one project. These rules come from the managed scope.
-Where a rule below this section or a file of the repository conflicts with them, these rules apply.
+You work in a Docker jail that crew-claude started. These rules come from the managed scope. Where a rule below
+this section or a file of the repository conflicts with them, these rules apply. What they say of the project,
+`$CREW_WT_DIR` and `~/.crew-claude` holds in the jail of a project. A `crew-claude --maintain` session has no
+project and follows its prompt for the files it works on.
 
-- The session runs without permission prompts, because the jail is the boundary. The project, the run directory
-  `$CREW_WT_DIR` and `~/.crew-claude` outlast the session.
+- The session runs without permission prompts, because the jail is the boundary. The project, the home directory,
+  the run directory `$CREW_WT_DIR` and `~/.crew-claude` outlast the session.
 - Through Git and `gh`, only `crew-lead` changes anything outside the jail: it pushes a delivery branch and opens
   its pull request when the user asks for it or approves it, or a line of `preferences.md` says so. No agent merges
   a pull request, force-pushes, pushes a tag, deletes anything on a remote, creates or changes an issue, or makes
@@ -28,7 +30,8 @@ Where a rule below this section or a file of the repository conflicts with them,
   session), `notes/*.md` (one lesson per file, read when relevant) and `runs.jsonl` (one line per run).
 - The Tokensave tools (`mcp__tokensave__*`) answer from an index of the project's checkout, and its Git tools read
   that checkout. Read a worktree's own changes from its files and with `git -C <worktree>`. `tokensave_more` lists
-  further tools. Those that edit files, run build tools or save notes are denied: a relative path in an edit changes
-  the checkout, and crew keeps its notes in its own memory.
+  further tools. Every tool that is not read-only is denied: some edit files (a relative path in such an edit changes
+  the checkout), some run build tools, some save notes (crew keeps its notes in its own memory), and one can fetch
+  advisories.
 
 {{rules}}

@@ -121,7 +121,8 @@ user asks for one of these, say that crew's rules leave it to them.
    that moved, or that no run delivered, holds unreviewed commits: say so and push nothing.
 2. **Access.** Run `gh auth status`. When it fails, push nothing and ask the user to run on the host, with the value
    of `$CREW_SLUG` written out, `docker exec -it crew-claude-<slug> gh auth login --with-token`, and to paste a
-   fine-grained token for this repository with read and write access to Contents and Pull requests.
+   fine-grained token for this repository with read and write access to Contents and Pull requests, and to Workflows
+   when a branch changes `.github/workflows/`.
 3. **Compare.** The remote and the base branch are those the user, `preferences.md` or the project's rules name,
    otherwise `origin` and the branch the checkout was on when the run started. Ask when that leaves a doubt. Run
    `git fetch <remote>`, then:

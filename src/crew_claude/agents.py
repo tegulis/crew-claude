@@ -14,7 +14,7 @@ from .contexts import Context
 
 TOKENSAVE = "mcp__tokensave__*"
 """Every Tokensave tool that the harness's managed settings leave: they deny the tools that write to all agents."""
-# Declared by the agents that run as the main thread. Subagents inherit the main thread's MCP tools.
+# Declared by `crew-lead`, the main thread of a project jail. Its subagents inherit the main thread's MCP tools.
 TOKENSAVE_SERVER = [{"tokensave": {"type": "stdio", "command": "tokensave", "args": ["serve"]}}]
 
 
