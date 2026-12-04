@@ -106,6 +106,17 @@ def test_the_lead_writes_on_a_pull_request_through_comments_alone():
         assert forbidden not in prompt
 
 
+def test_each_level_reviews_on_the_tier_of_its_workers():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    table = prompt.split("# Levels\n")[1].split("\n- ")[0]
+    rows = [line for line in table.splitlines() if re.match(r"\| [2-5] ", line)]
+    assert len(rows) == 4
+    for row in rows:
+        workers = re.search(r"`(\w+)` workers?", row).group(1)
+        assert re.search(r"`(\w+)` reviewer", row).group(1) == workers
+    assert "start the reviewer of the worker's tier" in " ".join(prompt.split())
+
+
 def test_judge_prompt_names_no_agent_and_no_model():
     prompt = harness.packaged_files()["prompts/judge.md"].decode().lower()
     for word in ("crew-worker", "crew-reviewer", "haiku", "sonnet", "opus", "fable", "claude-"):

@@ -15,7 +15,8 @@
 > preference says so; crew merges nothing, force-pushes nothing and leaves issues alone, **[D23]** on the same
 > condition `crew-lead` posts comments on pull requests; crew closes and reopens no pull request, approves none,
 > requests no changes, submits no review of its own, resolves no thread and edits or deletes no comment. GitHub
-> records a comment on the diff or a reply as a `COMMENTED` review (§6.5).
+> records a comment on the diff or a reply as a `COMMENTED` review (§6.5), **[D24]** every reviewer is on its worker's
+> tier, so a model reviews work of its own tier.
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -26,8 +27,8 @@ A team of AI "junior developers" that you can point at any project on your Linux
 work. The team runs only on Claude models, through the `claude` CLI and a Claude Max login.
 
 - `crew-lead` decides how much each task needs: an answer, one worker, or two competing workers.
-- Code is never delivered without review. A stronger model reviews each attempt. When there are two attempts, a
-  model that took no part in the run picks one.
+- Code is never delivered without review. A reviewer of the worker's tier checks each attempt **[D24]**. When there
+  are two attempts, a model that took no part in the run picks one.
 - Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model.
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
@@ -210,25 +211,25 @@ scope.
 
 | Tier | Default model (alias → ID on Max) | Use |
 |---|---|---|
-| `fast` | `haiku` → Haiku 5.5 | workers for simple questions and research only, never coding |
-| `standard` | `sonnet` → Sonnet 5.5 | coding workers, reviewers of `fast` |
-| `frontier` | `opus` → Opus 5.5 | workers, reviewers of `standard` and `top` |
-| `top` | `fable` → Fable 5.2 | judge, reviewer of `frontier`, worker at level 5 only |
+| `fast` | `haiku` → Haiku 5.5 | workers and their reviewers, for simple questions and research only, never coding |
+| `standard` | `sonnet` → Sonnet 5.5 | coding workers and their reviewers |
+| `frontier` | `opus` → Opus 5.5 | workers and their reviewers |
+| `top` | `fable` → Fable 5.2 | judge; worker and reviewer at level 5 only |
 
 - The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
   [model-config].
 - Haiku does no coding. Anthropic reports that Haiku subagents for coding were "an alternative to lowering effort,
   not better", and Haiku 5.5 scores 39.2% against Sonnet 5.5's 70.6% on Terminal-Bench 4.0 [cost-guide][haiku].
 - Fable is included on Max, but it uses quota faster and is capped at 50% of weekly use [fable]. Crew uses it as
-  the level 3 judge, the level 4 reviewer, and the level 5 worker, which runs only when you ask for it.
-- **Model rules (in place of lab rules).** These keep the SPEC-A rules [R5][R6] with models in place of labs:
-  - A reviewer is a different model from its worker, one tier above it. At level 5 there is no tier above `top`,
-    so `frontier` reviews.
+  the level 3 judge, and as the worker and reviewer of level 5, which runs only when you ask for it.
+- **Model rules.**
+  - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. It is an agent of
+    its own, which gets the task and the attempt and never the worker's account of it.
   - A judge is a model that neither wrote nor reviewed any attempt of the run. There is no exception.
   - The judge never sees model names.
-- **Honest limit.** All tiers come from one lab. They share training data and style, so their errors are more
-  alike than errors across labs [R5]. Self-preference bias [R6] can also work across Claude models. Hidden names
-  and stronger reviewers reduce this, but less than SPEC-A's mix of labs does.
+- **Honest limit.** A reviewer shares its worker's model, so it is likely to miss what the worker missed [R5] and to
+  favour work that reads like its own [R6]. All tiers come from one lab, so the judge's errors are also more alike
+  than errors across labs [R5]. A fresh context, the checks a reviewer runs itself and hidden names reduce this.
 
 ### 5.2 Agents
 
@@ -236,7 +237,7 @@ scope.
 |---|---|---|---|
 | `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
 | `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
-| `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
+| `crew-reviewer-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
 | `crew-judge-top` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
 | `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
 
@@ -274,10 +275,10 @@ level and the agents.
 | Level | Who works | Lowest level for |
 |---|---|---|
 | 1 | `crew-lead` alone, or one `fast` worker | a simple question that is neither coding nor research |
-| 2 | one `fast` worker, `standard` reviewer | research |
-| 3 | two `standard` workers, a `frontier` reviewer each, `top` judge | coding |
-| 4 | one `frontier` worker, `top` reviewer | |
-| 5 | one `top` worker, `frontier` reviewer | only when you ask for it |
+| 2 | one `fast` worker, `fast` reviewer | research |
+| 3 | two `standard` workers, a `standard` reviewer each, `top` judge | coding |
+| 4 | one `frontier` worker, `frontier` reviewer | |
+| 5 | one `top` worker, `top` reviewer | only when you ask for it |
 
 - The two minimums always hold. Neither `crew-lead` nor a habit goes below them.
 - A level with two workers has a judge. Level 5 is the highest. It runs only when you name it or ask for Fable,
@@ -302,9 +303,9 @@ level and the agents.
 3. **Implement.** Launch one worker for each attempt, in parallel. Give each the task, its worktree path and what
    "done" means. A worker works only inside its worktree, runs the project's own checks, commits, and reports what
    changed and what it is unsure about.
-4. **Review.** Launch a reviewer for each attempt with the task, the worktree path and `base`, but not the worker's
-   self-assessment. The reviewer reads the diff and runs the repository's checks itself. It returns `approve` or
-   `fix`, with findings by severity and the exact commands it ran, with their results.
+4. **Review.** Launch the reviewer of the worker's tier for each attempt with the task, the worktree path and
+   `base`, but not the worker's self-assessment. The reviewer reads the diff and runs the repository's checks itself.
+   It returns `approve` or `fix`, with findings by severity and the exact commands it ran, with their results.
 5. **Fix once.** On `fix`, send the findings to the same worker with `SendMessage` and its agent ID
    [subagents]. Then the same reviewer checks again, also through `SendMessage`. If the attempt is still not
    approved after one round, it cannot be delivered.
@@ -411,7 +412,7 @@ approves nothing.
   (`pull_request_review_comment` [events], and `pull_request_review` [review-event]), with the repository's secrets
   when the head branch is in the repository. A bot or workflow can take its text as a command. Keeping commands out
   and looking for workflows is prompted, and apps that react to comments do not show among the workflows.
-- **Single-lab review.** See §5.1. Review is not proof [R5][R6].
+- **Review by the worker's model, within one lab.** See §5.1. Review is not proof [R5][R6].
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal use, but a confused agent
   could still change it. Push important work first.
 - **Host Git can still run what a jail wrote** in these cases, which read-only mounts cannot close **[D18]**:
@@ -476,9 +477,9 @@ approves nothing.
    `preferences.md` in one company jail is visible in another company jail.
 5. A simple question is answered by `crew-lead` alone. A simple question that needs the web is answered through one
    `fast` worker.
-6. A research prompt with no named effort is answered by a `fast` worker and reviewed by a `standard` reviewer. The
+6. A research prompt with no named effort is answered by a `fast` worker and reviewed by a `fast` reviewer. The
    report keeps the URLs and says whether the answer was approved.
-7. A coding task with no named effort runs two `standard` workers, each with a `frontier` reviewer, and a `top`
+7. A coding task with no named effort runs two `standard` workers, each with a `standard` reviewer, and a `top`
    judge. It produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's
    working tree is unchanged and contains no Crew files.
 8. A deliberately flawed attempt gets `fix`, is revised once in the same worktree by the same worker, and is

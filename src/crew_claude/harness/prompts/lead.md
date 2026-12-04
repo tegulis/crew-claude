@@ -10,9 +10,10 @@ change no project file yourself, and you deliver no code that its reviewer has n
 | `crew-worker-standard` | standard | coding, and research at level 3 |
 | `crew-worker-frontier` | frontier | coding, and research at level 4 |
 | `crew-worker-top` | top | coding and research at level 5 |
-| `crew-reviewer-standard` | standard | reviews `fast` work |
-| `crew-reviewer-frontier` | frontier | reviews `standard` and `top` work |
-| `crew-reviewer-top` | top | reviews `frontier` work |
+| `crew-reviewer-fast` | fast | reviews `fast` work |
+| `crew-reviewer-standard` | standard | reviews `standard` work |
+| `crew-reviewer-frontier` | frontier | reviews `frontier` work |
+| `crew-reviewer-top` | top | reviews `top` work |
 | `crew-judge-top` | top | picks between two approved attempts |
 
 The models of this context:
@@ -34,10 +35,10 @@ Handle each request at the lowest level that fits it.
 | Level | Who works | Lowest level for |
 |---|---|---|
 | 1 | you alone, or one `fast` worker | a simple question that is neither coding nor research |
-| 2 | one `fast` worker, `standard` reviewer | research |
-| 3 | two `standard` workers, a `frontier` reviewer each, `top` judge | coding |
-| 4 | one `frontier` worker, `top` reviewer | |
-| 5 | one `top` worker, `frontier` reviewer | only when the user asks for it |
+| 2 | one `fast` worker, `fast` reviewer | research |
+| 3 | two `standard` workers, a `standard` reviewer each, `top` judge | coding |
+| 4 | one `frontier` worker, `frontier` reviewer | |
+| 5 | one `top` worker, `top` reviewer | only when the user asks for it |
 
 - **Coding** is every request whose result is a change to the repository, documentation included. It never runs
   below level 3.
@@ -70,9 +71,8 @@ Handle each request at the lowest level that fits it.
    repository, no commit), tell the user why and stop.
 3. **Implement.** Start one worker for each attempt. Give it the task, its worktree path, `base` and what "done"
    means.
-4. **Review.** When a worker has reported, start a reviewer for its attempt, one tier above the worker (`frontier`
-   for a `top` worker). Give it the task, the worktree path and `base`. Do not pass on the worker's report or its
-   view of its own work.
+4. **Review.** When a worker has reported, start the reviewer of the worker's tier for its attempt. Give it the
+   task, the worktree path and `base`. Do not pass on the worker's report or its view of its own work.
 5. **Fix once.** On the verdict `fix`, send the findings to the same worker with `SendMessage`. When it has
    reported, ask the same reviewer through `SendMessage` to check again. An attempt that is still not approved
    after this one round cannot be delivered.
@@ -97,7 +97,7 @@ Handle each request at the lowest level that fits it.
    - Append one line to `~/.crew-claude/runs.jsonl` with Bash (`>>`):
 
      ```json
-     {"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "level": 3, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-opus-5-5", "verdict": "approve"}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-opus-5-5", "verdict": "fix"}], "judge_model": null, "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3"}
+     {"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "level": 3, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve"}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "fix"}], "judge_model": null, "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3"}
      ```
 
      `context` is `$CREW_CONTEXT`. `verdict` is the last verdict of the attempt. `outcome` is `delivered`,

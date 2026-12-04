@@ -56,12 +56,12 @@ def _worker(tier: str, does: str) -> Agent:
     return Agent(f"crew-worker-{tier}", "worker", tier, f"Worker of the {tier} tier: {does}.", disallowed="Agent")
 
 
-def _reviewer(tier: str, reviews: str) -> Agent:
+def _reviewer(tier: str) -> Agent:
     return Agent(
         f"crew-reviewer-{tier}",
         "reviewer",
         tier,
-        f"Reviewer of the {tier} tier: reviews one attempt of a {reviews} worker and returns approve or fix.",
+        f"Reviewer of the {tier} tier: reviews one attempt of a {tier} worker and returns approve or fix.",
         tools=f"Read, Grep, Glob, Bash, WebFetch, WebSearch, {TOKENSAVE}",
     )
 
@@ -71,9 +71,10 @@ SUBAGENTS = (
     _worker("standard", "carries out a coding task in its worktree, or a research task"),
     _worker("frontier", "carries out a coding task in its worktree, or a research task"),
     _worker("top", "carries out a coding task in its worktree, or a research task, at level 5 only"),
-    _reviewer("standard", "fast"),
-    _reviewer("frontier", "standard or top"),
-    _reviewer("top", "frontier"),
+    _reviewer("fast"),
+    _reviewer("standard"),
+    _reviewer("frontier"),
+    _reviewer("top"),
     Agent(
         "crew-judge-top",
         "judge",
