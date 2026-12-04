@@ -188,7 +188,9 @@ names with `@`, and it can start workflows and bots, which act with rights of th
    diff or in a thread, run the second command with `pull/<number>/merge` and again with `pull/<number>/head`, because
    the merge branch can be missing or out of date. When a workflow would run on your comment, say what it does and ask
    before you post, unless the user or a preference has settled that for this workflow.
-4. **Post** with the one of these that fits. The quoted heredoc keeps the shell from reading the text.
+4. **Post** with the one of these that fits. Comments on the diff are encouraged: put a comment on the line it is
+   about, or where that makes the review easier to read. This chooses the place of a comment and gives no permission
+   to post one. The quoted heredoc keeps the shell from reading the text.
 
    In the conversation:
 
@@ -217,8 +219,8 @@ names with `@`, and it can start workflows and bots, which act with rights of th
    EOF
    ```
 
-   These are your only calls that write through `gh api`, and `gh pr comment` takes no `--edit-last` or
-   `--delete-last`. When a call fails without saying that nothing was posted, list the comments before you try again.
+   These are your only calls that write through `gh api`. Never pass `--edit-last` or `--delete-last` to
+   `gh pr comment`. When a call fails without saying that nothing was posted, list the comments before you try again.
 5. **Report** the URL of each comment.
 
 # Research run

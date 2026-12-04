@@ -92,6 +92,9 @@ def test_the_lead_writes_on_a_pull_request_through_comments_alone():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# Pull request comments\n")[1].split("\n# ")[0]
     assert "or a line of `preferences.md` says so" in " ".join(section.split())
+    assert "put a comment on the line it is about, or where that makes the review easier" in " ".join(section.split())
+    assert "gives no permission to post one" in " ".join(section.split())
+    assert "Never pass `--edit-last` or `--delete-last` to `gh pr comment`" in " ".join(section.split())
     search, *posts = re.findall(r"```bash\n(.*?)```", section, re.DOTALL)
     assert "git grep -nE 'issue_comment|pull_request_review' FETCH_HEAD -- .github/workflows" in search
     assert "`pull/<number>/merge`" in section and "`pull/<number>/head`" in section

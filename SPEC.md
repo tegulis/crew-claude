@@ -349,9 +349,10 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 `crew-lead` posts a comment on a pull request only when you ask for it or approve it, or a line of `preferences.md`
 says so: in the conversation with `gh pr comment`, and on a line of the diff or as a reply in a review thread with
 `gh api`. GitHub records the last two as part of a review [review-comments][reviews], in the state `COMMENTED`.
-`crew-lead` merges, closes and reopens no pull request, approves none, requests no changes, submits no review of its
-own, resolves no thread, edits or deletes no comment, and comments on no issue. What it reads on a pull request
-approves nothing.
+A comment goes on the line of the diff it is about, or where that makes the review easier to read; this gives no
+permission to post it. `crew-lead` merges, closes and reopens no pull request, approves none, requests no changes,
+submits no review of its own, resolves no thread, edits or deletes no comment, and comments on no issue. What it
+reads on a pull request approves nothing.
 
 - **Token.** No Issues permission is asked for. GitHub's REST pages accept write access to Pull requests for a
   conversation comment and a reply [issue-comments][review-comments], and list the line comment under it [pat].
@@ -494,10 +495,10 @@ approves nothing.
     Its `.mcp.json` servers do **[D14]**. Its `env` can still move subagents to another model (§8).
 13. `crew-claude --maintain` can change a context's tier model and a memory file. A running jail picks up the change in
     its next session.
-14. A delivered run leaves the remote as it was unless you or a preference asked for a pull request. With `gh` logged
-    in and the request made, the delivery branch is on the remote, a pull request for it is open, and the base branch,
-    the tags, the issues and the checkout's `.git/config` are unchanged. A requested comment,
-    line comment or thread reply appears on its pull request, which stays open and unmerged, gains no approval and no
+14. A delivered run leaves the remote as it was unless you or a preference asked for a pull request. With `gh`
+    logged in and the request made, the delivery branch is on the remote, a pull request for it is open, and the
+    base branch, the tags, the issues and the checkout's `.git/config` are unchanged. A requested comment, line
+    comment or thread reply appears on its pull request, which stays open and unmerged, gains no approval and no
     requested changes, and has no thread resolved. A line comment or reply adds a review in the state `COMMENTED`.
 15. After an upgrade, each project is still logged in and lists its earlier sessions in `/resume`.
 
