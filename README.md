@@ -56,6 +56,38 @@ A context file maps the tiers to models, sets the effort per role, and adds mana
 }
 ```
 
+## Switching away from Fable
+
+In the `default` context Fable is the `top` tier: the judge of level 3, and the worker and reviewer of level 5.
+`crew-lead` runs on Sonnet. Telling it to "switch to Opus" changes no model: `/model` and settings do that, and a
+hook denies `crew-lead` a model of its choosing for the agents it starts.
+
+- **For a session:** leave with `/exit`, start `crew-claude --no-fable [dir]`, and take up the conversation with
+  `/resume`. A start without the flag has Fable again.
+- **Mid-session, `crew-lead` alone:** `/model opus`. The agents keep the model of their tier, and the next start
+  puts `crew-lead` back on the context's model.
+- **Mid-session, every agent:** on the host, add these keys to
+  `~/.crew-claude/config/<context>/<slug>/settings.json`, keeping what the file holds:
+
+  ```json
+  {"availableModels": ["opus", "sonnet", "haiku"], "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-opus-5-5"}}
+  ```
+
+  The running session applies them: Fable leaves `/model`, a `crew-lead` that was on Fable moves to the account's
+  default model, and `top` agents that start or resume afterwards run on the variable's model. Remove both keys to
+  have Fable again; until then they hold for every session of the project in that context. `crew-lead` still lists
+  Fable for `top`, also in what it records. A `modelOverrides` entry that maps a model to a Fable ID, in your
+  settings or the repository's, gets around these keys, and so does a repository's `availableModels` list that names
+  Fable, which adds to yours. `--no-fable` holds against both.
+
+**At Fable's limit** Claude Code can ask `crew-lead`'s session, when it runs on Fable, whether to switch to the
+account's default model or to continue on usage credits
+([model configuration](https://code.claude.com/docs/en/model-config#fable-and-usage-credits)). Choose in that
+prompt; after the switch, `top` agents run on the default model too. An agent gets no prompt. Against a simulated
+limit, the first `top` agent to meet it failed, or ran on usage credits when they paid, and those started later in
+that session ran on the default model (Opus on Max) without a word. A new session asked for Fable again, and
+`/tasks` names the model of a running agent. How the real service signals the limit is not verified.
+
 ## Pull requests
 
 `crew-lead` pushes a delivery branch, opens its pull request and posts comments on pull requests, replies in review
