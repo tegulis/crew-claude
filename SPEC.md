@@ -1,34 +1,46 @@
 # SPEC: crew-claude, jailed Claude Code agent teams on a Max subscription
 
-> **Status: FINAL.** Built on SPEC-A, with parts of SPEC-B, rewritten for Claude Code. Greg's decisions:
-> **[D1]** one Docker jail per project, **[D2]** one Claude config directory, and so one login, per project,
-> **[D3]** the SPEC-A ladder on Claude models, shifted up so coding starts at Sonnet, **[D4]** one context per
-> Claude account, **[D5]** no quota guard. **[D6]** to **[D11]** follow the recommendations in `REVIEW.md`, which
-> also compares A and B. **[D12]** the project, its command and its state directory are named `crew-claude`,
-> **[D13]** agents and skills live in the managed scope, **[D14]** a repository adds MCP servers and nothing else,
-> **[D15]** the rules for AI agents are the package's `AGENTS.md`, **[D16]** the image carries Go, **[D17]** a jail
-> uses the Tokensave index that a checkout already has, **[D18]** a jail works on the repository itself, with no
-> clone, and gets read-only the existing files of `.git` that make host Git run a command; crew creates no file
-> there and accepts the routes that stay open, **[D19]** habits are imported from user scope,
-> **[D20]** no agent has a Tokensave tool that writes, **[D21]** the risks that §8 marks with it are accepted,
-> **[D22]** `crew-lead` pushes a delivery branch and opens its pull request when you ask for it or approve it, or a
-> preference says so; crew merges nothing, force-pushes nothing and leaves issues alone, **[D23]** on the same
-> condition `crew-lead` posts comments on pull requests; crew closes and reopens no pull request, approves none,
-> requests no changes, submits no review of its own, resolves no thread and edits or deletes no comment. GitHub
-> records a comment on the diff or a reply as a `COMMENTED` review (§6.5), **[D24]** every reviewer is on its worker's
-> tier, so a model reviews work of its own tier, **[D25]** `--no-fable` starts a session that uses no Fable model.
+crew-claude is a Python launcher that starts Docker jails, and the harness Claude Code runs with in them: prompts,
+managed settings, skills and a guard hook.
 
-A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
-code yet.
+## Decisions
+
+- **[D1]** One Docker jail per project.
+- **[D2]** One Claude config directory, and so one login, per project.
+- **[D3]** A ladder of effort levels on Claude models (§6.1), on which coding starts at Sonnet.
+- **[D4]** One context per Claude account.
+- **[D5]** No quota guard.
+- **[D6]** Sessions run in `bypassPermissions` mode.
+- **[D7]** `crew-lead` makes the worktrees, without Claude Code's worktree isolation.
+- **[D8]** Claude Code's auto memory is off.
+- **[D9]** Every session loads the rules for AI agents in full.
+- **[D12]** The project, its command and its state directory are named `crew-claude`.
+- **[D13]** Agents and skills live in the managed scope.
+- **[D14]** A repository adds MCP servers and nothing else.
+- **[D15]** The rules for AI agents are the package's `AGENTS.md`.
+- **[D16]** The image carries Go.
+- **[D17]** A jail uses the Tokensave index that a checkout already has.
+- **[D18]** A jail works on the repository itself, with no clone, and gets read-only the existing files of `.git` that
+  make host Git run a command. Crew creates no file there and accepts the routes that stay open.
+- **[D19]** Habits are imported from user scope.
+- **[D20]** No agent has a Tokensave tool that writes.
+- **[D21]** The risks that §8 marks with it are accepted.
+- **[D22]** `crew-lead` pushes a delivery branch and opens its pull request when you ask for it or approve it, or a
+  preference says so. Crew merges nothing, force-pushes nothing and leaves issues alone.
+- **[D23]** On the same condition `crew-lead` posts comments on pull requests. Crew closes and reopens no pull
+  request, approves none, requests no changes, submits no review of its own, resolves no thread and edits or deletes
+  no comment. GitHub records a comment on the diff or a reply as a `COMMENTED` review (§6.5).
+- **[D24]** Every reviewer is on its worker's tier, so a model reviews work of its own tier.
+- **[D25]** `--no-fable` starts a session that uses no Fable model.
 
 ## 1. Goal
 
-A team of AI "junior developers" that you can point at any project on your Linux machine, for personal or company
+A team of AI agents that you can point at any project on your Linux machine, for personal or company
 work. The team runs only on Claude models, through the `claude` CLI and a Claude Max login.
 
 - `crew-lead` decides how much each task needs: an answer, one worker, or two competing workers.
 - Code is never delivered without review. A reviewer of the worker's tier checks each attempt **[D24]**. When there
-  are two attempts, a model that took no part in the run picks one.
+  are two attempts, a judge picks one or rejects both.
 - Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model.
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
@@ -41,7 +53,7 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 
 - No fork, plugin or wrapper of Claude Code. Crew runs the stock `claude` CLI.
 - No Agent SDK. No Anthropic API keys and no API billing.
-- No agent teams. They are experimental, and subagents are enough.
+- No agent teams. They are experimental [agent-teams], and subagents are enough.
 - No Docker inside jails, no egress allowlist, no enterprise sandboxing.
 - No cost or quota tracking **[D5]**. `crew-lead` ignores the Max quota. Runs stop when Claude Code reaches the
   limit [plan].
@@ -68,7 +80,7 @@ HOST
 │     ├─ .claude/agents/                   crew-*.md (one file for each role and tier)
 │     └─ .claude/skills/                   the skills the package ships
 ├─ ~/.crew-claude/memory/<context>/        preferences.md, notes/, runs.jsonl
-├─ ~/.crew-claude/homes/<slug>/            private home of each project (caches, tokensave index, GitHub token)
+├─ ~/.crew-claude/homes/<slug>/            private home of each project (caches, Tokensave index, GitHub token)
 └─ ~/.crew-claude/wt/<slug>/               run directories: worktrees, research answers
 
 JAIL (one for each project; user `crew` with your host uid and gid)
@@ -115,9 +127,9 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   copies the data to the new place, leaves the old place as it was, and reads it for projects that start later,
   until you say that it may stop. `tests/test_state_layout.py` pins them.
 - **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
-  the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank above every user and
-  project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot change crew's rules,
-  and its `.claude/agents/` cannot replace a crew agent. This replaces OpenCode's system config from SPEC-A.
+  the guard hook (`hooks/`), the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank
+  above every user and project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot
+  change crew's rules, and its `.claude/agents/` cannot replace a crew agent.
 - **A repository adds MCP servers and nothing else [D14].** Managed settings lock agents, hooks and skills to the
   managed scope (`strictPluginOnlyCustomization`, `allowManagedHooksOnly`) and take permission rules from managed
   settings alone (`allowManagedPermissionRulesOnly`) [managed]. A repository's `CLAUDE.md`, `AGENTS.md` and
@@ -127,8 +139,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   when `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper` is present [auth]. The launcher also leaves
   these variables out of the jail.
 - **Directory mount for rendered files.** `etc/` is mounted as a directory. A single-file bind mount keeps serving
-  the old file after the file is replaced, so running jails would miss changes (SPEC-A §3). The launcher replaces
-  rendered files one by one and never the directory.
+  the old file after the file is replaced, so running jails would miss changes. The launcher replaces rendered files
+  one by one and never the directory.
 - **Same-path mounts.** `<project>` and `~/.crew-claude/wt/<slug>` are mounted at their real host paths, so
   worktree paths work on the host and in the jail.
 - **Git data [D18].** The jail works on the repository itself. Host Git runs commands that the repository names
@@ -142,8 +154,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   repository (libgit2 refuses a main repository with a `commondir`), so crew creates no file there; the routes
   this leaves open are in §8. Before the session the launcher creates `hooks/` and `worktrees/` when they are
   missing, as Git would, and leaves them. Automatic `gc` and maintenance are off in the jail, because they fail
-  on the read-only records; host Git does them. A `.git` that is a symbolic link, or a link in place of one of
-  these paths, stops the launch.
+  on the read-only records; host Git does them. A symbolic link in place of `.git`, or of its `config`, `hooks`,
+  `commondir`, `config.worktree`, `worktrees` or `modules`, stops the launch.
 - **Git identity.** The launcher reads your effective `user.name` and `user.email` for the repository and sets the
   `GIT_*` variables. When one is missing, it warns at start, and `git commit` fails in the jail. `crew-lead` asks
   you for no identity: it tells you to set both on the host and to start the jail again.
@@ -169,12 +181,12 @@ needed on the host.
 | `crew-claude --no-fable …` | The same session without any Fable model (below). It goes with a project, `--shell` and `--maintain`. |
 
 - **Exit status.** The command exits with the status of the session it started.
-- **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail with
+- **Login check.** Before each session, the launcher runs `claude auth status --text` in a short-lived jail with
   the config directory of the project or of the maintain session [auth]. With no login of a project, it tells you
   to run `crew-claude --login <dir>`, or `/login` in the session. The maintain session is logged in with `/login`
   in it, because `--login` takes no `--maintain`. When the `Sign-in ends` date is less than 7 days away, it prints
   a warning. The line gives a range, and its first day counts. It never blocks a start.
-- **Harness.** The package owns the harness (SPEC-A model). The copy in `~/.crew-claude/shared/` carries a stamp:
+- **Harness.** The package owns the harness. The copy in `~/.crew-claude/shared/` carries a stamp:
   the Crew version and a digest of the packaged files. When the stamp differs from the package, the launcher
   replaces the whole copy without asking. A change that should last goes into the crew-claude repository. Your
   context files and your memory live outside the harness, so updates never touch them.
@@ -225,14 +237,17 @@ needed on the host.
   switch, `top` agents run on the default model too. An agent gets no prompt. Against a simulated limit, the first
   `top` agent to meet it failed, or ran on usage credits when they paid, and those started later in that session ran
   on the default model (Opus on Max) without a word. A new session asked for Fable again, and `/tasks` names the
-  model of a running agent. How the real service signals the limit is not verified.
+  model of a running agent.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
-  ripgrep, jq, build tools, Python with uv, Node, Claude Code pinned to a version of at least 2.1.321 (the first
-  with Fable 5.2 [fable]), a pinned Tokensave, and a pinned Go **[D16]**. Downloads are checked against pinned
-  SHA-256 sums. The Docker daemon builds it, whichever buildx builder is selected, so the image is in the
-  daemon's store. Auto-update is off. A new Claude Code version means a new Crew version. The image creates the
-  user `crew` with your uid and gid and records them in a label, so it is built on your machine, and built again
-  for another user.
+  ripgrep, jq, build tools, Python, uv, Node, Claude Code of at least 2.1.321 (the first with Fable 5.2 [fable]),
+  Tokensave and Go **[D16]**. The Docker daemon builds it, whichever buildx builder is selected, so the image is in
+  the daemon's store. Auto-update is off. The image creates the user `crew` with your uid and gid and records them in
+  a label, so it is built on your machine, and built again for another user.
+- **Pins.** The Dockerfile names a version of Claude Code, Tokensave and Go, and takes Node and uv from images tagged
+  with their version. The Debian base has the moving tag `trixie-slim`, and its packages, `gh` and Git among them,
+  come in the versions Debian serves at build time. No image is pinned by digest. The build checks the Tokensave and
+  Go downloads against SHA-256 sums in the Dockerfile. A changed pin, such as a new Claude Code, means a new
+  crew-claude version.
 - **Jail.** `docker run --rm --init`, named `crew-claude-<slug>`. The slug is `<dir name>-<first 8 hex digits of
   the SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
   non-root user, has `--cap-drop=ALL`, has `no-new-privileges`, and has a 1024-process limit. It gets 3/8 of the
@@ -240,11 +255,12 @@ needed on the host.
   the logins of every context are there. The launcher also refuses to run as root on the host, a project or state
   directory under `/home/crew` or `/etc/claude-code`, a mounted path that contains a comma, and a second
   `--maintain` while one runs, whatever its context.
-- **Tokensave** runs as an MCP server in the jail. `crew-lead` declares it in its frontmatter, and its subagents
-  inherit it. A checkout that has its own index (`.tokensave/`) keeps it, and the jail uses and updates that one
-  **[D17]**. Any other project's index is kept in the jail's home, outside the checkout (`TOKENSAVE_STATE_DIR`).
-  The entry script of a project jail, `crew-enter`, writes the rule that imports your preferences (§7). It then
-  runs `tokensave sync` before the session starts, and `tokensave init` when there is no index.
+- **Tokensave** [tokensave] runs as an MCP server in a project jail. `crew-lead` declares it in its frontmatter, and
+  its subagents inherit it. A checkout that has its own index (`.tokensave/`) keeps it, and the jail uses and updates
+  that one **[D17]**. Any other project's index is kept in the jail's home, outside the checkout
+  (`TOKENSAVE_STATE_DIR`). The entry script of a project jail, `crew-enter`, writes the rule that imports your
+  preferences (§7). It then runs `tokensave sync` before the session starts, and `tokensave init` when there is no
+  index.
 - **Tokensave stays local.** Every jail sets `TOKENSAVE_TELEMETRY=off`, which turns off the upload and the reading of
   Tokensave's worldwide token counter (`tokensave-counter.enzinol.workers.dev`), and
   `TOKENSAVE_UPDATE_CHECK=disable`, which stops the check for a new release (`api.github.com`) in `init`, `sync`,
@@ -257,32 +273,33 @@ Every agent is a Claude Code subagent file: YAML frontmatter, and a body that ho
 names start with `crew-`. The files are in the managed scope **[D13]**, which ranks above every other agent
 scope.
 
-### 5.1 Tiers (Claude's replacement for labs)
+### 5.1 Tiers
 
 | Tier | Default model (alias → ID on Max) | Use |
 |---|---|---|
 | `fast` | `haiku` → Haiku 5.5 | workers and their reviewers, for simple questions and research only, never coding |
-| `standard` | `sonnet` → Sonnet 5.5 | coding workers and their reviewers |
+| `standard` | `sonnet` → Sonnet 5.5 | workers and their reviewers; the lowest tier that codes |
 | `frontier` | `opus` → Opus 5.5 | workers and their reviewers |
 | `top` | `fable` → Fable 5.2 | judge; worker and reviewer at level 5 only |
 
 - The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
   [model-config].
-- A `--no-fable` session **[D25]** runs the `top` tier on the model of `frontier`. With the default context the
-  judge still takes no other part in its run, because level 3, the one level with a judge, works and reviews on
-  `standard`. Level 5 then runs on the models of level 4.
-- Haiku does no coding. Anthropic reports that Haiku subagents for coding were "an alternative to lowering effort,
-  not better", and Haiku 5.5 scores 39.2% against Sonnet 5.5's 70.6% on Terminal-Bench 4.0 [cost-guide][haiku].
-- Fable is included on Max, but it uses quota faster and is capped at 50% of weekly use [fable]. Crew uses it as
-  the level 3 judge, and as the worker and reviewer of level 5, which runs only when you ask for it.
+- A `--no-fable` session **[D25]** runs the `top` tier on the model of `frontier`. Level 5 then runs on the models of
+  level 4.
+- Haiku does no coding. On a coding benchmark of its own, Anthropic found Haiku 5.5 subagents "an alternative to
+  lowering effort, not better" [cost-guide].
+- Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. Crew
+  uses it as the level 3 judge, and as the worker and reviewer of level 5, which runs only when you ask for it.
 - **Model rules.**
   - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. It is an agent of
     its own, which gets the task and the attempt and never the worker's account of it.
-  - A judge is a model that neither wrote nor reviewed any attempt of the run. There is no exception.
+  - The judge is an agent of its own. It may run on the model of the workers and reviewers, as when a context file
+    gives `top` the model of `standard`.
   - The judge never sees model names.
-- **Honest limit.** A reviewer shares its worker's model, so it is likely to miss what the worker missed [R5] and to
-  favour work that reads like its own [R6]. All tiers come from one lab, so the judge's errors are also more alike
-  than errors across labs [R5]. A fresh context, the checks a reviewer runs itself and hidden names reduce this.
+- **Limit.** A reviewer shares its worker's model, and a judge may. Such an agent is likely to miss what the worker
+  missed [R5] and to favour work that reads like its own [R6]. All tiers come from one lab, so the judge's errors are
+  also more alike than errors across labs [R5]. A fresh context, the checks a reviewer runs itself and hidden names
+  reduce this.
 
 ### 5.2 Agents
 
@@ -302,21 +319,20 @@ scope.
   dependency advisories and can fetch them when Tokensave's operator enables that.
 - **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, maintain
   `medium`, workers `medium`, reviewers `high`, judges `high`. The context file can change them.
-- **Shared prompts.** Workers, reviewers and judges share one prompt file for each role: `prompts/worker.md`,
-  `prompts/reviewer.md`, `prompts/judge.md`. The renderer copies a prompt into every tier file of that role.
-  Claude Code has no file include in frontmatter, so rendering does the job of OpenCode's `{file:…}`.
+- **Shared prompts.** The tiers of a role share its prompt file, such as `prompts/worker.md`. Claude Code has no
+  file include in frontmatter, so the renderer copies the prompt into each of their agent files.
 - **Background.** Subagents that the lead starts run in the background by default, so two workers run in parallel
   [subagents]. They cannot ask you questions, so an open question goes into their report.
 - **No nesting.** Workers, reviewers and judges have no `Agent` tool.
-- **Permissions [D6].** Sessions run in `bypassPermissions` mode. The jail is the boundary, as in SPEC-A. Deny
-  rules and hooks still apply in this mode [permission-modes]. Claude Code refuses this mode as root, and the jail
-  user is not root.
+- **Permissions [D6].** Sessions run in `bypassPermissions` mode. The jail is the boundary. Deny rules and hooks
+  still apply in this mode [permission-modes]. Claude Code refuses this mode as root, and the jail user is not
+  root.
 - **Guard hook.** `hooks/guard.py` runs before every Edit, Write, NotebookEdit and Agent call. It keeps the lead's
   edits under `~/.crew-claude`, and it denies an Agent call that sets `model` or `isolation`, so an agent runs on
   the model of its tier and in the worktree the lead made **[D7]**. §8 says how the jail home can disable it.
-- **Built-in agents** (`general-purpose`, `Explore`, `Plan`) are denied in managed settings, so the lead uses only
-  crew agents. The `EnterWorktree` tool is denied too **[D7]**. Fork mode is off (`Agent(fork)` is denied), so
-  the lead cannot clone itself instead of delegating.
+- **Built-in agents** (`general-purpose`, `Explore`, `Plan`) are denied in managed settings, and the `Agent` tool of
+  `crew-lead` names crew agents only. The `EnterWorktree` tool is denied too **[D7]**. Fork mode is off
+  (`Agent(fork)` is denied), so the lead cannot clone itself instead of delegating.
 
 ## 6. Flow
 
@@ -345,14 +361,13 @@ level and the agents.
 
 ### 6.2 Coding
 
-1. **Plan.** Read `~/.crew-claude/preferences.md` and the relevant notes. Choose the level. Ask only for
-   what is missing and needed, and remember the answer.
+1. **Plan.** Read the relevant notes; `preferences.md` is already loaded (§7). Choose the level. Ask only for what is
+   missing and needed, and remember the answer.
 2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, a note of the branch the
    checkout is on, and for each attempt
    `git worktree add -b crew-tmp/<run>/<n> "$run/<n>" "$base"`. If this fails (no repository, no commit), say why
-   and stop. Crew does not use Claude Code's `isolation: worktree` **[D7]**: it creates worktrees inside the
-   repository under `.claude/worktrees/`, branches from the default branch, and takes no branch name
-   [worktrees].
+   and stop. Crew does not use Claude Code's `isolation: worktree` **[D7]**, which creates worktrees inside the
+   repository under `.claude/worktrees/`, branches from the default branch and takes no branch name [worktrees].
 3. **Implement.** Launch one worker for each attempt, in parallel. Give each the task, its worktree path and what
    "done" means. A worker works only inside its worktree, runs the project's own checks, commits, and reports what
    changed and what it is unsure about.
@@ -425,7 +440,7 @@ reads on a pull request approves nothing.
 | `~/.claude/rules/crew-preferences.md` | The import of `preferences.md`, a user-scope rule that `crew-enter` writes at each start of a project jail | Every project session, including subagents |
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
 | `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
-| `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | By you |
+| `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push |
 
 - A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file, so the project's rules apply to the
   project [memory].
@@ -446,9 +461,9 @@ reads on a pull request approves nothing.
 - **The flow is prompted, not enforced.** `crew-lead` can pick a wrong level, skip a review or choose a wrong tier.
   The summary and `runs.jsonl` show this, but nothing prevents it.
 - **The Claude login is readable inside the jail.** A hostile repository could steal `.credentials.json`. That
-  login also opens your claude.ai account and spends your Max quota, which is worse than the API key risk in
-  SPEC-A. Use crew only on repositories you trust, and log out (`/logout`) to revoke a login you think has leaked.
-  Logins of other projects and contexts are never present in the jail.
+  login also opens your claude.ai account and spends your Max quota. Use crew only on repositories you trust, and log
+  out (`/logout`) to revoke a login you think has leaked. Logins of other projects and contexts are never present in
+  the jail.
 - **The GitHub token is readable inside the jail,** once you log `gh` in. Every agent and all code the jail runs
   can read it from the jail's home, where it stays until you remove it, and can send it anywhere. It reaches what
   you gave it: a fine-grained token for one repository limits that, and the token `gh auth login` gets in a browser
@@ -540,7 +555,7 @@ reads on a pull request approves nothing.
    working tree is unchanged and contains no Crew files.
 8. A deliberately flawed attempt gets `fix`, is revised once in the same worktree by the same worker, and is
    reviewed again.
-9. The judge prompt contains no agent or model names, and exactly one attempt is delivered.
+9. The judge prompt contains no agent or model names, and at most one attempt is delivered.
 10. Asking for an existing branch name leaves that branch unchanged and leads to a question. A worktree with an
     uncommitted file survives cleanup and appears in the summary.
 11. When nothing is approved, no branch is created, every attempt stays available to inspect, and the report names
@@ -571,10 +586,8 @@ reads on a pull request approves nothing.
 - [memory] CLAUDE.md and memory: https://code.claude.com/docs/en/memory
 - [permission-modes] Permission modes: https://code.claude.com/docs/en/permission-modes
 - [worktrees] Worktrees: https://code.claude.com/docs/en/worktrees
-- [sandboxing] Sandboxing: https://code.claude.com/docs/en/sandboxing
 - [agent-teams] Agent teams: https://code.claude.com/docs/en/agent-teams
 - [plan] Claude Code with Pro or Max: https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan
-- [haiku] Introducing Claude Haiku 5.5: https://www.anthropic.com/claude-haiku-5-5
 - [cost-guide] Optimizing for cost and intelligence: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
 - [fable] Fable models on your plan: https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
 - [pat] Permissions of fine-grained tokens: https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens
@@ -585,7 +598,7 @@ reads on a pull request approves nothing.
   https://github.com/orgs/community/discussions/124396
 - [events] Events that trigger workflows:
   https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
-- Tokensave: https://github.com/aovestdipaperino/tokensave
+- [tokensave] Tokensave: https://github.com/aovestdipaperino/tokensave
 - [R1] Gloaguen et al., "Evaluating AGENTS.md", 2026: https://arxiv.org/abs/2602.11988
 - [R5] Kim et al., "Correlated Errors in Large Language Models", ICML 2025: https://arxiv.org/abs/2506.07962
 - [R6] Panickssery, Bowman, Feng, "LLM Evaluators Recognize and Favor Their Own Generations", 2024: https://arxiv.org/abs/2404.13076
