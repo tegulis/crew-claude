@@ -7,6 +7,12 @@ import sys
 
 import pytest
 
+# Git takes its repository, index, work tree and configuration from `GIT_*` variables, which a hook or
+# `git rebase --exec` sets. No test inherits one: it would write into the repository named there. They go when pytest
+# loads this file, before any test module runs a command.
+for name in [name for name in os.environ if name.startswith("GIT_")]:
+    del os.environ[name]
+
 FAKE_DOCKER = r'''#!{python}
 import json, os, sys
 
