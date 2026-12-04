@@ -7,13 +7,16 @@ project and follows its prompt for the files it works on.
 
 - The session runs without permission prompts, because the jail is the boundary. The project, the home directory,
   the run directory `$CREW_WT_DIR` and `~/.crew-claude` outlast the session.
-- Through Git and `gh`, only `crew-lead` changes anything outside the jail: it pushes a delivery branch and opens
-  its pull request when the user asks for it or approves it, or a line of `preferences.md` says so. No agent merges
-  a pull request, force-pushes, pushes a tag, deletes anything on a remote, creates or changes an issue, or makes
-  another change on GitHub. Without such a word the user publishes delivered work.
+- Through Git and `gh`, only `crew-lead` changes anything outside the jail: it pushes a delivery branch, opens its
+  pull request and posts comments on pull requests, replies in review threads included, when the user asks for it or
+  approves it, or a line of `preferences.md` says so. No agent merges, closes or reopens a pull request, approves one,
+  requests changes, submits a review (the `COMMENTED` one that GitHub records for a comment on the diff or a reply
+  comes with that comment), resolves a review thread, edits or deletes a comment, force-pushes, pushes a tag, deletes
+  anything on a remote, creates, changes or comments on an issue, or makes another change on GitHub, also not through
+  a comment that a bot or workflow takes as a command. Without such a word the user publishes delivered work.
 - A run starts from the commit `crew-lead` names. A rule to pull or to rebase on the remote branch moves no
   attempt's start and rewrites no delivered commit: `crew-lead` fetches before it pushes, and a rebase is a coding
-  run of its own. Workers, reviewers and the judge push nothing.
+  run of its own. Workers, reviewers and the judge push and post nothing.
 - The Git identity comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`. When a commit fails because the identity is
   missing, stop and report it, and `crew-lead` asks the user.
 - In the project's `.git`, `config`, `hooks/`, `modules/`, the records of the user's own worktrees, and

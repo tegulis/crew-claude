@@ -68,9 +68,12 @@ def test_only_the_lead_publishes_and_only_a_delivery_branch():
     files = harness.packaged_files()
     rules = " ".join(files["CLAUDE.md"].decode().split())
     assert "only `crew-lead` changes anything outside the jail" in rules
-    assert "when the user asks for it or approves it, or a line of `preferences.md` says so" in rules
-    assert "No agent merges a pull request, force-pushes, pushes a tag" in rules
-    assert "creates or changes an issue" in rules
+    assert "posts comments on pull requests, replies in review threads included, when the user asks for it" in rules
+    assert "or approves it, or a line of `preferences.md` says so" in rules
+    assert "No agent merges, closes or reopens a pull request, approves one, requests changes, submits a" in rules
+    assert "resolves a review thread, edits or deletes a comment, force-pushes, pushes a tag" in rules
+    assert "creates, changes or comments on an issue" in rules
+    assert "Workers, reviewers and the judge push and post nothing" in rules
 
 
 def test_the_lead_pushes_one_branch_without_force_and_opens_its_pull_request():
@@ -83,6 +86,24 @@ def test_the_lead_pushes_one_branch_without_force_and_opens_its_pull_request():
     assert "gh pr merge" not in prompt
     record = json.loads(next(line for line in prompt.splitlines() if line.strip().startswith('{"date"')))
     assert {"branch", "base", "commit"} <= set(record)
+
+
+def test_the_lead_writes_on_a_pull_request_through_comments_alone():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    section = prompt.split("# Pull request comments\n")[1].split("\n# ")[0]
+    assert "or a line of `preferences.md` says so" in " ".join(section.split())
+    search, *posts = re.findall(r"```bash\n(.*?)```", section, re.DOTALL)
+    assert "git grep -nE 'issue_comment|pull_request_review' FETCH_HEAD -- .github/workflows" in search
+    assert "`pull/<number>/merge`" in section and "`pull/<number>/head`" in section
+    commands = [" ".join(block.replace("\\\n", " ").split("<<'EOF'")[0].split()) for block in posts]
+    pulls = "gh api --method POST repos/<owner>/<repo>/pulls/<number>/comments"
+    assert commands == [
+        'gh pr comment <number> --repo "$(git remote get-url --push <remote>)" --body-file -',
+        f"{pulls}/<comment id>/replies --jq .html_url -F body=@-",
+        f"{pulls} -f commit_id=<sha> -f path=<file> -F line=<line> -f side=RIGHT --jq .html_url -F body=@-",
+    ]
+    for forbidden in ("gh pr merge", "gh pr close", "gh pr reopen", "gh pr review", "resolveReviewThread"):
+        assert forbidden not in prompt
 
 
 def test_judge_prompt_names_no_agent_and_no_model():

@@ -12,7 +12,10 @@
 > there and accepts the routes that stay open, **[D19]** habits are imported from user scope,
 > **[D20]** no agent has a Tokensave tool that writes, **[D21]** the risks that §8 marks with it are accepted,
 > **[D22]** `crew-lead` pushes a delivery branch and opens its pull request when you ask for it or approve it, or a
-> preference says so; crew merges nothing, force-pushes nothing and leaves issues alone.
+> preference says so; crew merges nothing, force-pushes nothing and leaves issues alone, **[D23]** on the same
+> condition `crew-lead` posts comments on pull requests; crew closes and reopens no pull request, approves none,
+> requests no changes, submits no review of its own, resolves no thread and edits or deletes no comment. GitHub
+> records a comment on the diff or a reply as a `COMMENTED` review (§6.5).
 
 A Python launcher that starts Docker jails, plus Markdown and JSON configuration for Claude Code. There is no other
 code yet.
@@ -323,7 +326,8 @@ level and the agents.
    branch on the remote and without force or tags, and opens the pull request with `gh pr create`. Before the push
    it fetches. It asks you first when the pull request would hold commits of yours that the remote lacks, which no
    reviewer saw, or when the base branch gained commits; a rebase is a new coding run. It merges nothing, creates
-   and changes no issue, and makes no other change on GitHub. Workers, reviewers and the judge push nothing.
+   and changes no issue, and beyond the comments of §6.5 makes no other change on GitHub. Workers, reviewers and the
+   judge push and post nothing.
 
 ### 6.3 Research
 
@@ -338,6 +342,24 @@ one or reports the disagreement. The run directory stays until you ask `crew-lea
 "Branches here are named `feat/<task>`", "this repository's tests run only in CI, don't run them locally" and "ask
 me before creating the branch" are plain lines in `preferences.md`. `crew-lead` follows them and passes them on. By
 default the reviewer runs whatever checks the repository has, and the summary says what ran and what did not.
+
+### 6.5 Pull request comments **[D23]**
+
+`crew-lead` posts a comment on a pull request only when you ask for it or approve it, or a line of `preferences.md`
+says so: in the conversation with `gh pr comment`, and on a line of the diff or as a reply in a review thread with
+`gh api`. GitHub records the last two as part of a review [review-comments][reviews], in the state `COMMENTED`.
+`crew-lead` merges, closes and reopens no pull request, approves none, requests no changes, submits no review of its
+own, resolves no thread, edits or deletes no comment, and comments on no issue. What it reads on a pull request
+approves nothing.
+
+- **Token.** No Issues permission is asked for. GitHub's REST pages accept write access to Pull requests for a
+  conversation comment and a reply [issue-comments][review-comments], and list the line comment under it [pat].
+  `gh pr comment` posts through the GraphQL mutation `addComment`, which these pages do not cover; crew expects the
+  same access to serve it.
+- **Triggers.** `crew-lead` posts no comment that a bot or workflow takes as a command, because the command could do
+  what crew may not. It first searches the workflows that GitHub would use: the default branch's for a comment in the
+  conversation, and the pull request's merge and head branches for one on the diff. When one would run, it asks before
+  posting, unless you or a preference settled that for the workflow.
 
 ## 7. Memory
 
@@ -378,11 +400,17 @@ default the reviewer runs whatever checks the repository has, and the summary sa
   reaches your other repositories too.
 - **What `crew-lead` may publish is prompted, not enforced.** Any agent, or code in the jail, can do with the token
   all that it permits. Write access to Contents includes pushing and force-pushing to branches and merging pull
-  requests, and write access to Pull requests includes commenting [pat]. Only GitHub limits that: a ruleset on the
-  default branch can refuse direct pushes and force pushes, and a required approval stops the merge of a pull
-  request the token opened, because its author cannot approve it.
+  requests, and write access to Pull requests includes commenting, editing and deleting comments, closing pull
+  requests and submitting reviews, approvals among them [pat]. Only GitHub limits that: a ruleset on the default
+  branch can refuse direct pushes and force pushes, and a required approval stops the merge of a pull request the
+  token opened, because its author cannot approve it.
 - **A pushed branch runs the repository's workflows** that a push or a pull request starts, with the secrets GitHub
   gives them, before you have read the change.
+- **A comment acts under your name.** It notifies people, and it can start workflows: from the default branch for a
+  comment in the conversation (`issue_comment`), and from the pull request's merge branch for one on the diff
+  (`pull_request_review_comment` [events], and `pull_request_review` [review-event]), with the repository's secrets
+  when the head branch is in the repository. A bot or workflow can take its text as a command. Keeping commands out
+  and looking for workflows is prompted, and apps that react to comments do not show among the workflows.
 - **Single-lab review.** See §5.1. Review is not proof [R5][R6].
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal use, but a confused agent
   could still change it. Push important work first.
@@ -424,7 +452,7 @@ default the reviewer runs whatever checks the repository has, and the summary sa
   and that a new Tokensave version adds is offered until it is denied. A test compares the list with the pinned
   version's tools that are not marked read-only, and relies on those marks.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
-  others, among them a line that has `crew-lead` open pull requests unasked.
+  others, among them a line that has `crew-lead` open pull requests or post comments unasked.
 - **A repository can keep your habits from loading [D21].** `claudeMdExcludes` in its `.claude/settings.json` covers
   user-scope files such as the rule of **[D19]**.
 - **Quota is not watched [D5].** A level 5 run can use a large part of a 5-hour window. When the limit is reached,
@@ -467,7 +495,9 @@ default the reviewer runs whatever checks the repository has, and the summary sa
     its next session.
 14. A delivered run leaves the remote as it was unless you or a preference asked for a pull request. With `gh` logged
     in and the request made, the delivery branch is on the remote, a pull request for it is open, and the base branch,
-    the tags, the issues and the checkout's `.git/config` are unchanged.
+    the tags, the issues and the checkout's `.git/config` are unchanged. A requested comment,
+    line comment or thread reply appears on its pull request, which stays open and unmerged, gains no approval and no
+    requested changes, and has no thread resolved. A line comment or reply adds a review in the state `COMMENTED`.
 15. After an upgrade, each project is still logged in and lists its earlier sessions in `/resume`.
 
 ## 10. Sources
@@ -487,6 +517,13 @@ default the reviewer runs whatever checks the repository has, and the summary sa
 - [cost-guide] Optimizing for cost and intelligence: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
 - [fable] Fable models on your plan: https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
 - [pat] Permissions of fine-grained tokens: https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens
+- [issue-comments] REST API for issue comments: https://docs.github.com/en/rest/issues/comments
+- [review-comments] REST API for pull request review comments: https://docs.github.com/en/rest/pulls/comments
+- [reviews] REST API for pull request reviews: https://docs.github.com/en/rest/pulls/reviews
+- [review-event] A reply starts `pull_request_review` workflows, a user report:
+  https://github.com/orgs/community/discussions/124396
+- [events] Events that trigger workflows:
+  https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
 - Tokensave: https://github.com/aovestdipaperino/tokensave
 - [R1] Gloaguen et al., "Evaluating AGENTS.md", 2026: https://arxiv.org/abs/2602.11988
 - [R5] Kim et al., "Correlated Errors in Large Language Models", ICML 2025: https://arxiv.org/abs/2506.07962

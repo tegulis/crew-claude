@@ -56,9 +56,11 @@ A context file maps the tiers to models, sets the effort per role, and adds mana
 
 ## Pull requests
 
-`crew-lead` pushes a delivery branch and opens its pull request when you ask for it or approve it, or a line of the
-context's `preferences.md` says so (SPEC §6.2). It merges nothing. This works for repositories on github.com, and
-each project needs a login of its own:
+`crew-lead` pushes a delivery branch, opens its pull request and posts comments on pull requests, replies in review
+threads included, when you ask for it or approve it, or a line of the context's `preferences.md` says so (SPEC §6.2
+and §6.5). It merges, closes and reopens no pull request, approves none, requests no changes, submits no review of
+its own, resolves no thread and edits or deletes no comment. GitHub records a comment on the diff or a reply as a
+`COMMENTED` review. This works for repositories on github.com, and each project needs a login of its own:
 
 1. On GitHub, create a fine-grained personal access token for the one repository, with read and write access to
    Contents and Pull requests, and to Workflows when a branch changes `.github/workflows/`.
