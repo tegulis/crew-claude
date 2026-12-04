@@ -166,9 +166,10 @@ needed on the host.
 
 - **Exit status.** The command exits with the status of the session it started.
 - **Login check.** Before each start, the launcher runs `claude auth status --text` in a short-lived jail with
-  the config directory of the project or of the maintain session [auth]. With no login, it tells you to run
-  `crew-claude --login <dir>`, or to run `/login` in the session. When the `Sign-in ends` date is less than 7
-  days away, it prints a warning. The line gives a range, and its first day counts. It never blocks a start.
+  the config directory of the project or of the maintain session [auth]. With no login of a project, it tells you
+  to run `crew-claude --login <dir>`, or `/login` in the session. The maintain session is logged in with `/login`
+  in it, because `--login` takes no `--maintain`. When the `Sign-in ends` date is less than 7 days away, it prints
+  a warning. The line gives a range, and its first day counts. It never blocks a start.
 - **Harness.** The package owns the harness (SPEC-A model). The copy in `~/.crew-claude/shared/` carries a stamp:
   the Crew version and a digest of the packaged files. When the stamp differs from the package, the launcher
   replaces the whole copy without asking. A change that should last goes into the crew-claude repository. Your

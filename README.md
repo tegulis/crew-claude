@@ -42,7 +42,8 @@ SPEC §4 describes each command, and SPEC §6 describes how the crew handles a r
 A context is one Claude account with its own settings and memory. `default` exists after the first start. For a
 second account, copy `~/.crew-claude/contexts/default.json` to `company.json` and run
 `crew-claude --login --context company <dir>`. Each project has its own login, so that no project's jail can change
-what another project's Claude Code loads (SPEC §3).
+what another project's Claude Code loads (SPEC §3). The maintain session of a context has a login of its own too:
+log it in with `/login` in that session.
 
 A context file maps the tiers to models, sets the effort per role, and adds managed settings:
 
