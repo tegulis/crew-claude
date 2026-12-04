@@ -202,6 +202,29 @@ needed on the host.
   such as one it puts into the jail home, whose `.local/bin` comes first in `PATH`. Settings that an organization
   delivers from claude.ai replace crew's managed settings, `deniedModels` with them [managed]. A server that a
   repository's `ANTHROPIC_BASE_URL` names answers with whatever model it likes.
+- **Leaving Fable during a session.** Telling `crew-lead` to "switch to Opus" changes no model: `/model` and settings
+  do that, and the guard hook (§5.2) denies `crew-lead` a model of its choosing for the agents it starts.
+  - For `crew-lead` alone, `/model opus`. The agents keep the model of their tier, and the next start puts
+    `crew-lead` back on the context's model.
+  - For every agent, on the host, add these keys to `~/.crew-claude/config/<context>/<slug>/settings.json`, keeping
+    what the file holds:
+
+    ```json
+    {"availableModels": ["opus", "sonnet", "haiku"], "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-opus-5-5"}}
+    ```
+
+    The running session applies them: Fable leaves `/model`, a `crew-lead` that was on Fable moves to the account's
+    default model, and `top` agents that start or resume afterwards run on the variable's model. Remove both keys to
+    have Fable again; until then they hold for every session of the project in that context. `crew-lead` still lists
+    Fable for `top`, also in what it records. A `modelOverrides` entry that maps a model to a Fable ID, in your
+    settings or the repository's, gets around these keys, and so does a repository's `availableModels` list that
+    names Fable, which adds to yours. `--no-fable` holds against both.
+- **At Fable's limit** Claude Code can ask `crew-lead`'s session, when it runs on Fable, whether to switch to the
+  account's default model or to continue on usage credits [usage-credits]. You choose in that prompt; after the
+  switch, `top` agents run on the default model too. An agent gets no prompt. Against a simulated limit, the first
+  `top` agent to meet it failed, or ran on usage credits when they paid, and those started later in that session ran
+  on the default model (Opus on Max) without a word. A new session asked for Fable again, and `/tasks` names the
+  model of a running agent. How the real service signals the limit is not verified.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
   ripgrep, jq, build tools, Python with uv, Node, Claude Code pinned to a version of at least 2.1.321 (the first
   with Fable 5.2 [fable]), a pinned Tokensave, and a pinned Go **[D16]**. Downloads are checked against pinned
@@ -536,6 +559,7 @@ reads on a pull request approves nothing.
 - [auth] Authentication: https://code.claude.com/docs/en/authentication
 - [subagents] Subagents: https://code.claude.com/docs/en/sub-agents
 - [model-config] Model configuration: https://code.claude.com/docs/en/model-config
+- [usage-credits] Fable and usage credits: https://code.claude.com/docs/en/model-config#fable-and-usage-credits
 - [settings] Settings and precedence: https://code.claude.com/docs/en/settings
 - [managed] Managed settings: https://code.claude.com/docs/en/managed-settings
 - [memory] CLAUDE.md and memory: https://code.claude.com/docs/en/memory
