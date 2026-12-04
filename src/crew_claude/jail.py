@@ -35,6 +35,9 @@ GIT_SETTINGS = (
 )
 """The Git settings of a project jail (SPEC §3)."""
 
+TOKENSAVE_LOCAL = {"TOKENSAVE_TELEMETRY": "off", "TOKENSAVE_UPDATE_CHECK": "disable"}
+"""The variables of every jail that keep Tokensave from its worldwide counter and its release check (SPEC §4)."""
+
 PIDS_LIMIT = 1024
 PASSED_ON = ("TERM", "COLORTERM")
 """Host variables a jail inherits, so that Claude Code draws for the user's terminal."""
@@ -114,6 +117,7 @@ def _base_env(context: str, host: Host) -> dict[str, str]:
         "DISABLE_AUTOUPDATER": "1",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "CREW_CONTEXT": context,
+        **TOKENSAVE_LOCAL,
         **dict(host.terminal),
     }
 

@@ -87,6 +87,8 @@ def test_project_jail_environment(home, project):
         "DISABLE_AUTOUPDATER": "1",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "CREW_CONTEXT": "company",
+        "TOKENSAVE_TELEMETRY": "off",
+        "TOKENSAVE_UPDATE_CHECK": "disable",
         "CREW_SLUG": slug,
         "CREW_WT_DIR": str(home.worktrees(slug)),
         "TOKENSAVE_STATE_DIR": "/home/crew/.tokensave-state",
@@ -175,6 +177,16 @@ def test_api_credentials_of_the_host_never_reach_a_jail(home, project, monkeypat
         argv = built.argv()
         assert not [arg for arg in argv if "ANTHROPIC" in arg or "OAUTH" in arg or "secret" in arg]
         assert "--env-file" not in argv
+
+
+def test_a_jail_without_a_project_keeps_tokensave_local_too(home):
+    for built in (
+        jail.maintain_jail(home, "company", IMAGE, HOST, ("bash",)),
+        jail.account_jail(home, "company", MAINTAIN_CONFIG, IMAGE, HOST, ("claude", "auth", "login"), None),
+    ):
+        variables = env(built.argv())
+        assert variables["TOKENSAVE_TELEMETRY"] == "off"
+        assert variables["TOKENSAVE_UPDATE_CHECK"] == "disable"
 
 
 def test_jail_is_confined_and_limited(home, project):

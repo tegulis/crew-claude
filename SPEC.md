@@ -87,7 +87,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   /home/crew/.crew-claude         ← memory/<context>              rw
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
-       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, TOKENSAVE_STATE_DIR, TERM and COLORTERM of your terminal,
+       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, TOKENSAVE_STATE_DIR, TOKENSAVE_TELEMETRY=off,
+       TOKENSAVE_UPDATE_CHECK=disable, TERM and COLORTERM of your terminal,
        GIT_CONFIG_* setting gc.auto=0, maintenance.auto=false and the access to GitHub (below)
   never in env: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN
 ```
@@ -244,6 +245,11 @@ needed on the host.
   **[D17]**. Any other project's index is kept in the jail's home, outside the checkout (`TOKENSAVE_STATE_DIR`).
   The entry script of a project jail, `crew-enter`, writes the rule that imports your preferences (§7). It then
   runs `tokensave sync` before the session starts, and `tokensave init` when there is no index.
+- **Tokensave stays local.** Every jail sets `TOKENSAVE_TELEMETRY=off`, which turns off the upload and the reading of
+  Tokensave's worldwide token counter (`tokensave-counter.enzinol.workers.dev`), and
+  `TOKENSAVE_UPDATE_CHECK=disable`, which stops the check for a new release (`api.github.com`) in `init`, `sync`,
+  `status` and the MCP server. Run by hand, `tokensave doctor` still asks for the latest release, and
+  `tokensave cost` and `tokensave gain` fetch model prices from `raw.githubusercontent.com`.
 
 ## 5. Agents and models
 

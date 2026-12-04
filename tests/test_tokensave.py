@@ -1,15 +1,19 @@
-"""The denied Tokensave tools (SPEC §5.2) against the pinned Tokensave itself, asked over MCP on a scratch
-repository. Skipped where that version is not installed."""
+"""The denied Tokensave tools (SPEC §5.2) and the variables that keep Tokensave local (SPEC §4), against the
+pinned Tokensave itself on a scratch repository. Skipped where that version is not installed."""
 
 import json
 import os
 import re
 import shutil
 import subprocess
+import threading
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from crew_claude import harness, image
+from crew_claude import harness, image, jail
+from crew_claude.paths import Home
 
 PREFIX = "mcp__tokensave__"
 PINNED = re.search(r"TOKENSAVE_VERSION=(\S+)", (image.CONTEXT / "Dockerfile").read_text())[1]
@@ -25,8 +29,8 @@ pytestmark = pytest.mark.skipif(installed() != PINNED, reason=f"needs tokensave 
 
 
 @pytest.fixture
-def server(tmp_path):
-    """`tools()` lists the server's tools by name, and `call(tool, arguments)` runs one."""
+def scratch(tmp_path):
+    """A repository with one module, and an environment for Tokensave whose requests reach no other machine."""
     bin_dir, home, project = (tmp_path / name for name in ("bin", "home", "project"))
     for directory in (bin_dir, home, project):
         directory.mkdir()
@@ -45,7 +49,17 @@ def server(tmp_path):
     }
     (project / "module.py").write_text("def f():\n    return 1\n")
     subprocess.run(["git", "init", "-q"], cwd=project, env=env, check=True)
-    subprocess.run(["tokensave", "init", "--no-git-hook"], cwd=project, env=env, check=True, capture_output=True)
+    return env, project
+
+
+def tokensave(env, project, *args):
+    subprocess.run(["tokensave", *args], cwd=project, env=env, check=True, capture_output=True)
+
+
+@contextmanager
+def serving(env, project):
+    """An MCP session with `tokensave serve`: `tools()` lists its tools by name, and `call(tool, arguments)` runs
+    one."""
     process = subprocess.Popen(
         ["tokensave", "serve"], cwd=project, env=env, text=True,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -73,13 +87,68 @@ def server(tmp_path):
         def call(self, tool, arguments):
             return self.request("tools/call", {"name": tool, "arguments": arguments})
 
-    started = Server()
-    client = {"name": "test", "version": "1"}
-    started.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": client})
-    started.send({"method": "notifications/initialized"})
-    yield started
-    process.kill()
-    process.wait()
+    try:
+        started = Server()
+        client = {"name": "test", "version": "1"}
+        started.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": client})
+        started.send({"method": "notifications/initialized"})
+        yield started
+        # The end of the input ends the session, with whatever it still sends.
+        process.stdin.close()
+        process.wait(timeout=30)
+    finally:
+        process.kill()
+        process.wait()
+
+
+@pytest.fixture
+def server(scratch):
+    tokensave(*scratch, "init", "--no-git-hook")
+    with serving(*scratch) as started:
+        yield started
+
+
+@pytest.fixture
+def proxy():
+    """A proxy on this machine that records the host of each request and refuses it. Yields its URL and the hosts."""
+    hosts = set()
+
+    class Refuse(BaseHTTPRequestHandler):
+        def do_CONNECT(self):
+            hosts.add(self.path)
+            self.send_error(502)
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Refuse) as listening:
+        thread = threading.Thread(target=listening.serve_forever)
+        thread.start()
+        yield f"http://127.0.0.1:{listening.server_port}", hosts
+        listening.shutdown()
+        thread.join()
+
+
+@pytest.mark.parametrize(
+    "in_a_jail, contacted",
+    [(False, {"api.github.com:443", "tokensave-counter.enzinol.workers.dev:443"}), (True, set())],
+    ids=["without", "in a jail"],
+)
+def test_the_variables_of_a_jail_keep_tokensave_local(scratch, proxy, tmp_path, in_a_jail, contacted):
+    """What a session runs: the entry script's `init` and `sync`, `status`, and the MCP server. The run without
+    the variables shows that the proxy sees what they stop."""
+    env, project = scratch
+    url, hosts = proxy
+    env |= {"HTTPS_PROXY": url, "HTTP_PROXY": url}
+    if in_a_jail:
+        built = jail.maintain_jail(Home(tmp_path), "default", "image", jail.Host(cpus=1, memory=1), ("bash",))
+        env |= {name: value for name, value in built.env.items() if name.startswith("TOKENSAVE_")}
+    for command in (("init", "--no-git-hook"), ("sync",), ("status",)):
+        tokensave(env, project, *command)
+    with serving(env, project) as session:
+        session.call("tokensave_status", {})
+        session.call("tokensave_context", {"task": "f"})
+    assert hosts == contacted
 
 
 def writers(tools):

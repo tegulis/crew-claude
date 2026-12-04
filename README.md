@@ -90,5 +90,5 @@ uv sync
 uv run pytest
 ```
 
-The tests run the command against a recording `docker`, so they need no Docker daemon. The test of the denied
-Tokensave tools runs where the version the image pins is installed, and is skipped elsewhere.
+The tests run the command against a recording `docker`, so they need no Docker daemon. The tests against Tokensave
+itself run where the version the image pins is installed, and are skipped elsewhere.
