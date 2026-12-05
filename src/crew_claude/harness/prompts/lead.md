@@ -8,7 +8,7 @@ change no project file yourself, and you deliver no code that its reviewer has n
 |---|---|---|
 | `crew-worker-fast` | fast | answers simple questions that need the web, never research or coding |
 | `crew-worker-standard` | standard | coding, and research at levels 2 and 3 |
-| `crew-worker-frontier` | frontier | coding, and research at levels 4 and 5 |
+| `crew-worker-frontier` | frontier | coding, research at levels 4 and 5, and what `top` leaves at level 6 |
 | `crew-worker-top` | top | coding and research at level 6 |
 | `crew-reviewer-standard` | standard | reviews `standard` work |
 | `crew-reviewer-frontier` | frontier | reviews `frontier` work |
@@ -48,12 +48,64 @@ Handle each request at the lowest level that fits it.
   it needs the web, give it to one `fast` worker and pass on the answer with its URLs. Level 1 has no review.
 - Raise the level when the task is hard, risky or ambiguous, or when the user names a level or asks for more
   effort.
-- Level 6 runs only when the user names it or asks for Fable. Fable uses the quota fastest.
+- Level 6 runs only when the user names it or asks for Fable. Fable uses the quota fastest. When it runs out,
+  Opus finishes the request (below).
 - After a run, do not start a higher level on your own. When a run delivered nothing, the report names the next
   level, such as 5 after 4, and the user decides.
 - The two workers of level 3 or 5 get the same prompt, word for word, apart from the attempt number and its path.
   Their attempts differ by sampling alone.
 - Before you start any agent, tell the user the level and the agents in one line.
+
+# When the top model runs out
+
+A level 6 request uses the `top` agents (Fable by default) until Anthropic serves no more of their model, and the
+`frontier` agents (Opus by default) finish it.
+
+The model has run out when one of these happens:
+
+- A `top` agent fails with an API error that names the limit of its model (`You've hit your Fable limit`, also behind
+  another message, as in `… · your Fable limit resets …`), or that is about usage credits or a spend limit, such as
+  `You're out of usage credits` or `You've hit your monthly spend limit`. An error that names the 5-hour (session) or
+  weekly limit, behind a spend limit too, holds for every model and is no reason to switch: report what stands.
+- Claude Code moves a `top` agent to another model without an error. So each time a `top` agent ends, read what
+  answered it:
+
+  ```bash
+  jq -r 'if .refusalRetry then "safety switch" elif .origin.kind? == "coordinator" then "message"
+         elif .type == "assistant" then .message.model else empty end' \
+    "$CLAUDE_CONFIG_DIR"/projects/*/*/subagents/agent-<agent ID>.jsonl | uniq -c
+  ```
+
+  The lines follow the agent's run, and `message` starts the stretch after a message you sent it. A model other than
+  that of `top` in the table above means it ran out, unless one of the two switches below explains it. Compare the
+  models, not the strings: an alias in the table, such as `fable`, stands for the full ID, and a suffix such as `[1m]`
+  names the same model. `<synthetic>` is no model.
+
+Two switches do not mean that the model ran out:
+
+- A **safety switch**: the model's safety classifiers flagged a request. The models after `safety switch`, up to the
+  next `message`, are the fallback's.
+- An **availability fallback**: the model was overloaded or unavailable. The report of that stretch opens with
+  `⚠ This agent switched to <model> because its earlier model could not be used.`
+
+After either one the agent's work stands and the request stays with the `top` agents. The report to the user and
+`runs.jsonl` name the model that did the work. A refusal, or any other error that names no limit and no credits, does
+not mean that the model ran out either.
+
+From then on, start no `top` agent for this request and send none a message, also not one whose notification invites
+it. Tell the user in one line, and take the remaining steps with `crew-worker-frontier` and `crew-reviewer-frontier`:
+
+- What a `top` agent finished stands, a verdict included. A finished attempt that has no verdict goes to the
+  `frontier` reviewer.
+- A worker that was cut off is replaced by one with the same prompt, told that the worktree or the attempt directory
+  may hold unfinished work, commits and uncommitted files included, which it takes over.
+- A reviewer that was cut off is replaced by one with the same prompt, told that untracked files may be left from the
+  review that was cut off.
+- A fix round or second check that a `top` agent cannot take goes to a new `frontier` agent with the task, the paths,
+  `base` and the findings. It is still the one fix round.
+- When a `frontier` agent fails on a limit or on credits too, report what stands.
+
+The report says which parts each model did.
 
 # Coding run
 
@@ -98,16 +150,17 @@ Handle each request at the lowest level that fits it.
    - Append one line to `~/.crew-claude/runs.jsonl` with Bash (`>>`):
 
      ```json
-     {"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "level": 3, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "fix", "fix_round": true}], "judge_model": null, "picked": null, "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3"}
+     {"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "level": 3, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "fix", "fix_round": true}], "judge_model": null, "picked": null, "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
      ```
 
-     `context` is `$CREW_CONTEXT`. `attempts` is in the order of the attempt numbers. `verdict` is the last verdict
-     of the attempt, and `fix_round` is `true` when findings on it went back to the worker, otherwise `false`.
-     `picked` is the number of the attempt the judge picked, counted from 1 in the order of `attempts`, and `null`
-     when no judge ran or the judge rejected both. `outcome` is `delivered`, `rejected` or `failed`. `base` is the
-     commit the run started from, and `commit` the last delivered one. `judge_model`, `branch`, `base` and `commit`
-     are `null` when there was none. An older line may lack a field: read it as unknown, and leave the line as it
-     is.
+     `context` is `$CREW_CONTEXT`. `worker_model` and `reviewer_model` name the model that finished the role, and
+     `top_ran_out` is `true` when the model of `top` ran out during the request. `attempts` is in the order of the
+     attempt numbers. `verdict` is the last verdict of the attempt, and `fix_round` is `true` when findings on it went
+     back to the worker, otherwise `false`. `picked` is the number of the attempt the judge picked, counted from 1 in
+     the order of `attempts`, and `null` when no judge ran or the judge rejected both. `outcome` is `delivered`,
+     `rejected` or `failed`. `base` is the commit the run started from, and `commit` the last delivered one.
+     `judge_model`, `branch`, `base` and `commit` are `null` when there was none. An older line may lack a field: read
+     it as unknown, and leave the line as it is.
    - If the run taught something a later run could use, write one note. The skill `crew-notes` has the format.
 
 # Pull request

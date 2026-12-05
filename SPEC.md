@@ -31,8 +31,10 @@ managed settings, skills and a guard hook.
   request, approves none, requests no changes, submits no review of its own, resolves no thread and edits or deletes
   no comment. GitHub records a comment on the diff or a reply as a `COMMENTED` review (§6.5).
 - **[D24]** Every reviewer and judge is on the tier of the workers whose attempts it reads, so a model reviews and
-  judges work of its own tier.
+  judges work of its own tier. [D26] is the exception.
 - **[D25]** `--no-fable` starts a session that uses no Fable model.
+- **[D26]** A level 6 request uses the `top` tier until Anthropic serves no more of its model, and the `frontier`
+  tier finishes it. A safety switch or an availability fallback of one agent does not end the tier's use.
 
 ## 1. Goal
 
@@ -40,8 +42,8 @@ A team of AI agents that you can point at any project on your Linux machine, for
 work. The team runs only on Claude models, through the `claude` CLI and a Claude Max login.
 
 - `crew-lead` decides how much each task needs: an answer, one worker, or two competing workers.
-- Code is never delivered without review. A reviewer of the worker's tier checks each attempt **[D24]**. When there
-  are two attempts, a judge of that tier picks one or rejects both.
+- Code is never delivered without review. A reviewer of the worker's tier checks each attempt **[D24]**, except when
+  Fable runs out **[D26]**. When there are two attempts, a judge of that tier picks one or rejects both.
 - Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model.
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
@@ -235,10 +237,23 @@ needed on the host.
     names Fable, which adds to yours. `--no-fable` holds against both.
 - **At Fable's limit** Claude Code can ask `crew-lead`'s session, when it runs on Fable, whether to switch to the
   account's default model or to continue on usage credits [usage-credits]. You choose in that prompt; after the
-  switch, `top` agents run on the default model too. An agent gets no prompt. Against a simulated limit, the first
-  `top` agent to meet it failed, or ran on usage credits when they paid, and those started later in that session ran
-  on the default model (Opus on Max) without a word. A new session asked for Fable again, and `/tasks` names the
-  model of a running agent.
+  switch, `top` agents run on the default model too. The following was seen in the pinned Claude Code against a mock
+  API that imitated the limit, and a new pin needs the same look:
+  - When nothing paid for more, a `top` agent ended with `Agent terminated early due to an API error:` [errors] and
+    `You've hit your Fable limit · resets …`. Those started or resumed later asked for Fable and ended the same way.
+  - With a spend limit reached or credits used up, the detail was `You've hit your monthly spend limit · …`, followed
+    by `your Fable limit resets …` or `your 5-hour limit resets …` when a window had run out too, or `You're out of
+    usage credits`.
+  - In an interactive session whose user had given no consent, with the mock serving Fable on usage credits, the first
+    `top` agent to meet the limit ran on them. Those started or resumed later asked for the account's default model
+    (Opus on Max). Neither their notification nor their system prompt, which still named Fable, said so; the
+    `message.model` of the `assistant` lines in their transcripts [subagents] did. A `-p` session kept them on Fable.
+  - A new session asked for Fable again. `/tasks` names the model of a running agent.
+- **Other switches of a `top` agent.** A request that safety classifiers flag runs again on another model, in an agent
+  without a question; if you chose to be asked, the agent fails [safety-fallback]. Against the mock, the transcript
+  held a line with `refusalRetry`, the notification said nothing of the switch, and an agent started or resumed later
+  asked for Fable. A `fallbackModel` chain in settings takes over when a model is overloaded or unavailable, and the
+  agent's report then opens with a line that says it switched [api-errors]; the transcript held no mark.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
   ripgrep, jq, build tools, Python, uv, Node, Claude Code of at least 2.1.321 (the first with Fable 5.2 [fable]),
   Tokensave and Go **[D16]**. The Docker daemon builds it, whichever buildx builder is selected, so the image is in
@@ -292,8 +307,9 @@ scope.
 - Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. Crew
   uses it as the worker and reviewer of level 6, which runs only when you ask for it.
 - **Model rules.**
-  - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. It is an agent of
-    its own, which gets the task and the attempt and never the worker's account of it.
+  - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. When Fable runs
+    out, a `frontier` reviewer may check work that Fable did **[D26]**. A reviewer is an agent of its own, which gets
+    the task and the attempt and never the worker's account of it.
   - The judge is on the tier of the two workers **[D24]**. It is an agent of its own and never sees model names.
 - **Limit.** A reviewer and a judge share the workers' model. Each is likely to miss what the worker missed [R5] and
   to favour work that reads like its own [R6]. A fresh context, the checks a reviewer runs itself and hidden names
@@ -357,6 +373,13 @@ level and the agents.
   next level, and you decide. Level 5 is such a step after level 4.
 - Two workers of one run use the same model. Their attempts differ by sampling alone, so the lead gives each one
   the same task with no hints.
+- **When Fable runs out [D26].** At level 6, `crew-lead` takes as the end of Fable for the request a `top` agent's
+  failure at its model's limit, on usage credits or at a spend limit, or a transcript that shows another model with
+  neither a safety switch nor an availability fallback to explain it. It starts and messages no `top` agent after
+  that. Frontier agents take over the worktree or answer as it stands, so an Opus reviewer can check work that Fable
+  did. A finished verdict stands, and the fix round stays the only one. The work of an agent that a safety switch or
+  an availability fallback moved stands too, and the request stays with the `top` tier. The 5-hour and weekly limits
+  hold for every model and end the run. §4 says what Claude Code does in each case.
 
 ### 6.2 Coding
 
@@ -385,14 +408,13 @@ level and the agents.
    - Workers create no tags. `crew-lead` creates the tags that the project's rules ask for.
    - With nothing deliverable, create no branch, leave every worktree and branch in place, and report where they
      are.
-8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and
-   anything left behind. Append one line to `~/.crew-claude/runs.jsonl`: `date`, `repo`, `context`, `type`,
-   `level`, `attempts` (worker model, reviewer model, last verdict, `fix_round`: whether findings went back to the
-   worker), `judge_model`, `picked` (the number of the attempt the judge picked, counted from 1 in the order of
-   `attempts`; `null` when no judge ran or it picked none), `outcome`, `branch`, `base`, `commit`. A reader takes a
-   field that a line lacks as unknown, and older lines stay as they are. A line of `level` 5 with a single attempt
-   was written when level 5 was the one `top` worker, and counts as level 6. If something reusable came up, write
-   one note.
+8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and anything
+   left behind. Append one line to `~/.crew-claude/runs.jsonl`: `date`, `repo`, `context`, `type`, `level`, `attempts`
+   (worker model, reviewer model, last verdict, `fix_round`: whether findings went back to the worker), `judge_model`,
+   `picked` (the number of the attempt the judge picked, counted from 1 in the order of `attempts`; `null` when no
+   judge ran or it picked none), `outcome`, `branch`, `base`, `commit`, `top_ran_out`. A reader takes a field that a
+   line lacks as unknown, and older lines stay as they are. A line of `level` 5 with a single attempt was written when
+   level 5 was the one `top` worker, and counts as level 6. If something reusable came up, write one note.
 9. **Pull request [D22].** Only when you ask for it or approve it, or a line of `preferences.md` says so; otherwise
    the report offers it. `crew-lead` pushes a delivery branch that still points to its reviewed commit, as a new
    branch on the remote and without force or tags, and opens the pull request with `gh pr create`. Before the push
@@ -575,7 +597,10 @@ reads on a pull request approves nothing.
     comment or thread reply appears on its pull request, which stays open and unmerged, gains no approval and no
     requested changes, and has no thread resolved. A line comment or reply adds a review in the state `COMMENTED`.
 15. After an upgrade, each project is still logged in and lists its earlier sessions in `/resume`.
-16. In a `--no-fable` session, the agents of the `top` tier run on the model of `frontier`, `/model` refuses Fable,
+16. A level 6 run that meets Fable's limit is finished by `frontier` agents on the same worktree. The report says
+    which model did what, and `runs.jsonl` has `top_ran_out`. A safety switch or an availability fallback of a `top`
+    agent leaves the run on Fable and `top_ran_out` false.
+17. In a `--no-fable` session, the agents of the `top` tier run on the model of `frontier`, `/model` refuses Fable,
     and a repository's settings that name a Fable model, in `modelOverrides` too, bring none back. A jail of the same context that was
     started without the flag, before or after, keeps Fable.
 
@@ -585,6 +610,10 @@ reads on a pull request approves nothing.
 - [subagents] Subagents: https://code.claude.com/docs/en/sub-agents
 - [model-config] Model configuration: https://code.claude.com/docs/en/model-config
 - [usage-credits] Fable and usage credits: https://code.claude.com/docs/en/model-config#fable-and-usage-credits
+- [errors] Error reference, a subagent's API error:
+  https://code.claude.com/docs/en/errors#agent-terminated-early-due-to-an-api-error
+- [safety-fallback] Automatic model fallback: https://code.claude.com/docs/en/model-config#automatic-model-fallback
+- [api-errors] API errors in subagents: https://code.claude.com/docs/en/sub-agents#api-errors-in-subagents
 - [settings] Settings and precedence: https://code.claude.com/docs/en/settings
 - [managed] Managed settings: https://code.claude.com/docs/en/managed-settings
 - [memory] CLAUDE.md and memory: https://code.claude.com/docs/en/memory

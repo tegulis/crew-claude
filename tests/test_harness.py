@@ -1,5 +1,8 @@
 import json
+import os
 import re
+import shutil
+import subprocess
 
 import pytest
 
@@ -145,6 +148,73 @@ def test_each_level_reviews_and_judges_on_the_tier_of_its_workers():
         judge = re.search(r"`(\w+)` judge", row)
         assert (judge.group(1) == workers) if row.split("|")[2].strip().startswith("two") else not judge
     assert "start the reviewer of the worker's tier" in " ".join(prompt.split())
+
+
+def test_the_lead_finishes_level_6_on_frontier_agents_when_the_top_model_runs_out():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    section = prompt.split("# When the top model runs out\n")[1].split("\n# ")[0]
+    words = " ".join(section.split())
+    assert "`You've hit your Fable limit`" in words
+    for error in ("your Fable limit resets", "You're out of usage credits", "You've hit your monthly spend limit"):
+        assert error in words
+    assert "An error that names the 5-hour (session) or weekly limit, behind a spend limit too" in words
+    assert "When a `frontier` agent fails on a limit or on credits too, report what stands" in words
+    assert "The models after `safety switch`, up to the next `message`, are the fallback's" in words
+    assert "`⚠ This agent switched to <model> because its earlier model could not be used.`" in words
+    assert "After either one the agent's work stands and the request stays with the `top` agents" in words
+    assert "Compare the models, not the strings" in words
+    assert "start no `top` agent for this request and send none a message" in words
+    assert "with `crew-worker-frontier` and `crew-reviewer-frontier`" in words
+    assert "It is still the one fix round" in words
+    assert recorded_run(prompt)["top_ran_out"] is False
+
+
+def answered(tmp_path, lines):
+    """What the command of the lead prompt prints for a transcript of an agent that holds `lines`."""
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    command = re.search(r"jq -r .*?uniq -c", prompt, re.DOTALL).group(0).replace("<agent ID>", "a1")
+    transcripts = tmp_path / "projects/-srv-api/session/subagents"
+    transcripts.mkdir(parents=True)
+    (transcripts / "agent-a1.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    (transcripts / "agent-a2.jsonl").write_text(json.dumps(answer("other")) + "\n")
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(tmp_path)}
+    found = subprocess.run(["bash", "-c", command], env=env, capture_output=True, text=True, check=True).stdout
+    return [line.strip().split(" ", 1) for line in found.splitlines()]
+
+
+def answer(model):
+    return {"type": "assistant", "message": {"model": f"claude-{model}"}}
+
+
+MESSAGE = {"type": "user", "isMeta": True, "origin": {"kind": "coordinator"}, "message": {"content": "Try again."}}
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="jq is not installed")
+def test_the_lead_reads_the_models_that_answered_a_top_agent(tmp_path):
+    lines = [
+        {"type": "user", "message": {"content": "The task."}},
+        # A transcript also names the model that was asked for, outside the answers.
+        {"type": "attachment", "params": {"model": "claude-fable-5-2"}},
+        answer("fable-5-2"),
+        MESSAGE,
+        answer("opus-5-5"),
+        answer("opus-5-5"),
+    ]
+    assert answered(tmp_path, lines) == [["1", "claude-fable-5-2"], ["1", "message"], ["2", "claude-opus-5-5"]]
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="jq is not installed")
+def test_the_lead_sees_a_safety_switch_before_the_models_it_explains(tmp_path):
+    """The lines Claude Code writes when a flagged request, answered in part, runs again on another model."""
+    note = {"type": "user", "isMeta": True, "refusalRetry": True, "message": {"content": "Your response above was"}}
+    lines = [answer("fable-5-2"), note, answer("opus-4-8"), MESSAGE, answer("fable-5-2")]
+    assert answered(tmp_path, lines) == [
+        ["1", "claude-fable-5-2"],
+        ["1", "safety switch"],
+        ["1", "claude-opus-4-8"],
+        ["1", "message"],
+        ["1", "claude-fable-5-2"],
+    ]
 
 
 def test_judge_prompt_names_no_agent_and_no_model():
