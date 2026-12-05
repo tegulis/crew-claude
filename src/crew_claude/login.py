@@ -13,13 +13,10 @@ WARN_DAYS = 7
 TIMEOUT = 60
 
 
-def status(
-    home: Home, context: str, name: str, image: str, host: jail.Host, subject: str, renew: str, no_fable: bool = False
-) -> str | None:
+def status(home: Home, context: str, name: str, image: str, host: jail.Host, subject: str, renew: str) -> str | None:
     """Run `claude auth status --text` in a short-lived jail with the config directory of the project `name` (its
     slug) or of `MAINTAIN_CONFIG`. Returns what the user should know, if anything."""
-    command = ("claude", "auth", "status", "--text")
-    check = jail.account_jail(home, context, name, image, host, command, None, no_fable)
+    check = jail.account_jail(home, context, name, image, host, ("claude", "auth", "status", "--text"), None)
     try:
         result = subprocess.run(
             check.argv(interactive=False), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT

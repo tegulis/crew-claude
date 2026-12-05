@@ -2,7 +2,6 @@
 
 import json
 import subprocess
-from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -206,53 +205,13 @@ def test_maintain_reports_a_context_it_cannot_render(home, docker):
     assert "The context 'broken' was not rendered" in result.output
 
 
-def managed(session):
-    """The directory a session mounts at `/etc/claude-code`."""
-    spec = next(arg for arg in session if arg.endswith("target=/etc/claude-code,readonly"))
-    return Path(spec.split("source=")[1].split(",")[0])
-
-
-def snapshot(root):
-    return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob("*") if path.is_file()}
-
-
-def test_no_fable_holds_for_its_session_only(home, project, docker):
-    crew(project)
-    normal = snapshot(home.etc("default"))
-    bound = home.project_file(slug_for(project)).read_text()
-
-    result = crew("--no-fable", project)
-    assert result.exit_code == 0, result.output
-    assert snapshot(home.etc("default")) == normal
-    assert home.project_file(slug_for(project)).read_text() == bound
-    assert json.loads(home.context_file("default").read_text()) == contexts.DEFAULT_CONTEXT
-
-    crew(project)
-    first, without, last = docker.sessions()
-    assert managed(first) == managed(last) == home.etc("default")
-    assert managed(without) == home.etc("default", no_fable=True)
-    assert json.loads((managed(without) / "managed-settings.json").read_text())["deniedModels"] == ["fable"]
-    assert "deniedModels" not in json.loads((managed(last) / "managed-settings.json").read_text())
-    # The login check of the session reads the same settings.
-    assert managed(docker.runs()[2]) == managed(without)
-
-
-@pytest.mark.parametrize("args", [("--no-fable", "--shell"), ("--maintain", "--no-fable")])
-def test_no_fable_goes_with_a_shell_and_with_maintain(home, project, docker, monkeypatch, args):
-    monkeypatch.chdir(project)
-    result = crew(*args)
-    assert result.exit_code == 0, result.output
-    (session,) = docker.sessions()
-    assert managed(session) == home.etc("default", no_fable=True)
-
-
 def test_the_exit_status_of_the_session_is_passed_on(home, project, docker):
     docker.set(run_status=3)
     assert crew(project).exit_code == 3
 
 
 @pytest.mark.parametrize(
-    "args", [("--login", "--maintain"), ("--login", "--shell"), ("--login", "--no-fable"), ("--maintain", ".")]
+    "args", [("--login", "--maintain"), ("--login", "--shell"), ("--maintain", ".")]
 )
 def test_modes_that_do_not_combine(home, docker, args):
     result = crew(*args)

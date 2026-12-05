@@ -30,7 +30,6 @@ repository (SPEC §6).
 |---|---|
 | `--shell` | `bash` in the jail in place of Claude Code |
 | `--context <name>` | binds the project to that context, from now on |
-| `--no-fable` | a session without Fable models |
 | `--maintain` | takes no directory: starts `crew-maintain`, which tidies memory and changes settings with you |
 
 SPEC §4 describes the options and how they combine.
@@ -42,12 +41,11 @@ A context is one Claude account with its own settings and memory. The first star
 For a second account, copy it to `company.json` and run `crew-claude --login --context company <dir>`. Each project
 has its own login (SPEC §3). So does the maintain session of a context: log it in with `/login` in that session.
 
-## Switching away from Fable
+## Fable
 
-In the `default` context Fable is the `top` tier: the worker and reviewer of level 6. To go
-on without it, leave with `/exit`, start `crew-claude --no-fable [dir]` and take up the conversation with `/resume`.
-A start without the flag has Fable again. Telling `crew-lead` to switch models changes nothing. SPEC §4 covers
-switching during a session and what happens at Fable's usage limit.
+In the `default` context Fable is the `top` tier, the worker and reviewer of level 6, which runs only when you ask for
+it. When Fable runs out in such a run, Opus finishes it (SPEC §6.1). SPEC §4 covers what Claude Code does at Fable's
+limit, usage credits included, and how to take a running session off Fable.
 
 ## Pull requests
 

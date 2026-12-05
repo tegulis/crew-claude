@@ -24,7 +24,7 @@ def test_packaged_harness_is_complete():
         "hooks/guard.py",
         "skills/crew-runs/SKILL.md",
         "skills/crew-notes/SKILL.md",
-        *(f"prompts/{name}.md" for name in ("lead", "maintain", "worker", "reviewer", "judge", "no-fable")),
+        *(f"prompts/{name}.md" for name in ("lead", "maintain", "worker", "reviewer", "judge")),
     }
     assert expected <= set(files)
 

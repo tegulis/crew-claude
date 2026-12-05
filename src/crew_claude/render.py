@@ -1,5 +1,4 @@
-"""Render `build/<context>/etc/`, the directory a jail mounts at `/etc/claude-code`, or its `--no-fable` variant
-(SPEC §4).
+"""Render `build/<context>/etc/`, the directory a jail mounts at `/etc/claude-code` (SPEC §4).
 
 Running jails have the directory mounted, so a render replaces files one by one and never the directory.
 """
@@ -24,24 +23,13 @@ def render(home: Home, context: Context) -> None:
     settings = json.loads(_read(shared / "managed-settings.json"))
     # A repository's settings may name another model. The managed value ranks above it.
     settings["model"] = LEAD.frontmatter(context)["model"]
-    settings = merge(settings, context.settings)
-    if context.no_fable:
-        # On top of the context's settings, so that they cannot lift it. A subagent whose model is denied, such as
-        # one resumed from a session that had Fable, runs on `CLAUDE_CODE_SUBAGENT_MODEL`. An agent file's model
-        # ranks above the variable.
-        opus = contexts.opus(context)
-        settings = merge(settings, {"deniedModels": ["fable"], "env": {"CLAUDE_CODE_SUBAGENT_MODEL": opus}})
-        if contexts.is_fable(str(settings["model"])):
-            settings["model"] = opus
-    files["managed-settings.json"] = (json.dumps(settings, indent=2) + "\n").encode()
+    files["managed-settings.json"] = (json.dumps(merge(settings, context.settings), indent=2) + "\n").encode()
 
     rules = _read(shared / RULES).strip()
     files["CLAUDE.md"] = _read(shared / "CLAUDE.md").replace("{{rules}}", rules).encode()
 
     for agent in AGENTS:
         prompt = _read(shared / "prompts" / f"{agent.role}.md").replace("{{models}}", _model_table(context))
-        if context.no_fable and agent == LEAD:
-            prompt = f"{prompt.strip()}\n\n{_read(shared / 'prompts' / 'no-fable.md')}"
         files[f".claude/agents/{agent.name}.md"] = agent.render(context, prompt).encode()
 
     for source, target in (("hooks", "hooks"), ("skills", ".claude/skills")):
@@ -49,19 +37,15 @@ def render(home: Home, context: Context) -> None:
             if path.is_file():
                 files[f"{target}/{path.relative_to(shared / source).as_posix()}"] = path.read_bytes()
 
-    _sync(home.etc(context.name, context.no_fable), files)
+    _sync(home.etc(context.name), files)
 
 
 def render_all(home: Home) -> dict[str, CrewError]:
-    """Render every context, and again for `--no-fable` where a session has used that. Returns the contexts that
-    could not be rendered, with the reason."""
+    """Render every context. Returns the contexts that could not be rendered, with the reason."""
     failed = {}
     for name in contexts.names(home):
         try:
-            context = contexts.load(home, name)
-            render(home, context)
-            if home.etc(name, no_fable=True).is_dir():
-                render(home, contexts.without_fable(context))
+            render(home, contexts.load(home, name))
         except CrewError as error:
             failed[name] = error
     return failed
