@@ -45,7 +45,7 @@ def test_one_agent_file_for_each_role_and_tier(home):
         "crew-reviewer-standard",
         "crew-reviewer-frontier",
         "crew-reviewer-top",
-        "crew-judge-top",
+        "crew-judge-standard",
     }
 
 
@@ -91,7 +91,7 @@ def test_workers_have_every_tool_but_agent(home):
         ("crew-reviewer-standard", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
         ("crew-reviewer-frontier", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
         ("crew-reviewer-top", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
-        ("crew-judge-top", ["Read", "Grep", "Glob", "Bash"]),
+        ("crew-judge-standard", ["Read", "Grep", "Glob", "Bash"]),
     ],
 )
 def test_reviewers_and_the_judge_cannot_edit_or_nest(home, name, builtin):
@@ -123,7 +123,7 @@ def test_lead_prompt_lists_the_models_of_the_context(home):
 
 def test_judge_prompt_names_no_agent_and_no_model(home):
     render(home, contexts.load(home, "default"))
-    body = agent_file(home, "crew-judge-top")[1].lower()
+    body = agent_file(home, "crew-judge-standard")[1].lower()
     for word in ("crew-worker", "crew-reviewer", "haiku", "sonnet", "opus", "fable", "claude-"):
         assert word not in body
 
@@ -172,7 +172,7 @@ def test_hooks_and_skills_are_copied(home):
 def test_render_follows_the_installed_harness(home):
     (home.shared / "prompts/judge.md").write_text("Edited in a maintain session.\n")
     render(home, contexts.load(home, "default"))
-    assert agent_file(home, "crew-judge-top")[1] == "Edited in a maintain session.\n"
+    assert agent_file(home, "crew-judge-standard")[1] == "Edited in a maintain session.\n"
 
 
 def test_a_second_render_keeps_the_directory_and_unchanged_files(home):
@@ -223,7 +223,7 @@ def test_without_fable_opus_takes_its_places(home):
     for agent in AGENTS:
         text = (etc / ".claude/agents" / f"{agent.name}.md").read_text()
         assert "fable" not in text.split("\n---\n")[0]
-    for role in ("worker", "reviewer", "judge"):
+    for role in ("worker", "reviewer"):
         assert f'model: "claude-opus-5-5"' in (etc / ".claude/agents" / f"crew-{role}-top.md").read_text()
     lead = (etc / ".claude/agents/crew-lead.md").read_text()
     assert "| top | `claude-opus-5-5` |" in lead and "# No Fable in this session" in lead
@@ -264,7 +264,7 @@ def test_render_all_renews_the_no_fable_variant_once_a_session_used_it(home):
     render(home, contexts.without_fable(contexts.load(home, "default")))
     write_context(home, "default", models={**contexts.DEFAULT_CONTEXT["models"], "frontier": "claude-opus-next"})
     assert render_all(home) == {}
-    assert "claude-opus-next" in (home.etc("default", no_fable=True) / ".claude/agents/crew-judge-top.md").read_text()
+    assert "claude-opus-next" in (home.etc("default", no_fable=True) / ".claude/agents/crew-reviewer-top.md").read_text()
 
 
 def test_merge():

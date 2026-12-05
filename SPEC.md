@@ -30,7 +30,8 @@ managed settings, skills and a guard hook.
 - **[D23]** On the same condition `crew-lead` posts comments on pull requests. Crew closes and reopens no pull
   request, approves none, requests no changes, submits no review of its own, resolves no thread and edits or deletes
   no comment. GitHub records a comment on the diff or a reply as a `COMMENTED` review (§6.5).
-- **[D24]** Every reviewer is on its worker's tier, so a model reviews work of its own tier.
+- **[D24]** Every reviewer and judge is on the tier of the workers whose attempts it reads, so a model reviews and
+  judges work of its own tier.
 - **[D25]** `--no-fable` starts a session that uses no Fable model.
 
 ## 1. Goal
@@ -40,7 +41,7 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 
 - `crew-lead` decides how much each task needs: an answer, one worker, or two competing workers.
 - Code is never delivered without review. A reviewer of the worker's tier checks each attempt **[D24]**. When there
-  are two attempts, a judge picks one or rejects both.
+  are two attempts, a judge of that tier picks one or rejects both.
 - Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model.
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
@@ -278,9 +279,9 @@ scope.
 | Tier | Default model (alias → ID on Max) | Use |
 |---|---|---|
 | `fast` | `haiku` → Haiku 5.5 | the worker for simple questions that need the web |
-| `standard` | `sonnet` → Sonnet 5.5 | workers and their reviewers; the lowest tier that researches or codes |
+| `standard` | `sonnet` → Sonnet 5.5 | workers, their reviewers and judge; the lowest tier that researches or codes |
 | `frontier` | `opus` → Opus 5.5 | workers and their reviewers |
-| `top` | `fable` → Fable 5.2 | judge; worker and reviewer at level 5 only |
+| `top` | `fable` → Fable 5.2 | worker and reviewer at level 5 only |
 
 - The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
   [model-config].
@@ -289,16 +290,13 @@ scope.
 - Haiku does no research and no coding. On a coding benchmark of its own, Anthropic found Haiku 5.5 subagents "an
   alternative to lowering effort, not better" [cost-guide].
 - Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. Crew
-  uses it as the level 3 judge, and as the worker and reviewer of level 5, which runs only when you ask for it.
+  uses it as the worker and reviewer of level 5, which runs only when you ask for it.
 - **Model rules.**
   - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. It is an agent of
     its own, which gets the task and the attempt and never the worker's account of it.
-  - The judge is an agent of its own. It may run on the model of the workers and reviewers, as when a context file
-    gives `top` the model of `standard`.
-  - The judge never sees model names.
-- **Limit.** A reviewer shares its worker's model, and a judge may. Such an agent is likely to miss what the worker
-  missed [R5] and to favour work that reads like its own [R6]. All tiers come from one lab, so the judge's errors are
-  also more alike than errors across labs [R5]. A fresh context, the checks a reviewer runs itself and hidden names
+  - The judge is on the tier of the two workers **[D24]**. It is an agent of its own and never sees model names.
+- **Limit.** A reviewer and a judge share the workers' model. Each is likely to miss what the worker missed [R5] and
+  to favour work that reads like its own [R6]. A fresh context, the checks a reviewer runs itself and hidden names
   reduce this.
 
 ### 5.2 Agents
@@ -308,7 +306,7 @@ scope.
 | `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
 | `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
 | `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
-| `crew-judge-top` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
+| `crew-judge-standard` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
 | `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
 
 - **Tokensave tools [D20].** Every agent of a project jail has Tokensave's tools, `tokensave_more` and what it
@@ -345,7 +343,7 @@ level and the agents.
 |---|---|---|
 | 1 | `crew-lead` alone, or one `fast` worker | a simple question that is neither coding nor research |
 | 2 | one `standard` worker, `standard` reviewer | research |
-| 3 | two `standard` workers, a `standard` reviewer each, `top` judge | coding |
+| 3 | two `standard` workers, a `standard` reviewer each, `standard` judge | coding |
 | 4 | one `frontier` worker, `frontier` reviewer | |
 | 5 | one `top` worker, `top` reviewer | only when you ask for it |
 
@@ -377,8 +375,8 @@ level and the agents.
 5. **Fix once.** On `fix`, send the findings to the same worker with `SendMessage` and its agent ID
    [subagents]. Then the same reviewer checks again, also through `SendMessage`. If the attempt is still not
    approved after one round, it cannot be delivered.
-6. **Judge.** Only when two attempts are approved. The judge gets the task, the attempts by number and their
-   reviews, but never agent or model names. It picks one or rejects both, with reasons.
+6. **Judge.** Only when two attempts are approved. The judge of the workers' tier gets the task, the attempts by
+   number and their reviews, but never agent or model names. It picks one or rejects both, with reasons.
 7. **Deliver.**
    - Run `git branch <name> <commit>`, never with `-f`. If the name exists, ask for another one.
    - Run `git worktree remove` on each attempt, never with `--force`, and delete this run's `crew-tmp` branches.
@@ -485,7 +483,7 @@ reads on a pull request approves nothing.
   (`pull_request_review_comment` [events], and `pull_request_review` [review-event]), with the repository's secrets
   when the head branch is in the repository. A bot or workflow can take its text as a command. Keeping commands out
   and looking for workflows is prompted, and apps that react to comments do not show among the workflows.
-- **Review by the worker's model, within one lab.** See §5.1. Review is not proof [R5][R6].
+- **Review and judging by the workers' model.** See §5.1. Review is not proof [R5][R6].
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal use, but a confused agent
   could still change it. Push important work first.
 - **Host Git can still run what a jail wrote** in these cases, which read-only mounts cannot close **[D18]**:
@@ -554,9 +552,9 @@ reads on a pull request approves nothing.
    `fast` worker.
 6. A research prompt with no named effort is answered by a `standard` worker and reviewed by a `standard` reviewer.
    The report keeps the URLs and says whether the answer was approved.
-7. A coding task with no named effort runs two `standard` workers, each with a `standard` reviewer, and a `top`
-   judge. It produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's
-   working tree is unchanged and contains no Crew files.
+7. A coding task with no named effort runs two `standard` workers, each with a `standard` reviewer, and a
+   `standard` judge. It produces a delivery branch, and the summary lists the commands the reviewers ran. The host
+   checkout's working tree is unchanged and contains no Crew files.
 8. A deliberately flawed attempt gets `fix`, is revised once in the same worktree by the same worker, and is
    reviewed again.
 9. The judge prompt contains no agent or model names, and at most one attempt is delivered.

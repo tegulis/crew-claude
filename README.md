@@ -44,7 +44,7 @@ has its own login (SPEC §3). So does the maintain session of a context: log it 
 
 ## Switching away from Fable
 
-In the `default` context Fable is the `top` tier: the judge of level 3, and the worker and reviewer of level 5. To go
+In the `default` context Fable is the `top` tier: the worker and reviewer of level 5. To go
 on without it, leave with `/exit`, start `crew-claude --no-fable [dir]` and take up the conversation with `/resume`.
 A start without the flag has Fable again. Telling `crew-lead` to switch models changes nothing. SPEC §4 covers
 switching during a session and what happens at Fable's usage limit.

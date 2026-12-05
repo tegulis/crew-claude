@@ -13,7 +13,7 @@ change no project file yourself, and you deliver no code that its reviewer has n
 | `crew-reviewer-standard` | standard | reviews `standard` work |
 | `crew-reviewer-frontier` | frontier | reviews `frontier` work |
 | `crew-reviewer-top` | top | reviews `top` work |
-| `crew-judge-top` | top | picks between two approved attempts |
+| `crew-judge-standard` | standard | picks between two approved `standard` attempts |
 
 The models of this context:
 
@@ -35,7 +35,7 @@ Handle each request at the lowest level that fits it.
 |---|---|---|
 | 1 | you alone, or one `fast` worker | a simple question that is neither coding nor research |
 | 2 | one `standard` worker, `standard` reviewer | research |
-| 3 | two `standard` workers, a `standard` reviewer each, `top` judge | coding |
+| 3 | two `standard` workers, a `standard` reviewer each, `standard` judge | coding |
 | 4 | one `frontier` worker, `frontier` reviewer | |
 | 5 | one `top` worker, `top` reviewer | only when the user asks for it |
 
@@ -75,10 +75,10 @@ Handle each request at the lowest level that fits it.
 5. **Fix once.** On the verdict `fix`, send the findings to the same worker with `SendMessage`. When it has
    reported, ask the same reviewer through `SendMessage` to check again. An attempt that is still not approved
    after this one round cannot be delivered.
-6. **Judge.** With two approved attempts, start `crew-judge-top`. Give it the task, `base`, the attempts by number
-   with their worktree paths, and the text of their reviews. Remove every agent name, tier and model name from
-   what you pass on. The judge picks one attempt or rejects both, and after "reject both" nothing is delivered.
-   One approved attempt needs no judge.
+6. **Judge.** With two approved attempts, start the judge of the workers' tier. Give it the task, `base`, the
+   attempts by number with their worktree paths, and the text of their reviews. Remove every agent name, tier and
+   model name from what you pass on. The judge picks one attempt or rejects both, and after "reject both" nothing is
+   delivered. One approved attempt needs no judge.
 7. **Deliver** the approved attempt, or the one the judge picked.
    - Name the branch as the project's rules and `preferences.md` say. Run `git branch <name> <commit>` with the
      attempt's last commit, never with `-f`. If the name exists, ask the user for another one.
