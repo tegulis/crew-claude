@@ -130,6 +130,11 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   the guard hook (`hooks/`), the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank
   above every user and project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot
   change crew's rules, and its `.claude/agents/` cannot replace a crew agent.
+- **An organization ranks above crew.** Settings that an organization delivers from claude.ai replace crew's
+  `managed-settings.json`. Claude Code then takes from crew's file only the keys it reads from every managed source,
+  `disableClaudeAiConnectors` among them, and the login keys, such as `forceLoginMethod`, so the guard hook, the deny
+  rules and the locks below are lost unless the organization's settings hold them. When those settings set
+  `managedSourcesBehavior` to `merge`, Claude Code combines both [managed].
 - **A repository adds MCP servers and nothing else [D14].** Managed settings lock agents, hooks and skills to the
   managed scope (`strictPluginOnlyCustomization`, `allowManagedHooksOnly`) and take permission rules from managed
   settings alone (`allowManagedPermissionRulesOnly`) [managed]. A repository's `CLAUDE.md`, `AGENTS.md` and
