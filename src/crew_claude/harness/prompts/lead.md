@@ -106,8 +106,9 @@ After either one the agent's work stands and the request stays with the `top` ag
 limit on the size of the context, a request or an answer, or any other error that is about no usage limit, credits,
 spending or allowance does not mean that the model ran out either.
 
-From then on, start no `top` agent for this request and send none a message, also not one whose notification invites
-it. Tell the user in one line, and take the remaining steps with `crew-worker-frontier` and `crew-reviewer-frontier`:
+Once the model has run out, start no `top` agent for this request and send none a message, also not one whose
+notification invites it. Tell the user in one line, and take the remaining steps with `crew-worker-frontier` and
+`crew-reviewer-frontier`:
 
 - What a `top` agent finished stands, a verdict included. A finished attempt that has no verdict goes to the
   `frontier` reviewer.

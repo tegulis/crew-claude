@@ -188,7 +188,7 @@ def test_the_lead_finishes_level_6_on_frontier_agents_when_the_top_model_runs_ou
     assert "`⚠ This agent switched to <model> because its earlier model could not be used.`" in words
     assert "After either one the agent's work stands and the request stays with the `top` agents" in words
     assert "Compare the models, not the strings" in words
-    assert "start no `top` agent for this request and send none a message" in words
+    assert "Once the model has run out, start no `top` agent for this request and send none a message" in words
     assert "with `crew-worker-frontier` and `crew-reviewer-frontier`" in words
     assert "It is still the one fix round" in words
     assert recorded_run(prompt)["top_ran_out"] is False
