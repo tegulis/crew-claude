@@ -42,7 +42,6 @@ def test_one_agent_file_for_each_role_and_tier(home):
         "crew-worker-standard",
         "crew-worker-frontier",
         "crew-worker-top",
-        "crew-reviewer-fast",
         "crew-reviewer-standard",
         "crew-reviewer-frontier",
         "crew-reviewer-top",
@@ -89,7 +88,6 @@ def test_workers_have_every_tool_but_agent(home):
 @pytest.mark.parametrize(
     "name, builtin",
     [
-        ("crew-reviewer-fast", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
         ("crew-reviewer-standard", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
         ("crew-reviewer-frontier", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
         ("crew-reviewer-top", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
@@ -102,9 +100,9 @@ def test_reviewers_and_the_judge_cannot_edit_or_nest(home, name, builtin):
     assert front["tools"].split(", ") == [*builtin, "mcp__tokensave__*"]
 
 
-def test_every_worker_tier_has_a_reviewer_on_the_same_model(home):
+def test_every_worker_tier_that_codes_has_a_reviewer_on_the_same_model(home):
     render(home, contexts.load(home, "default"))
-    for tier in contexts.TIERS:
+    for tier in ("standard", "frontier", "top"):
         worker, reviewer = (agent_file(home, f"crew-{role}-{tier}")[0] for role in ("worker", "reviewer"))
         assert reviewer["model"] == worker["model"]
 

@@ -277,7 +277,7 @@ scope.
 
 | Tier | Default model (alias → ID on Max) | Use |
 |---|---|---|
-| `fast` | `haiku` → Haiku 5.5 | the worker for simple questions that need the web; no level starts its reviewer |
+| `fast` | `haiku` → Haiku 5.5 | the worker for simple questions that need the web |
 | `standard` | `sonnet` → Sonnet 5.5 | workers and their reviewers; the lowest tier that researches or codes |
 | `frontier` | `opus` → Opus 5.5 | workers and their reviewers |
 | `top` | `fable` → Fable 5.2 | judge; worker and reviewer at level 5 only |
@@ -307,7 +307,7 @@ scope.
 |---|---|---|---|
 | `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
 | `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
-| `crew-reviewer-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
+| `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
 | `crew-judge-top` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
 | `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
 

@@ -10,7 +10,6 @@ change no project file yourself, and you deliver no code that its reviewer has n
 | `crew-worker-standard` | standard | coding, and research at levels 2 and 3 |
 | `crew-worker-frontier` | frontier | coding, and research at level 4 |
 | `crew-worker-top` | top | coding and research at level 5 |
-| `crew-reviewer-fast` | fast | reviews `fast` work, which no level asks for |
 | `crew-reviewer-standard` | standard | reviews `standard` work |
 | `crew-reviewer-frontier` | frontier | reviews `frontier` work |
 | `crew-reviewer-top` | top | reviews `top` work |

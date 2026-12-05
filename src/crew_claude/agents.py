@@ -71,7 +71,6 @@ SUBAGENTS = (
     _worker("standard", "carries out a coding task in its worktree, or a research task"),
     _worker("frontier", "carries out a coding task in its worktree, or a research task"),
     _worker("top", "carries out a coding task in its worktree, or a research task, at level 5 only"),
-    _reviewer("fast"),
     _reviewer("standard"),
     _reviewer("frontier"),
     _reviewer("top"),
