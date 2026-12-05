@@ -63,10 +63,23 @@ A level 6 request uses the `top` agents (Fable by default) until Anthropic serve
 
 The model has run out when one of these happens:
 
-- A `top` agent fails with an API error that names the limit of its model (`You've hit your Fable limit`, also behind
-  another message, as in `… · your Fable limit resets …`), or that is about usage credits or a spend limit, such as
-  `You're out of usage credits` or `You've hit your monthly spend limit`. An error that names the 5-hour (session) or
-  weekly limit, behind a spend limit too, holds for every model and is no reason to switch: report what stands.
+- A `top` agent fails with an API error that refuses it over a usage limit, usage credits, spending or an allowance,
+  such as one of these:
+  - the limit of its model: `You've hit your Fable limit`, also behind another message, as in
+    `… · your Fable limit resets …`, and `Fable 5.2 requires usage credits`;
+  - usage credits: `You're out of usage credits`, `Your org is out of usage`, `Usage credits ran out` and
+    `Your seat type doesn't include usage`;
+  - a spend limit or budget: `You've hit your monthly spend limit`, and in its place `individual spend limit`,
+    `org's monthly spend limit`, `channel's monthly spend limit`, `individual usage limit`,
+    `org's monthly usage limit`, `channel's monthly usage limit`, `team's pooled group budget` or
+    `team's shared budget`;
+  - what an admin allows: `Your usage allocation has been disabled by your admin`,
+    `Your group's usage limit is set to $0`, `This service is disabled for your org` and
+    `Usage is paused for your organization`;
+  - a limit without a name: `You've hit your limit` and `You've hit your usage limit`.
+
+  An error that names the 5-hour (session) or weekly limit, behind a spend limit too, holds for every model and is no
+  reason to switch: report what stands.
 - Claude Code moves a `top` agent to another model without an error. So each time a `top` agent ends, read what
   answered it:
 
@@ -89,8 +102,9 @@ Two switches do not mean that the model ran out:
   `⚠ This agent switched to <model> because its earlier model could not be used.`
 
 After either one the agent's work stands and the request stays with the `top` agents. The report to the user and
-`runs.jsonl` name the model that did the work. A refusal, or any other error that names no limit and no credits, does
-not mean that the model ran out either.
+`runs.jsonl` name the model that did the work. A refusal, a throttle (`Server is temporarily limiting requests`), a
+limit on the size of the context, a request or an answer, or any other error that is about no usage limit, credits,
+spending or allowance does not mean that the model ran out either.
 
 From then on, start no `top` agent for this request and send none a message, also not one whose notification invites
 it. Tell the user in one line, and take the remaining steps with `crew-worker-frontier` and `crew-reviewer-frontier`:
@@ -103,7 +117,7 @@ it. Tell the user in one line, and take the remaining steps with `crew-worker-fr
   review that was cut off.
 - A fix round or second check that a `top` agent cannot take goes to a new `frontier` agent with the task, the paths,
   `base` and the findings. It is still the one fix round.
-- When a `frontier` agent fails on a limit or on credits too, report what stands.
+- When a `frontier` agent fails with one of the errors above too, report what stands.
 
 The report says which parts each model did.
 

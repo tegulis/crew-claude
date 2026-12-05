@@ -233,6 +233,9 @@ needed on the host.
     `top` agent to meet the limit ran on them. Those started or resumed later asked for the account's default model
     (Opus on Max). Neither their notification nor their system prompt, which still named Fable, said so; the
     `message.model` of the `assistant` lines in their transcripts [subagents] did. A `-p` session kept them on Fable.
+  - On a Team or Enterprise login whose usage credits the mock refused, a `top` agent also ended with errors that name
+    no model, such as `Your group's usage limit is set to $0`, `Your usage allocation has been disabled by your
+    admin`, `You've hit your limit` or, with usage-based billing, `Your org is out of usage`.
   - A new session asked for Fable again. `/tasks` names the model of a running agent.
 - **Other switches of a `top` agent.** A request that safety classifiers flag runs again on another model, in an agent
   without a question; if you chose to be asked, the agent fails [safety-fallback]. Against the mock, the transcript
@@ -357,12 +360,14 @@ level and the agents.
 - Two workers of one run use the same model. Their attempts differ by sampling alone, so the lead gives each one
   the same task with no hints.
 - **When Fable runs out [D26].** At level 6, `crew-lead` takes as the end of Fable for the request a `top` agent's
-  failure at its model's limit, on usage credits or at a spend limit, or a transcript that shows another model with
-  neither a safety switch nor an availability fallback to explain it. It starts and messages no `top` agent after
-  that. Frontier agents take over the worktree or answer as it stands, so an Opus reviewer can check work that Fable
-  did. A finished verdict stands, and the fix round stays the only one. The work of an agent that a safety switch or
-  an availability fallback moved stands too, and the request stays with the `top` tier. The 5-hour and weekly limits
-  hold for every model and end the run. §4 says what Claude Code does in each case.
+  failure at its model's limit or at a usage limit the error does not name, on usage credits, at a spend limit or on
+  what an admin allows, or a transcript that shows another model with neither a safety switch nor an availability
+  fallback to explain it. Its prompt lists the errors. Some of them refuse every model, and then the frontier agent
+  fails too and the run ends. It starts and messages no `top` agent after that. Frontier agents take over the worktree
+  or answer as it stands, so an Opus reviewer can check work that Fable did. A finished verdict stands, and the fix
+  round stays the only one. The work of an agent that a safety switch or an availability fallback moved stands too, and
+  the request stays with the `top` tier. The 5-hour and weekly limits hold for every model and end the run. §4 says
+  what Claude Code does in each case.
 
 ### 6.2 Coding
 

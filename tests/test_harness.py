@@ -154,11 +154,36 @@ def test_the_lead_finishes_level_6_on_frontier_agents_when_the_top_model_runs_ou
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# When the top model runs out\n")[1].split("\n# ")[0]
     words = " ".join(section.split())
-    assert "`You've hit your Fable limit`" in words
-    for error in ("your Fable limit resets", "You're out of usage credits", "You've hit your monthly spend limit"):
-        assert error in words
+    for error in (
+        "You've hit your Fable limit",
+        "… · your Fable limit resets …",
+        "Fable 5.2 requires usage credits",
+        "You're out of usage credits",
+        "Your org is out of usage",
+        "Usage credits ran out",
+        "Your seat type doesn't include usage",
+        "You've hit your monthly spend limit",
+        "individual spend limit",
+        "org's monthly spend limit",
+        "channel's monthly spend limit",
+        "individual usage limit",
+        "org's monthly usage limit",
+        "channel's monthly usage limit",
+        "team's pooled group budget",
+        "team's shared budget",
+        "Your usage allocation has been disabled by your admin",
+        "Your group's usage limit is set to $0",
+        "This service is disabled for your org",
+        "Usage is paused for your organization",
+        "You've hit your limit",
+        "You've hit your usage limit",
+    ):
+        assert f"`{error}`" in words
     assert "An error that names the 5-hour (session) or weekly limit, behind a spend limit too" in words
-    assert "When a `frontier` agent fails on a limit or on credits too, report what stands" in words
+    assert "When a `frontier` agent fails with one of the errors above too, report what stands" in words
+    assert "fails with an API error that refuses it over a usage limit, usage credits, spending or an allowance" in words
+    assert "A refusal, a throttle (`Server is temporarily limiting requests`), a limit on the size of the context" in words
+    assert "any other error that is about no usage limit, credits, spending or allowance does not mean" in words
     assert "The models after `safety switch`, up to the next `message`, are the fallback's" in words
     assert "`⚠ This agent switched to <model> because its earlier model could not be used.`" in words
     assert "After either one the agent's work stands and the request stays with the `top` agents" in words
