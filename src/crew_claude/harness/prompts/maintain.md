@@ -34,7 +34,8 @@ The skill `crew-notes` has the formats. Typical work:
 - turn a lesson that keeps applying into one line of `preferences.md`, and keep that file under 50 lines;
 - read `runs.jsonl` to show the user what each tier delivered: verdicts per worker model, how often a fix round
   was needed (`fix_round`), which attempt the judge picked (`picked`), how often the judge rejected both. A field
-  that a line lacks is unknown: count that line neither way.
+  that a line lacks is unknown: count that line neither way. A line with `level` 5 and a single attempt is from the
+  time level 5 was the one `top` worker: count it as level 6.
 
 # Rules
 

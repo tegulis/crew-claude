@@ -104,7 +104,9 @@ def test_a_recorded_run_shows_fix_rounds_and_the_pick_of_the_judge():
     assert "`null` when no judge ran or the judge rejected both" in lead
     assert "`picked` is `null` also when the judge reports a disagreement" in lead
     assert "may lack a field: read it as unknown" in lead
-    assert "A field that a line lacks is unknown" in " ".join(files["prompts/maintain.md"].decode().split())
+    maintain = " ".join(files["prompts/maintain.md"].decode().split())
+    assert "A field that a line lacks is unknown" in maintain
+    assert "A line with `level` 5 and a single attempt is from the time level 5 was the one `top` worker" in maintain
 
 
 def test_the_lead_writes_on_a_pull_request_through_comments_alone():
@@ -131,9 +133,12 @@ def test_the_lead_writes_on_a_pull_request_through_comments_alone():
 def test_each_level_reviews_and_judges_on_the_tier_of_its_workers():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     table = prompt.split("# Levels\n")[1].split("\n- ")[0]
-    rows = [line for line in table.splitlines() if re.match(r"\| [2-5] ", line)]
-    assert len(rows) == 4
+    rows = [line for line in table.splitlines() if re.match(r"\| [2-6] ", line)]
+    assert len(rows) == 5
     assert rows[0] == "| 2 | one `standard` worker, `standard` reviewer | research |"
+    assert rows[1].endswith("| coding |")
+    assert rows[3] == "| 5 | two `frontier` workers, a `frontier` reviewer each, `frontier` judge | |"
+    assert rows[4] == "| 6 | one `top` worker, `top` reviewer | only when the user asks for it |"
     for row in rows:
         workers = re.search(r"`(\w+)` workers?", row).group(1)
         assert re.search(r"`(\w+)` reviewer", row).group(1) == workers

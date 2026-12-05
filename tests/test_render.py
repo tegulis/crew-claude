@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -46,6 +47,7 @@ def test_one_agent_file_for_each_role_and_tier(home):
         "crew-reviewer-frontier",
         "crew-reviewer-top",
         "crew-judge-standard",
+        "crew-judge-frontier",
     }
 
 
@@ -92,6 +94,7 @@ def test_workers_have_every_tool_but_agent(home):
         ("crew-reviewer-frontier", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
         ("crew-reviewer-top", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
         ("crew-judge-standard", ["Read", "Grep", "Glob", "Bash"]),
+        ("crew-judge-frontier", ["Read", "Grep", "Glob", "Bash"]),
     ],
 )
 def test_reviewers_and_the_judge_cannot_edit_or_nest(home, name, builtin):
@@ -105,6 +108,19 @@ def test_every_worker_tier_that_codes_has_a_reviewer_on_the_same_model(home):
     for tier in ("standard", "frontier", "top"):
         worker, reviewer = (agent_file(home, f"crew-{role}-{tier}")[0] for role in ("worker", "reviewer"))
         assert reviewer["model"] == worker["model"]
+
+
+def test_each_judge_runs_on_the_model_of_its_workers(home):
+    render(home, contexts.load(home, "default"))
+    for tier in ("standard", "frontier"):
+        worker, judge = (agent_file(home, f"crew-{role}-{tier}")[0] for role in ("worker", "judge"))
+        assert judge["model"] == worker["model"]
+
+
+def test_the_team_of_the_lead_prompt_is_the_rendered_one(home):
+    render(home, contexts.load(home, "default"))
+    team = agent_file(home, "crew-lead")[1].split("# Team\n")[1].split("The models of this context")[0]
+    assert sorted(re.findall(r"^\| `(crew-[a-z-]+)` \|", team, re.MULTILINE)) == sorted(a.name for a in SUBAGENTS)
 
 
 def test_roles_share_one_prompt(home):

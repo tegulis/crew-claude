@@ -280,17 +280,17 @@ scope.
 |---|---|---|
 | `fast` | `haiku` → Haiku 5.5 | the worker for simple questions that need the web |
 | `standard` | `sonnet` → Sonnet 5.5 | workers, their reviewers and judge; the lowest tier that researches or codes |
-| `frontier` | `opus` → Opus 5.5 | workers and their reviewers |
-| `top` | `fable` → Fable 5.2 | worker and reviewer at level 5 only |
+| `frontier` | `opus` → Opus 5.5 | workers, their reviewers and judge |
+| `top` | `fable` → Fable 5.2 | worker and reviewer at level 6 only |
 
 - The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
   [model-config].
-- A `--no-fable` session **[D25]** runs the `top` tier on the model of `frontier`. Level 5 then runs on the models of
+- A `--no-fable` session **[D25]** runs the `top` tier on the model of `frontier`. Level 6 then runs on the models of
   level 4.
 - Haiku does no research and no coding. On a coding benchmark of its own, Anthropic found Haiku 5.5 subagents "an
   alternative to lowering effort, not better" [cost-guide].
 - Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. Crew
-  uses it as the worker and reviewer of level 5, which runs only when you ask for it.
+  uses it as the worker and reviewer of level 6, which runs only when you ask for it.
 - **Model rules.**
   - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. It is an agent of
     its own, which gets the task and the attempt and never the worker's account of it.
@@ -306,7 +306,7 @@ scope.
 | `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
 | `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
 | `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
-| `crew-judge-standard` | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
+| `crew-judge-<tier>` (`standard`, `frontier`) | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
 | `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
 
 - **Tokensave tools [D20].** Every agent of a project jail has Tokensave's tools, `tokensave_more` and what it
@@ -345,15 +345,16 @@ level and the agents.
 | 2 | one `standard` worker, `standard` reviewer | research |
 | 3 | two `standard` workers, a `standard` reviewer each, `standard` judge | coding |
 | 4 | one `frontier` worker, `frontier` reviewer | |
-| 5 | one `top` worker, `top` reviewer | only when you ask for it |
+| 5 | two `frontier` workers, a `frontier` reviewer each, `frontier` judge | |
+| 6 | one `top` worker, `top` reviewer | only when you ask for it |
 
 - The two minimums always hold. Neither `crew-lead` nor a habit goes below them.
-- A level with two workers has a judge. Level 5 is the highest. It runs only when you name it or ask for Fable,
+- A level with two workers has a judge. Level 6 is the highest. It runs only when you name it or ask for Fable,
   because Fable uses quota fastest.
 - The level rises when the task is hard, risky or ambiguous, or when you name a level or ask for more effort. Coding
   never goes below level 3.
 - `crew-lead` never moves up a level on its own after a run. The report of a run that delivered nothing names the
-  next level.
+  next level, and you decide. Level 5 is such a step after level 4.
 - Two workers of one run use the same model. Their attempts differ by sampling alone, so the lead gives each one
   the same task with no hints.
 
@@ -389,8 +390,9 @@ level and the agents.
    `level`, `attempts` (worker model, reviewer model, last verdict, `fix_round`: whether findings went back to the
    worker), `judge_model`, `picked` (the number of the attempt the judge picked, counted from 1 in the order of
    `attempts`; `null` when no judge ran or it picked none), `outcome`, `branch`, `base`, `commit`. A reader takes a
-   field that a line lacks as unknown, and older lines stay as they are. If something reusable came up, write one
-   note.
+   field that a line lacks as unknown, and older lines stay as they are. A line of `level` 5 with a single attempt
+   was written when level 5 was the one `top` worker, and counts as level 6. If something reusable came up, write
+   one note.
 9. **Pull request [D22].** Only when you ask for it or approve it, or a line of `preferences.md` says so; otherwise
    the report offers it. `crew-lead` pushes a delivery branch that still points to its reviewed commit, as a new
    branch on the remote and without force or tags, and opens the pull request with `gh pr create`. Before the push
@@ -529,7 +531,7 @@ reads on a pull request approves nothing.
   others, among them a line that has `crew-lead` open pull requests or post comments unasked.
 - **A repository can keep your habits from loading [D21].** `claudeMdExcludes` in its `.claude/settings.json` covers
   user-scope files such as the rule of **[D19]**.
-- **Quota is not watched [D5].** A level 5 run can use a large part of a 5-hour window. When the limit is reached,
+- **Quota is not watched [D5].** A level 5 or 6 run can use a large part of a 5-hour window. When the limit is reached,
   Claude Code stops new requests until the window resets, possibly in the middle of a run [plan]. The worktrees of
   an unfinished run stay in place.
 - **Leftover run directories pile up** after research runs and after rejected or crashed runs. Nothing deletes them

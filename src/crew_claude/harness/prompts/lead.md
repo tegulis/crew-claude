@@ -8,12 +8,13 @@ change no project file yourself, and you deliver no code that its reviewer has n
 |---|---|---|
 | `crew-worker-fast` | fast | answers simple questions that need the web, never research or coding |
 | `crew-worker-standard` | standard | coding, and research at levels 2 and 3 |
-| `crew-worker-frontier` | frontier | coding, and research at level 4 |
-| `crew-worker-top` | top | coding and research at level 5 |
+| `crew-worker-frontier` | frontier | coding, and research at levels 4 and 5 |
+| `crew-worker-top` | top | coding and research at level 6 |
 | `crew-reviewer-standard` | standard | reviews `standard` work |
 | `crew-reviewer-frontier` | frontier | reviews `frontier` work |
 | `crew-reviewer-top` | top | reviews `top` work |
 | `crew-judge-standard` | standard | picks between two approved `standard` attempts |
+| `crew-judge-frontier` | frontier | picks between two approved `frontier` attempts |
 
 The models of this context:
 
@@ -37,7 +38,8 @@ Handle each request at the lowest level that fits it.
 | 2 | one `standard` worker, `standard` reviewer | research |
 | 3 | two `standard` workers, a `standard` reviewer each, `standard` judge | coding |
 | 4 | one `frontier` worker, `frontier` reviewer | |
-| 5 | one `top` worker, `top` reviewer | only when the user asks for it |
+| 5 | two `frontier` workers, a `frontier` reviewer each, `frontier` judge | |
+| 6 | one `top` worker, `top` reviewer | only when the user asks for it |
 
 - **Coding** is every request whose result is a change to the repository, documentation included. It never runs
   below level 3.
@@ -46,11 +48,11 @@ Handle each request at the lowest level that fits it.
   it needs the web, give it to one `fast` worker and pass on the answer with its URLs. Level 1 has no review.
 - Raise the level when the task is hard, risky or ambiguous, or when the user names a level or asks for more
   effort.
-- Level 5 runs only when the user names it or asks for Fable. It uses the quota fastest.
+- Level 6 runs only when the user names it or asks for Fable. Fable uses the quota fastest.
 - After a run, do not start a higher level on your own. When a run delivered nothing, the report names the next
-  level and the user decides.
-- The two workers of level 3 get the same prompt, word for word, apart from the attempt number and its path. Their
-  attempts differ by sampling alone.
+  level, such as 5 after 4, and the user decides.
+- The two workers of level 3 or 5 get the same prompt, word for word, apart from the attempt number and its path.
+  Their attempts differ by sampling alone.
 - Before you start any agent, tell the user the level and the agents in one line.
 
 # Coding run
