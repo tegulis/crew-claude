@@ -34,6 +34,7 @@ managed settings, skills and a guard hook.
   judges work of its own tier. [D26] is the exception.
 - **[D26]** A level 6 request uses the `top` tier until Anthropic serves no more of its model, and the `frontier`
   tier finishes it. A safety switch or an availability fallback of one agent does not end the tier's use.
+- **[D27]** Every jail runs without SELinux separation (`--security-opt=label=disable`).
 
 ## 1. Goal
 
@@ -259,6 +260,9 @@ needed on the host.
   the logins of every context are there. The launcher also refuses to run as root on the host, a project or state
   directory under `/home/crew` or `/etc/claude-code`, a mounted path that contains a comma, and a second
   `--maintain` while one runs, whatever its context.
+- **SELinux [D27].** Where the Docker daemon has SELinux support on, a confined container cannot use a bind mount
+  that keeps its host label. Every jail, the login ones included, runs with `--security-opt=label=disable`, so the
+  labels of your project and of the state directory stay as they are.
 - **Tokensave** [tokensave] runs as an MCP server in a project jail. `crew-lead` declares it in its frontmatter, and
   its subagents inherit it. A checkout that has its own index (`.tokensave/`) keeps it, and the jail uses and updates
   that one **[D17]**. Any other project's index is kept in the jail's home, outside the checkout
@@ -478,6 +482,8 @@ reads on a pull request approves nothing.
   login also opens your claude.ai account and spends your Max quota. Use crew only on repositories you trust, and log
   out (`/logout`) to revoke a login you think has leaked. Logins of other projects and contexts are never present in
   the jail.
+- **SELinux does not confine a jail [D27].** On a host that has it, a process that escapes the other limits of the
+  jail is not stopped by SELinux from reaching your files.
 - **The GitHub token is readable inside the jail,** once you log `gh` in. Every agent and all code the jail runs
   can read it from the jail's home, where it stays until you remove it, and can send it anywhere. It reaches what
   you gave it: a fine-grained token for one repository limits that, and the token `gh auth login` gets in a browser

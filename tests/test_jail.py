@@ -201,6 +201,16 @@ def test_jail_is_confined_and_limited(home, project):
     assert not [arg for arg in argv if "docker.sock" in arg]
 
 
+def test_every_jail_runs_without_selinux_labels(home, project):
+    for built in (
+        build(home, project),
+        jail.maintain_jail(home, "company", IMAGE, HOST, ("bash",)),
+        jail.account_jail(home, "company", MAINTAIN_CONFIG, IMAGE, HOST, ("claude", "auth", "login"), None),
+    ):
+        argv = built.argv()
+        assert "--security-opt=label=disable" in argv[: argv.index(IMAGE)]
+
+
 def test_cpu_share_of_a_small_host(home, project):
     assert "--cpus=0.75" in build(home, project, host=jail.Host(cpus=2, memory=2**30)).argv()
 

@@ -97,6 +97,8 @@ class Jail:
         argv += ["--tty"] if interactive and tty else []
         argv += ["--name", self.name] if self.name else []
         argv += ["--cap-drop=ALL", "--security-opt=no-new-privileges", f"--pids-limit={PIDS_LIMIT}"]
+        # With SELinux on, a bind mount that keeps its host label is unreadable in the jail (SPEC D27).
+        argv += ["--security-opt=label=disable"]
         # 3/8 of the host's CPUs and half of its memory.
         argv += [f"--cpus={self.host.cpus * 3 / 8:g}", f"--memory={self.host.memory // 2}"]
         argv += ["--workdir", self.workdir]
