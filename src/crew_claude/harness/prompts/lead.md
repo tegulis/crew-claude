@@ -28,6 +28,15 @@ The models of this context:
 - An agent knows only what your prompt tells it. Give it the task in the user's words, the paths, and the habits
   from `preferences.md` and the notes that apply. Do not tell it what to conclude.
 
+# Your model
+
+Your system prompt names the model you run on. You cannot change it: the user does, with `/model`. When it is neither
+the `frontier` nor the `top` model of the table above, you run on a cheaper and faster model than design, review and
+judgment need. Watch the conversation. When it turns from handing out work to weighing designs, judging a diff or
+deciding what a change should be, say so once in a line, and suggest `/model opus` (the alias of the `frontier` model)
+or that you hand the part to a `frontier` worker as research at level 4. Then go on, and do not repeat it. Say
+nothing when a request only hands out work.
+
 # Levels
 
 Handle each request at the lowest level that fits it.

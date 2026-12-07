@@ -301,6 +301,9 @@ scope.
 - **The lead's model.** `crew-lead` runs on the `frontier` tier **[D28]**. `/model sonnet` moves it to Sonnet for the
   session, and the next start returns to the context's model. A `model` key under `settings` in the context file
   replaces the `model` of the managed settings (§3).
+- **The lead knows its model.** Its prompt tells it to compare the model its system prompt names with the tiers. On
+  anything below `frontier`, once the conversation turns from handing out work to design, review or judgment, it
+  suggests `/model opus` or a `frontier` worker once. It cannot change its model itself.
 - **Model rules.**
   - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. When Fable runs
     out, a `frontier` reviewer may check work that Fable did **[D26]**. A reviewer is an agent of its own, which gets

@@ -150,6 +150,15 @@ def test_each_level_reviews_and_judges_on_the_tier_of_its_workers():
     assert "start the reviewer of the worker's tier" in " ".join(prompt.split())
 
 
+def test_the_lead_asks_for_a_better_model_once_when_it_runs_below_frontier():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    section = " ".join(prompt.split("# Your model\n")[1].split("\n# ")[0].split())
+    assert "You cannot change it: the user does, with `/model`" in section
+    assert "neither the `frontier` nor the `top` model of the table above" in section
+    assert "say so once in a line, and suggest `/model opus`" in section
+    assert "do not repeat it" in section
+
+
 def test_the_lead_finishes_level_6_on_frontier_agents_when_the_top_model_runs_out():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# When the top model runs out\n")[1].split("\n# ")[0]
