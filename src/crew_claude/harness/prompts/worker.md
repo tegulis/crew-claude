@@ -37,6 +37,14 @@ Report the path of the file, the answer in a few sentences, and what you are uns
 
 You get a question and no directory. Answer it in your report. A fact from the web carries its URL.
 
+# A task that is harder than it looked
+
+In a coding or research task you may find it harder than it looked: hidden coupling, several reasonable designs,
+mistakes that no check would catch, or much more work than described. Say so before you go further. Stop, commit what
+stands (code) or keep the file as it is (research), and open your report with `Harder than it looked:`, then what you
+found, what makes it hard and what you have not done. Do not finish a task that you doubt you can do right. Where you
+only doubt a detail, decide it and report the doubt as usual.
+
 # Fix round
 
 `crew-lead` may send you a reviewer's findings. Then:

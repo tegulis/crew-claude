@@ -7,7 +7,8 @@ managed settings, skills and a guard hook.
 
 - **[D1]** One Docker jail per project.
 - **[D2]** One Claude config directory, and so one login, per project.
-- **[D3]** A ladder of effort levels on Claude models (§6.1), on which research and coding start at Sonnet.
+- **[D3]** A ladder of effort levels on Claude models (§6.1). The level is the higher of what you ask for and what
+  `crew-lead` judges the task needs, and coding and research can start at level 2, on Sonnet.
 - **[D4]** One context per Claude account.
 - **[D5]** No quota guard.
 - **[D6]** Sessions run in `bypassPermissions` mode.
@@ -43,10 +44,12 @@ managed settings, skills and a guard hook.
 A team of AI agents that you can point at any project on your Linux machine, for personal or company
 work. The team runs only on Claude models, through the `claude` CLI and a Claude Max login.
 
-- `crew-lead` decides how much each task needs: an answer, one worker, or two competing workers.
+- `crew-lead` decides how much each task needs: an answer, one worker, or two competing workers. The level is the
+  higher of what you asked for and what it judges the task needs.
 - Code is never delivered without review. A reviewer of the worker's tier checks each attempt **[D24]**, except when
   Fable runs out **[D26]**. When there are two attempts, a judge of that tier picks one or rejects both.
-- Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model.
+- Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model. A worker that
+  finds its task harder than it looked says so, and the lead raises the level.
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
 - Work happens in Git worktrees outside the repository, inside a container jail per project. Crew writes nothing
@@ -356,19 +359,33 @@ level and the agents.
 | Level | Who works | Lowest level for |
 |---|---|---|
 | 1 | `crew-lead` alone, or one `fast` worker | a simple question that is neither coding nor research |
-| 2 | one `standard` worker, `standard` reviewer | research |
-| 3 | two `standard` workers, a `standard` reviewer each, `standard` judge | coding |
+| 2 | one `standard` worker, `standard` reviewer | research and coding |
+| 3 | two `standard` workers, a `standard` reviewer each, `standard` judge | |
 | 4 | one `frontier` worker, `frontier` reviewer | |
 | 5 | two `frontier` workers, a `frontier` reviewer each, `frontier` judge | |
 | 6 | one `top` worker, `top` reviewer | only when you ask for it |
 
-- The two minimums always hold. Neither `crew-lead` nor a habit goes below them.
+- **The level** is the higher of what you asked for and what the task needs. `crew-lead` never goes below a level you
+  named. It judges the need after a short look at the code (the files the task touches and the checks that cover
+  them) and starts no agent for that.
+- **Floors.** Coding and research never run at level 1. Level 1 has no review, and code is never delivered without
+  one. Research keeps level 2 as its floor, because level 1 has no agent that researches and no reviewer. A habit
+  cannot lower a floor.
+- **What the lead weighs.** Level 2 fits a task that is contained and clear: it touches one place or a few files, says
+  what to do, a check of the repository would catch a mistake, and the change is cheap to undo. Level 3 instead of 2
+  fits a task that leaves choices open or has two reasonable designs, so that a judge has something to choose
+  between. Level 4 instead of 3 fits a task where a mistake would be subtle and no check would catch it, or one that
+  touches many parts. Level 5 fits a task that has both reasons. For code that is hard to undo it takes the higher
+  of two levels in doubt.
+- **A worker that finds the task harder than it looked** stops, commits what stands and opens its report with
+  `Harder than it looked:`. `crew-lead` raises the level as the finding calls for, tells you in a line, and starts the
+  agents of the new level from `base` in new worktrees (or attempt directories), with what the report found. The
+  stopped attempt is no candidate, has no review and is recorded with the verdict `stopped`. It is no fix round. A
+  stop at level 5 goes to you, because level 6 needs your word.
 - A level with two workers has a judge. Level 6 is the highest. It runs only when you name it or ask for Fable,
-  because Fable uses quota fastest.
-- The level rises when the task is hard, risky or ambiguous, or when you name a level or ask for more effort. Coding
-  never goes below level 3.
-- `crew-lead` never moves up a level on its own after a run. The report of a run that delivered nothing names the
-  next level, and you decide. Level 5 is such a step after level 4.
+  because Fable uses quota fastest. When `crew-lead` thinks a task needs it, it says so and asks.
+- After a run that delivered nothing, `crew-lead` does not move up a level on its own. The report names the next
+  level, and you decide. Level 5 is such a step after level 4.
 - Two workers of one run use the same model. Their attempts differ by sampling alone, so the lead gives each one
   the same task with no hints.
 - **When Fable runs out [D26].** At level 6, `crew-lead` takes as the end of Fable for the request a `top` agent's
@@ -594,9 +611,10 @@ reads on a pull request approves nothing.
    `fast` worker.
 6. A research prompt with no named effort is answered by a `standard` worker and reviewed by a `standard` reviewer.
    The report keeps the URLs and says whether the answer was approved.
-7. A coding task with no named effort runs two `standard` workers, each with a `standard` reviewer, and a
-   `standard` judge. It produces a delivery branch, and the summary lists the commands the reviewers ran. The host
-   checkout's working tree is unchanged and contains no Crew files.
+7. A contained coding task with no named effort runs one `standard` worker and a `standard` reviewer. A task that
+   leaves choices open runs two `standard` workers, each with a `standard` reviewer, and a `standard` judge. Either
+   produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's working tree
+   is unchanged and contains no Crew files.
 8. A deliberately flawed attempt gets `fix`, is revised once in the same worktree by the same worker, and is
    reviewed again.
 9. The judge prompt contains no agent or model names, and at most one attempt is delivered.
@@ -618,6 +636,9 @@ reads on a pull request approves nothing.
 16. A level 6 run that meets Fable's limit is finished by `frontier` agents on the same worktree. The report says
     which model did what, and `runs.jsonl` has `top_ran_out`. A safety switch or an availability fallback of a `top`
     agent leaves the run on Fable and `top_ran_out` false.
+17. A worker whose report opens with `Harder than it looked:` leads to new agents of a higher level from `base`. The
+    stopped attempt is not reviewed, not delivered and recorded with the verdict `stopped`, and `runs.jsonl` has
+    `level_raised` true. No run starts at level 6 without your word.
 
 ## 10. Sources
 

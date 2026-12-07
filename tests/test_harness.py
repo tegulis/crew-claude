@@ -183,8 +183,8 @@ def test_each_level_reviews_and_judges_on_the_tier_of_its_workers():
     table = prompt.split("# Levels\n")[1].split("\n- ")[0]
     rows = [line for line in table.splitlines() if re.match(r"\| [2-6] ", line)]
     assert len(rows) == 5
-    assert rows[0] == "| 2 | one `standard` worker, `standard` reviewer | research |"
-    assert rows[1].endswith("| coding |")
+    assert rows[0] == "| 2 | one `standard` worker, `standard` reviewer | research and coding |"
+    assert rows[1].endswith("| |")
     assert rows[3] == "| 5 | two `frontier` workers, a `frontier` reviewer each, `frontier` judge | |"
     assert rows[4] == "| 6 | one `top` worker, `top` reviewer | only when the user asks for it |"
     for row in rows:
@@ -202,6 +202,23 @@ def test_the_lead_asks_for_a_better_model_once_when_it_runs_below_frontier():
     assert "neither the `frontier` nor the `top` model of the table above" in section
     assert "say so once in a line, and suggest `/model opus`" in section
     assert "do not repeat it" in section
+
+
+def test_coding_and_research_start_at_level_2_and_the_lead_weighs_the_level():
+    files = harness.packaged_files()
+    prompt = " ".join(files["prompts/lead.md"].decode().split())
+    assert "The level is the higher of what the user asked for and what the task needs" in prompt
+    assert "Never go below a level the user named" in prompt
+    assert "which you judge after a short look at the code" in prompt
+    assert "It never runs at level 1, because code is never delivered without review" in prompt
+    assert "Level 6** only when the user names it or asks for Fable" in prompt
+    assert "which needs the user's word" in prompt
+    assert "Record it with the verdict `stopped`" in prompt
+    assert "It is no fix round" in prompt
+    assert "never runs below level 3" not in prompt
+    worker = " ".join(files["prompts/worker.md"].decode().split())
+    assert "open your report with `Harder than it looked:`" in worker
+    assert "Do not finish a task that you doubt you can do right" in worker
 
 
 def test_the_lead_finishes_level_6_on_frontier_agents_when_the_top_model_runs_out():
