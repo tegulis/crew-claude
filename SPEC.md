@@ -35,6 +35,8 @@ managed settings, skills and a guard hook.
 - **[D26]** A level 6 request uses the `top` tier until Anthropic serves no more of its model, and the `frontier`
   tier finishes it. A safety switch or an availability fallback of one agent does not end the tier's use.
 - **[D27]** Every jail runs without SELinux separation (`--security-opt=label=disable`).
+- **[D28]** `crew-lead` runs on the `frontier` tier. Its own token use is small next to the workers', and its choices
+  (the level, the prompts it writes, design talks with you) set what the rest of a run costs.
 
 ## 1. Goal
 
@@ -287,7 +289,7 @@ scope.
 |---|---|---|
 | `fast` | `haiku` → Haiku 5.5 | the worker for simple questions that need the web |
 | `standard` | `sonnet` → Sonnet 5.5 | workers, their reviewers and judge; the lowest tier that researches or codes |
-| `frontier` | `opus` → Opus 5.5 | workers, their reviewers and judge |
+| `frontier` | `opus` → Opus 5.5 | `crew-lead`, and workers, their reviewers and judge |
 | `top` | `fable` → Fable 5.2 | worker and reviewer at level 6 only |
 
 - The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
@@ -296,6 +298,9 @@ scope.
   alternative to lowering effort, not better" [cost-guide].
 - Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. Crew
   uses it as the worker and reviewer of level 6, which runs only when you ask for it.
+- **The lead's model.** `crew-lead` runs on the `frontier` tier **[D28]**. `/model sonnet` moves it to Sonnet for the
+  session, and the next start returns to the context's model. A `model` key under `settings` in the context file
+  replaces the `model` of the managed settings (§3).
 - **Model rules.**
   - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. When Fable runs
     out, a `frontier` reviewer may check work that Fable did **[D26]**. A reviewer is an agent of its own, which gets
@@ -309,7 +314,7 @@ scope.
 
 | Agent | Runs as | Model | Tools |
 |---|---|---|---|
-| `crew-lead` | main thread (`claude --agent crew-lead`) | `standard` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
+| `crew-lead` | main thread (`claude --agent crew-lead`) | `frontier` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
 | `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
 | `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
 | `crew-judge-<tier>` (`standard`, `frontier`) | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |

@@ -91,7 +91,7 @@ SUBAGENTS = (
 LEAD = Agent(
     "crew-lead",
     "lead",
-    "standard",
+    "frontier",
     "Lead of the crew: chooses the level of a request, starts workers, reviewers and the judge, and reports.",
     tools=f"Agent({', '.join(agent.name for agent in SUBAGENTS)}), "
     f"Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, {TOKENSAVE}",

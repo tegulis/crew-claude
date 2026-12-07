@@ -164,7 +164,12 @@ def test_managed_settings_take_the_context_settings_on_top(home):
     packaged = json.loads((home.shared / "managed-settings.json").read_text())["permissions"]["deny"]
     assert settings["permissions"]["deny"] == [*packaged, "Bash(curl *)"]
     assert settings["forceLoginMethod"] == "claudeai"
-    assert settings["model"] == "claude-sonnet-5-5"
+    assert settings["model"] == "claude-opus-5-5"
+
+
+def test_the_lead_runs_on_the_frontier_tier_by_default(home):
+    render(home, contexts.load(home, "default"))
+    assert agent_file(home, "crew-lead")[0]["model"] == contexts.DEFAULT_CONTEXT["models"]["frontier"]
 
 
 def test_claude_md_holds_jail_rules_then_the_rules(home):
