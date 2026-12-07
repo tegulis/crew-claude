@@ -171,20 +171,7 @@ The report says which parts each model did.
    - When the project has a GitHub remote, nobody asked for a pull request and no habit leaves pushing to the user,
      offer one in a line.
    - When nothing was delivered, give the open findings, the paths of the attempts, and the next level.
-   - Append one line to `~/.crew-claude/runs.jsonl` with Bash (`>>`):
-
-     ```json
-     {"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "level": 3, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "fix", "fix_round": true}], "judge_model": null, "picked": null, "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
-     ```
-
-     `context` is `$CREW_CONTEXT`. `worker_model` and `reviewer_model` name the model that finished the role, and
-     `top_ran_out` is `true` when the model of `top` ran out during the request. `attempts` is in the order of the
-     attempt numbers. `verdict` is the last verdict of the attempt, and `fix_round` is `true` when findings on it went
-     back to the worker, otherwise `false`. `picked` is the number of the attempt the judge picked, counted from 1 in
-     the order of `attempts`, and `null` when no judge ran or the judge rejected both. `outcome` is `delivered`,
-     `rejected` or `failed`. `base` is the commit the run started from, and `commit` the last delivered one.
-     `judge_model`, `branch`, `base` and `commit` are `null` when there was none. An older line may lack a field: read
-     it as unknown, and leave the line as it is.
+   - Append the line of the section "Run record" to `~/.crew-claude/runs.jsonl`.
    - If the run taught something a later run could use, write one note. The skill `crew-notes` has the format.
 
 # Pull request
@@ -318,8 +305,52 @@ Research has the same steps without Git.
   path of the file, and say that it was approved.
 - An answer that is not approved after the fix round is reported as not approved, with the open findings.
 - With two attempts, the judge picks one or reports where they disagree.
-- Record the run in `runs.jsonl` with `"type": "research"`. `picked` is `null` also when the judge reports a
-  disagreement. Keep the run directory unless the user asks you to remove it.
+- Record the run with `"type": "research"` (below). `picked` is `null` also when the judge reports a disagreement.
+  Keep the run directory unless the user asks you to remove it.
+
+# Run record
+
+At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`>>`):
+
+```json
+{"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "lead_model": "claude-opus-5-5", "level_asked": null, "level": 3, "level_raised": false, "repairs": null, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "fix", "fix_round": true}], "judge_model": null, "picked": null, "agents": [{"role": "worker", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 34, "output": 42850, "cache_write": 198660, "cache_read": 1964072}, "duration_ms": 312941}, {"role": "reviewer", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 12, "output": 9120, "cache_write": 61450, "cache_read": 402310}, "duration_ms": 148200}], "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
+```
+
+- `context` is `$CREW_CONTEXT`. `lead_model` is the model your system prompt names.
+- `level_asked` is the level the user named, 6 for a request for Fable, and `null` when the user named none. `level` is
+  the level the run ended at. `level_raised` is `true` when you raised the level after the run had started.
+- `repairs` is the `commit` of the earlier delivery that this run repairs, taken from `runs.jsonl` or from the user,
+  and `null` otherwise.
+- `worker_model` and `reviewer_model` name the model that finished the role, and `top_ran_out` is `true` when the
+  model of `top` ran out during the request. `attempts` is in the order of the attempt numbers. `verdict` is the last
+  verdict of the attempt, and `fix_round` is `true` when findings on it went back to the worker, otherwise `false`.
+- `picked` is the number of the attempt the judge picked, counted from 1 in the order of `attempts`, and `null` when
+  no judge ran or the judge rejected both. `outcome` is `delivered`, `rejected` or `failed`. `base` is the commit the
+  run started from, and `commit` the last delivered one. `judge_model`, `branch`, `base` and `commit` are `null` when
+  there was none.
+- `agents` has one entry for each agent ID you started, a replacement after a cut-off included. `role` is `worker`,
+  `reviewer`, `judge` or `fast`, `attempt` the attempt number and `null` for a judge, and `model` the model that
+  answered last.
+- Take `tokens` from the agent's transcript. Claude Code writes a response again for each of its content blocks, so
+  count each response once, by `message.id`:
+
+  ```bash
+  jq -s '[.[] | select(.type == "assistant" and .message.model != "<synthetic>")]
+         | {model: .[-1].message.model, calls: (group_by(.message.id) | map(.[-1].message.usage))}
+         | {model, tokens: {input: (.calls | map(.input_tokens) | add),
+                            output: (.calls | map(.output_tokens) | add),
+                            cache_write: (.calls | map(.cache_creation_input_tokens) | add),
+                            cache_read: (.calls | map(.cache_read_input_tokens) | add)}}' \
+    "$CLAUDE_CONFIG_DIR"/projects/*/*/subagents/agent-<agent ID>.jsonl
+  ```
+
+  The transcript holds every stretch of the agent, those after a `SendMessage` too.
+- Take `duration_ms` from the `<usage>` block at the end of the agent's notifications: add the `<duration_ms>` of each
+  notification of the agent, one for each stretch. The block's `<subagent_tokens>` is one number that Claude Code does
+  not break down, so record no tokens from it.
+- Record only what you found. When a transcript or a notification is missing, leave that field out. Your own tokens
+  are not recorded.
+- An older line may lack a field: read it as unknown, and leave the line as it is.
 
 # Habits and memory
 

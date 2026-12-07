@@ -112,6 +112,51 @@ def test_a_recorded_run_shows_fix_rounds_and_the_pick_of_the_judge():
     assert "A line with `level` 5 and a single attempt is from the time level 5 was the one `top` worker" in maintain
 
 
+def test_a_recorded_run_names_what_was_asked_and_what_each_agent_used():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    record = recorded_run(prompt)
+    assert {"lead_model", "level_asked", "level", "level_raised", "repairs"} <= set(record)
+    assert record["level_asked"] is None and record["level_raised"] is False and record["repairs"] is None
+    for agent in record["agents"]:
+        assert {"role", "attempt", "model", "tokens", "duration_ms"} == set(agent)
+        assert set(agent["tokens"]) == {"input", "output", "cache_write", "cache_read"}
+    section = " ".join(prompt.split("# Run record\n")[1].split("\n# ")[0].split())
+    assert "Take `tokens` from the agent's transcript" in section
+    assert "count each response once, by `message.id`" in section
+    assert "add the `<duration_ms>` of each notification of the agent" in section
+    assert "The block's `<subagent_tokens>` is one number that Claude Code does not break down" in section
+    assert "When a transcript or a notification is missing, leave that field out" in section
+    assert "taken from `runs.jsonl` or from the user" in section
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="jq is not installed")
+def test_the_lead_counts_the_tokens_of_a_response_once(tmp_path):
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    command = re.search(r"jq -s .*?agent-<agent ID>\.jsonl", prompt, re.DOTALL).group(0).replace("<agent ID>", "a1")
+
+    def response(id, model, output):
+        usage = {"input_tokens": 2, "output_tokens": output, "cache_creation_input_tokens": 10, "cache_read_input_tokens": 100}
+        return {"type": "assistant", "message": {"id": id, "model": model, "usage": usage}}
+
+    lines = [
+        {"type": "user", "message": {"content": "The task."}},
+        response("m1", "claude-opus-5-5", 7),
+        response("m2", "claude-opus-5-5", 30),
+        response("m2", "claude-opus-5-5", 30),
+        response("m2", "claude-opus-5-5", 30),
+        response("m3", "<synthetic>", 0),
+    ]
+    transcripts = tmp_path / "projects/-srv-api/session/subagents"
+    transcripts.mkdir(parents=True)
+    (transcripts / "agent-a1.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(tmp_path)}
+    found = subprocess.run(["bash", "-c", command], env=env, capture_output=True, text=True, check=True).stdout
+    assert json.loads(found) == {
+        "model": "claude-opus-5-5",
+        "tokens": {"input": 4, "output": 37, "cache_write": 20, "cache_read": 200},
+    }
+
+
 def test_the_lead_writes_on_a_pull_request_through_comments_alone():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# Pull request comments\n")[1].split("\n# ")[0]

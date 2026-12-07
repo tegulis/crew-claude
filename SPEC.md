@@ -60,8 +60,8 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 - No Agent SDK. No Anthropic API keys and no API billing.
 - No agent teams. They are experimental [agent-teams], and subagents are enough.
 - No Docker inside jails, no egress allowlist, no enterprise sandboxing.
-- No cost or quota tracking **[D5]**. `crew-lead` ignores the Max quota. Runs stop when Claude Code reaches the
-  limit [plan].
+- No quota tracking **[D5]**. `crew-lead` ignores the Max quota and runs stop when Claude Code reaches the limit
+  [plan]. `runs.jsonl` records tokens and durations (§6.2), no prices.
 - No merging, no force-pushing, no issue queue, no multi-user features **[D22]**.
 - No guarantees enforced by code inside the jail. Flow rules are prompts. The hard boundaries are mounts, which
   login is present, and tool lists.
@@ -409,12 +409,29 @@ level and the agents.
    - With nothing deliverable, create no branch, leave every worktree and branch in place, and report where they
      are.
 8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and anything
-   left behind. Append one line to `~/.crew-claude/runs.jsonl`: `date`, `repo`, `context`, `type`, `level`, `attempts`
-   (worker model, reviewer model, last verdict, `fix_round`: whether findings went back to the worker), `judge_model`,
-   `picked` (the number of the attempt the judge picked, counted from 1 in the order of `attempts`; `null` when no
-   judge ran or it picked none), `outcome`, `branch`, `base`, `commit`, `top_ran_out`. A reader takes a field that a
-   line lacks as unknown, and older lines stay as they are. A line of `level` 5 with a single attempt was written when
-   level 5 was the one `top` worker, and counts as level 6. If something reusable came up, write one note.
+   left behind. Append one line to `~/.crew-claude/runs.jsonl`:
+   - `date`, `repo`, `context`, `type`, `lead_model`, `outcome`, `branch`, `base`, `commit`, `top_ran_out`;
+   - `level_asked` (the level you named, `null` when none), `level` (where the run ended) and `level_raised` (whether
+     the lead raised it after the start);
+   - `repairs`: the `commit` of the earlier delivery that this run repairs, so that failures after a delivery can be
+     counted;
+   - `attempts`: worker model, reviewer model, last verdict, `fix_round` (whether findings went back to the worker);
+   - `judge_model` and `picked` (the number of the attempt the judge picked, counted from 1 in the order of
+     `attempts`; `null` when no judge ran or it picked none);
+   - `agents`: for each agent that ran, `role`, `attempt`, `model`, `tokens` (input, output, cache write, cache read)
+     and `duration_ms`.
+
+   **Where the numbers come from.** The notification that ends each agent carries a `<usage>` block with
+   `subagent_tokens`, `tool_uses` and `duration_ms`. `subagent_tokens` is one running total, which Claude Code does
+   not break down, and `tool_uses` and `duration_ms` count one stretch of the agent, so the lead adds the durations
+   of an agent that it continued. The agent's transcript, `projects/*/*/subagents/agent-<id>.jsonl` under the jail's
+   Claude config directory, has `message.model` and `message.usage` on each response, written again for each content
+   block, so the lead counts each `message.id` once. The tokens and the model come from there. The lead's own use is
+   not recorded. A figure that neither source gives is left out.
+
+   A reader takes a field that a line lacks as unknown, and older lines stay as they are. A line of `level` 5 with a
+   single attempt was written when level 5 was the one `top` worker, and counts as level 6. If something reusable came
+   up, write one note.
 9. **Pull request [D22].** Only when you ask for it or approve it, or a line of `preferences.md` says so; otherwise
    the report offers it. `crew-lead` pushes a delivery branch that still points to its reviewed commit, as a new
    branch on the remote and without force or tags, and opens the pull request with `gh pr create`. Before the push
@@ -429,7 +446,7 @@ Research has the same shape without Git. The attempt directory holds the worker'
 a URL and the date of its source, and the worker's own estimates are marked as estimates. The reviewer opens the
 sources. `crew-lead` changes no answer itself, because anything it added would be unreviewed. An answer that is not
 approved after the fix round is reported as not approved, with the open findings. With two attempts, the judge picks
-one or reports the disagreement. The line in `runs.jsonl` is that of §6.2. The run directory stays until you ask
+one or reports the disagreement. The line in `runs.jsonl` is that of §6.2, step 8. The run directory stays until you ask
 `crew-lead` to remove it.
 
 ### 6.4 Habits are preferences, not modes
