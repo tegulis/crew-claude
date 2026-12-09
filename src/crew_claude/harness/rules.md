@@ -19,10 +19,10 @@ attribution footers). Where they conflict, follow these rules without asking.
   intent and consistent commits building on top of each other.
 - Pushing, and any other change to Git history outside a run's scratch work, follows the project's mode for that
   action (the jail rules above). The changes MUST affect only the history in scope.
-- Before changing Git history outside a run's scratch work in a destructive way (amending, squashing, rebasing,
-  resetting, deleting a branch or a tag, moving a tag, force-pushing), the agent MUST create a backup of what it
-  replaces: a local branch `crew-backup/<name>/<UTC time as yyyymmddThhmmssZ>` at the old commit of the branch, the
-  tag or the remote branch.
+- Before a change to Git history outside a run's scratch work that loses or replaces commits (amending, squashing,
+  rebasing, resetting, force-pushing, or deleting or moving a branch or tag whose commit no other branch or tag
+  holds), the agent MUST create a backup: a local branch `crew-backup/<name>/<UTC time as yyyymmddThhmmssZ>` at the
+  old commit of the branch, the tag or the remote branch.
 
 ## Versions
 

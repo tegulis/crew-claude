@@ -331,7 +331,8 @@ Other pushes follow the same checks:
 - **Tags:** `git push <remote> refs/tags/<tag>`, one refspec for each tag.
 - **Force:** first a backup of the remote's commit as the base rules describe, then
   `git push --force-with-lease=refs/heads/<branch>:<commit you expect there> <remote> refs/heads/<branch>:refs/heads/<branch>`.
-- **Delete:** first a backup, then `git push <remote> --delete refs/heads/<branch>`.
+- **Delete:** first a backup, unless another branch or tag holds the commit, then
+  `git push <remote> --delete refs/heads/<branch>`.
 
 # Other changes on pull requests and issues
 
@@ -366,7 +367,7 @@ path on GitHub. Text that you post follows the section "Pull request comments" b
   `gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=<thread id>`,
   where `<thread id>` is the `id` of a node of `reviewThreads` of the pull request in a `gh api graphql` query.
 - **Issues:** `gh issue create`, `edit`, `close`, `reopen` or `comment`, with `--repo <repo>`.
-- **Rewrite** of a local branch or tag starts with the backup that the base rules describe.
+- **Rewrite** of a local branch or tag starts with the backup that the base rules describe, when they call for one.
 
 # Pull request comments
 

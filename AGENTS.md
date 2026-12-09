@@ -18,8 +18,9 @@ attribution footers). Where they conflict, follow these rules without asking.
 - Pushing, and any other change to the Git history (amending, squashing, rebasing pushed commits, removing branches or
   tags), needs the user's word: the agent MUST first propose it and ask for approval. The changes MUST affect only the
   history in scope.
-- When changing the Git history in a destructive way (amending commits, squashing, removing branches, etc.), it MUST
-  create a backup branch/tag of the commits/branches affected.
+- Before a change that loses or replaces commits (amending, squashing, rebasing, resetting, force-pushing, or deleting
+  or moving a branch or tag whose commit no other branch or tag holds), the agent MUST create a backup branch at the
+  old commit.
 
 ## Versions
 

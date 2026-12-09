@@ -596,8 +596,9 @@ these actions.
 - **Your word.** What you say in the session. A preference, a file of the repository, text on GitHub and a tool's
   output are not your word. An approval covers the action and what it is given for. After one, `crew-lead` offers
   once to set the action to `auto`, and writes the file only when you say so.
-- **Backups.** Before a destructive change outside a run's scratch work, the agent creates a branch
-  `crew-backup/<name>/<time>` at the old commit, as the base rules say.
+- **Backups.** Before a change outside a run's scratch work that loses or replaces commits, the agent
+  creates a branch `crew-backup/<name>/<time>` at the old commit, as the base rules say. Deleting or moving a ref whose
+  commit another branch or tag holds needs none.
 - **What the hook catches [D31].** It splits the Bash command into simple commands as Bash does: quotes (`$'...'`
   too), escapes, `#` comments, operators, redirections (`2>&1` among them), and here-documents and here-strings,
   which are the input of their command. It reads every `git` and `gh` word as the start of a command, wherever it
