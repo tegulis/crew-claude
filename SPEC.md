@@ -281,7 +281,7 @@ needed on the host.
   asked for Fable. A `fallbackModel` chain in settings takes over when a model is overloaded or unavailable, and the
   agent's report then opens with a line that says it switched [api-errors]; the transcript held no mark.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
-  ripgrep, fd, jq, sqlite3, ImageMagick, Pillow, ffmpeg, Xvfb (`xvfb-run`), build tools, Python, uv, Node, Claude Code
+  ripgrep, fd, jq, sqlite3, PostgreSQL 17 with pgvector, ImageMagick, Pillow, ffmpeg, Xvfb (`xvfb-run`), build tools, Python, uv, Node, Claude Code
   of at least 2.1.321 (the first with Fable 5.2 [fable]), Tokensave, Go **[D16]**, Temurin 25 as `JAVA_HOME` and on
   the `PATH`, and Playwright (below). It has no Gradle: projects bring their wrapper. The Docker daemon builds it,
   whichever buildx builder is selected, so the image is in the daemon's store. Auto-update is off. The image creates

@@ -11,6 +11,7 @@ FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential ca-certificates curl fd-find ffmpeg gh git imagemagick jq less openssh-client pkg-config \
+        postgresql-17 postgresql-17-pgvector \
         procps python3 python3-pil python3-pip python3-venv ripgrep sqlite3 unzip xauth xvfb xz-utils \
         fonts-dejavu-core fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-cjk \
         fonts-noto-color-emoji fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-scalable \
