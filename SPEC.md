@@ -38,6 +38,9 @@ managed settings, skills and a guard hook.
 - **[D27]** Every jail runs without SELinux separation (`--security-opt=label=disable`).
 - **[D28]** `crew-lead` runs on the `frontier` tier. Its own token use is small next to the workers', and its choices
   (the level, the prompts it writes, design talks with you) set what the rest of a run costs.
+- **[D29]** Every project jail, of every context, uses one npm cache. It is the first writable state that all project
+  jails share, so it weakens [D1] (§8). Gradle's user home stays in each project's home: Gradle does not support one
+  shared across containers (§3).
 
 ## 1. Goal
 
@@ -154,13 +157,13 @@ JAIL (one for each project; user `crew` with your host uid and gid)
 - **Directory mount for rendered files.** `etc/` is mounted as a directory. A single-file bind mount keeps serving
   the old file after the file is replaced, so running jails would miss changes. The launcher replaces rendered files
   one by one and never the directory.
-- **Shared cache.** Every project jail, of every context, mounts `cache/` at `/var/cache/crew-claude`, and npm keeps
-  its cache there (`NPM_CONFIG_CACHE`). npm's cache is made for concurrent use [cacache], so jails that run at the
+- **Shared cache [D29].** Every project jail, of every context, mounts `cache/` at `/var/cache/crew-claude`, and npm
+  keeps its cache there (`NPM_CONFIG_CACHE`). npm's cache is made for concurrent use [cacache], so jails that run at the
   same time share it. Gradle keeps its user home in the jail's home (`~/.gradle`), one per project, which outlasts the
   session. Gradle's file locks protect a shared user home only when the Gradle processes can talk to each other, which
   is usually not the case across containers [gradle-cache]: a process keeps the lock of a cache it used until another
-  asks for it over UDP on the loopback interface [gradle-lock], and every jail has a loopback of its own. A build in
-  one jail would wait for the idle daemon of another and fail with `Timeout waiting to lock`. The daemon registry of a
+  asks for it over UDP on the loopback interface [gradle-lock], and every jail has a loopback of its own. A build in one
+  jail would wait for the idle daemon of another and fail with `Timeout waiting to lock`. The daemon registry of a
   shared user home would also list daemons at loopback addresses that another jail cannot reach.
 - **Same-path mounts.** `<project>` and `~/.crew-claude/wt/<slug>` are mounted at their real host paths, so
   worktree paths work on the host and in the jail.
@@ -606,8 +609,8 @@ reads on a pull request approves nothing.
   one of them lists appear for all, with their schemas in each context. The denial goes by name: a tool that writes
   and that a new Tokensave version adds is offered until it is denied. A test compares the list with the pinned
   version's tools that are not marked read-only, and relies on those marks.
-- **A jail writes into the cache that other projects read.** Every project jail, of every context, can change npm's
-  shared cache. npm checks a package against the integrity that a lockfile records, and `npx` runs the packages it
+- **A jail writes into the cache that other projects read [D29].** Every project jail, of every context, can change
+  npm's shared cache. npm checks a package against the integrity that a lockfile records, and `npx` runs the packages it
   installed under the cache (`_npx/`) without such a check, so a hostile repository can plant code that `npx` runs in
   another project's jail. Deleting `~/.crew-claude/cache/` while no jail runs empties it.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
