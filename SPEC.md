@@ -260,13 +260,18 @@ needed on the host.
   agent's report then opens with a line that says it switched [api-errors]; the transcript held no mark.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
   ripgrep, fd, jq, sqlite3, ImageMagick, Pillow, ffmpeg, Xvfb (`xvfb-run`), build tools, Python, uv, Node, Claude Code
-  of at least 2.1.321 (the first with Fable 5.2 [fable]), Tokensave, Go **[D16]** and Temurin 25 as `JAVA_HOME` and on
-  the `PATH`. It has no Gradle: projects bring their wrapper. Playwright's Chromium builds, the headless shell and the
-  full browser, are in `PLAYWRIGHT_BROWSERS_PATH` with the libraries and fonts they need (Noto CJK and emoji among
-  them). The global Node package `playwright` and the Python package of the system `python3` both use them. The Docker
-  daemon builds it, whichever buildx builder is selected, so the image is in the daemon's store. Auto-update is off.
-  The image creates the user `crew` with your uid and gid and records them in a label, so it is built on your machine,
-  and built again for another user.
+  of at least 2.1.321 (the first with Fable 5.2 [fable]), Tokensave, Go **[D16]**, Temurin 25 as `JAVA_HOME` and on
+  the `PATH`, and Playwright (below). It has no Gradle: projects bring their wrapper. The Docker daemon builds it,
+  whichever buildx builder is selected, so the image is in the daemon's store. Auto-update is off. The image creates
+  the user `crew` with your uid and gid and records them in a label, so it is built on your machine, and built again
+  for another user.
+- **Playwright.** Playwright's Chromium builds, the headless shell and the full browser, are in
+  `PLAYWRIGHT_BROWSERS_PATH` with the libraries and fonts they need (Noto CJK and emoji among them). The global Node
+  package `playwright` and the Python package of the system `python3` both use them. `PLAYWRIGHT_BROWSERS_PATH` holds
+  for every Playwright in the jail: a project that pins another version installs its browsers there, in the
+  container's writable layer, so every session downloads them again. `NODE_PATH` names the global Node packages, so a
+  script outside a Node project can `require("playwright")`. A project that uses a global package without declaring
+  it therefore passes in the jail and fails elsewhere.
 - **Layers.** The layers go from the one that changes least to the one that changes most: Debian packages, Temurin,
   Go, Node, Playwright with its browsers, uv, Tokensave, Claude Code, then the jail user. A new Claude Code rebuilds
   only its own layer and the user's. Running jails share the layers, so the image's size costs disk and build time

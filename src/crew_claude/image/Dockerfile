@@ -60,14 +60,15 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
-# The Python package 1.65.3 carries the driver of the Node package 1.65.2, so both use the same browser builds.
+# The Python release carries the driver of the Node release, so both use the same browser builds. greenlet is the
+# only dependency of the Python package.
 ARG PLAYWRIGHT_VERSION=1.65.2
 ARG PLAYWRIGHT_PYTHON_VERSION=1.65.3
 ARG GREENLET_VERSION=3.5.6
 # Playwright's own Chromium builds, headless shell and full browser, for the global Node package and for the Python
 # package of the system `python3`. `playwright` on the PATH is the Node one, and `python3 -m playwright` the other.
-# `NODE_PATH` lets a script outside a Node project `require("playwright")`. A project that pins another Playwright
-# version installs its browsers next to these, so the directory is writable for the jail user.
+# `NODE_PATH` lets any script `require()` the global packages. A Playwright of another version installs its browsers
+# here too, so the directory is writable for the jail user. SPEC §4 has what both cost.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
     NODE_PATH=/usr/local/lib/node_modules
 RUN pip install --break-system-packages --root-user-action=ignore --no-cache-dir \
