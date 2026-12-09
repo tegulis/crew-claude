@@ -143,7 +143,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   `shared/`, `build/` and `cache/`), the slug, the name of a project's file of modes (§6.6), the container name, the
   jail's `CLAUDE_CONFIG_DIR`, and the working directory of each jail, from which Claude Code names a project's
   session directory. A version that changes one of them copies the data to the new place, leaves the old place as it
-  was, and reads it for projects that start later, until you say that it may stop. `tests/test_state_layout.py` pins them.
+  was, and reads it for projects that start later, until you say that it may stop. `tests/test_state_layout.py` pins
+  them.
 - **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
   the guard hook (`hooks/`), the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank
   above every user and project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot
