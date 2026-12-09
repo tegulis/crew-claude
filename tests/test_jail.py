@@ -91,6 +91,7 @@ def test_project_jail_environment(home, project):
         "TOKENSAVE_TELEMETRY": "off",
         "TOKENSAVE_UPDATE_CHECK": "disable",
         "CREW_SLUG": slug,
+        "CREW_REPO": slug,
         "CREW_WT_DIR": str(home.worktrees(slug)),
         "TOKENSAVE_STATE_DIR": "/home/crew/.tokensave-state",
         "NPM_CONFIG_CACHE": "/var/cache/crew-claude/npm",
@@ -159,6 +160,30 @@ def test_a_github_remote_in_ssh_form_goes_over_https(jail_git, url, used):
     jail_git("remote", "add", "origin", url)
     assert jail_git("remote", "get-url", "origin").stdout.strip() == used
     assert jail_git("remote", "get-url", "--push", "origin").stdout.strip() == used
+
+
+def test_a_project_on_github_is_known_by_its_owner_and_repository(home, project):
+    host = jail.Host(cpus=4, memory=2**30, github="tegulis/crew-claude")
+    assert env(build(home, project, host=host).argv())["CREW_REPO"] == "tegulis/crew-claude"
+
+
+@pytest.mark.parametrize(
+    "url, key",
+    [
+        ("https://github.com/Tegulis/Crew-Claude.git", "tegulis/crew-claude"),
+        ("https://token@github.com/tegulis/crew/", "tegulis/crew"),
+        ("git@github.com:tegulis/crew.git", "tegulis/crew"),
+        ("ssh://git@github.com:22/tegulis/crew", "tegulis/crew"),
+        ("git://github.com/tegulis/.github.git", "tegulis/.github"),
+        ("https://gitlab.com/tegulis/crew.git", ""),
+        ("https://github.com.evil.example/tegulis/crew", ""),
+        ("git@github.com:tegulis/..", ""),
+        ("/srv/git/crew.git", ""),
+        ("", ""),
+    ],
+)
+def test_repo_key(url, key):
+    assert jail.repo_key(url) == key
 
 
 def test_without_a_git_identity_none_is_invented(home, project):
@@ -336,14 +361,19 @@ def test_host_probe_reads_the_effective_git_identity(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("TERM", "xterm-256color")
     monkeypatch.delenv("COLORTERM", raising=False)
-    (tmp_path / ".gitconfig").write_text("[user]\n\tname = Global Name\n\temail = global@example.com\n")
+    (tmp_path / ".gitconfig").write_text(
+        "[user]\n\tname = Global Name\n\temail = global@example.com\n"
+        '[url "git@github.com:"]\n\tinsteadOf = gh:\n'
+    )
     repository = tmp_path / "repo"
     repository.mkdir()
     subprocess.run(["git", "init", "-q", str(repository)], check=True)
     subprocess.run(["git", "-C", str(repository), "config", "user.email", "repo@example.com"], check=True)
+    subprocess.run(["git", "-C", str(repository), "remote", "add", "origin", "gh:Org/API.git"], check=True)
 
     host = jail.Host.probe(repository)
     assert (host.git_name, host.git_email) == ("Global Name", "repo@example.com")
+    assert host.github == "org/api"
     assert host.terminal == (("TERM", "xterm-256color"),)
     assert host.cpus >= 1 and host.memory > 0
     assert jail.Host.probe().git_name == ""

@@ -16,11 +16,12 @@ attribution footers). Where they conflict, follow these rules without asking.
 - Finished batches of work (commits) MUST be re reviewed. The commit history for that batch MUST be refactored to gain
   a linear history and improve readability. The history MUST NOT contain back-and-forths or inconsistencies but show
   intent and consistent commits building on top of each other.
-- Pushing, and any other change to the Git history (amending, squashing, rebasing pushed commits, removing branches or
-  tags), needs the user's word: the agent MUST first propose it and ask for approval. The changes MUST affect only the
-  history in scope.
-- When changing the Git history in a destructive way (amending commits, squashing, removing branches, etc.), it MUST
-  create a backup branch/tag of the commits/branches affected.
+- Pushing, and any other change to Git history outside a run's scratch work, follows the project's mode for that
+  action (the jail rules above). The changes MUST affect only the history in scope.
+- Before changing Git history outside a run's scratch work in a destructive way (amending, squashing, rebasing,
+  resetting, deleting a branch or a tag, moving a tag, force-pushing), the agent MUST create a backup of what it
+  replaces: a local branch `crew-backup/<name>/<UTC time as yyyymmddThhmmssZ>` at the old commit of the branch, the
+  tag or the remote branch.
 
 ## Versions
 
@@ -32,9 +33,8 @@ attribution footers). Where they conflict, follow these rules without asking.
 
 ## Branches
 
-- An AI agent MAY commit directly to the default branch if the project or repository has no other conventions.
-  Default branch history MUST be kept linear: rebase on the remote branch before pushing, and never create merge commits.
-- An AI agent MUST pull the latest remote branch before committing, and MUST NOT force-push.
+- Work is delivered on a new branch. The default branch's history MUST stay linear, without merge commits, unless the
+  project's rules or the user's preferences name another way to merge.
 - When an AI agent creates a branch, it MUST create it with a descriptive name, prefixed with the user's preferred
   prefix for multi-person repositories. For example, `hogejo/require-lint` for when the user's configured `git config user.name` is `hogejo`,
   or `greg/teamcity-fix-CVE-12345` for when the user is `Gregory Horvath <greg@lyceum.technology>`.
@@ -42,14 +42,12 @@ attribution footers). Where they conflict, follow these rules without asking.
 
 ## Commits
 
-- An AI agent MUST author its commits with the name and email of the user it works for, exactly as it is configured in
-  Git: `git config user.name` and `git config user.email`.
-- Inconsistencies in `git config user.name` or `user.email` MUST be surfaced to the user and committing halted. For example,
-  if existing commits use `person@lyceum.technology` and the configured current Git user is `hogejo@gmail.com`.
-- If the configured identity is not the user's (a sandbox or cloud environment may set the agent's own, such as
-  `Claude <noreply@anthropic.com>`) or it is inconsistent with the repository history, the agent MUST ask the user for their
-  name and email before committing, and set them in the repository's Git config.
-- The agent is never the author or the committer as the responsibility and accountability lies with the user.
+- Commits carry the name and email of the user the agent works for, which the launcher takes from the user's Git
+  configuration (the jail rules above). The agent is never the author or the committer, as the responsibility and
+  accountability lie with the user.
+- When that identity is inconsistent with the repository's history and no rule or preference names the identity to
+  use, the agent MUST NOT commit and reports the difference. For example, existing commits use
+  `person@lyceum.technology` and the jail's identity is `hogejo@gmail.com`.
 - An AI agent MUST NOT add a co-author footer (`Co-Authored-By:`) to any commit.
 - A commit message's subject states the change in one sentence, without a type prefix or a final period: what the code
   now does ("Ping API endpoint /health before sending requests") or the action ("Add AGENTS.md"). The body, when

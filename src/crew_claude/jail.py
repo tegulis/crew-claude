@@ -7,6 +7,7 @@ A jail gets exactly the mounts and the variables named here. Docker passes no ho
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,6 +68,8 @@ class Host:
     git_name: str = ""
     git_email: str = ""
     terminal: tuple[tuple[str, str], ...] = ()
+    github: str = ""
+    """The `owner/repo` of the remote `origin` on github.com, in lower case, or empty."""
 
     @classmethod
     def probe(cls, repository: Path | None = None) -> Host:
@@ -74,7 +77,29 @@ class Host:
         terminal = tuple((name, os.environ[name]) for name in PASSED_ON if os.environ.get(name))
         name = _git_config(repository, "user.name") if repository else ""
         email = _git_config(repository, "user.email") if repository else ""
-        return cls(os.cpu_count() or 1, memory, name, email, terminal)
+        github = repo_key(_origin_url(repository)) if repository else ""
+        return cls(os.cpu_count() or 1, memory, name, email, terminal, github)
+
+
+GITHUB_REMOTE = re.compile(
+    r"(?:(?:https?|git|ssh)://(?:[^@/]+@)?|[^@/:]+@)github\.com(?::\d+)?[:/]"
+    r"([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?"
+)
+
+
+def repo_key(url: str) -> str:
+    """The `owner/repo` of a github.com remote URL, in lower case as GitHub compares names, or empty. It names the
+    project's Git and GitHub settings in memory (SPEC §6.6), so it never changes without a migration."""
+    found = GITHUB_REMOTE.fullmatch(url.strip())
+    if not found or found.group(2) in (".", ".."):
+        return ""
+    return f"{found.group(1)}/{found.group(2)}".lower()
+
+
+def _origin_url(repository: Path) -> str:
+    """The URL of the remote `origin` after the `url.<base>.insteadOf` rewrites of the user's configuration."""
+    found = subprocess.run(["git", "-C", str(repository), "remote", "get-url", "origin"], capture_output=True, text=True)
+    return found.stdout.strip() if found.returncode == 0 else ""
 
 
 def _git_config(repository: Path, key: str) -> str:
@@ -152,6 +177,7 @@ def project_jail(
 
     env = _base_env(context, host) | {
         "CREW_SLUG": slug,
+        "CREW_REPO": host.github or slug,
         "CREW_WT_DIR": str(worktrees),
         "TOKENSAVE_STATE_DIR": TOKENSAVE_STATE,
         **SHARED_CACHES,

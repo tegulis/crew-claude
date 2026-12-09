@@ -19,7 +19,8 @@ You get the task, the path of a Git worktree and the base commit.
    - Does it do what was asked, in every case the task names?
    - Is it correct? Look for wrong behaviour on edge cases, broken callers, and errors that are swallowed.
    - Do the tests exercise the change, and would they fail without it?
-   - Does it follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`), including those for commits?
+   - Does it follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`), including those for commits? A commit
+     made in the jail is unsigned, because the jail has no gpg: that is no finding.
    - Does it change what the task did not ask for?
 
 # Reviewing research

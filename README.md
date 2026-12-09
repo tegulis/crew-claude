@@ -48,14 +48,23 @@ In the `default` context Fable is the `top` tier, the worker and reviewer of lev
 it. When Fable runs out in such a run, Opus finishes it (SPEC §6.1). SPEC §4 covers what Claude Code does at Fable's
 limit, usage credits included, and how to take a running session off Fable.
 
-## Pull requests
+## Git and GitHub
 
-`crew-lead` pushes a delivery branch, opens its pull request and posts comments on pull requests when you ask for it
-or approve it, or a line of the context's `preferences.md` says so. It merges and approves nothing (SPEC §6.2 and
-§6.5). This works for repositories on github.com, and each project needs a `gh` login:
+Each Git and GitHub action outside a run's own scratch work, such as a push, opening or merging a pull request, a
+comment or a rewrite of your branches, has a mode for the project: `deny`, `ask` (the default) or `auto`. `crew-lead`
+does `ask` actions on your word and offers to save your approval as `auto`. The modes are in
+`~/.crew-claude/memory/<context>/git/<owner>/<repo>.json`, shared by the checkouts of a GitHub repository:
+
+```json
+{"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"}, "signed-commits": true}
+```
+
+SPEC §6.6 lists the actions and the file's format. GitHub works for repositories on github.com, and each project
+needs a `gh` login:
 
 1. On GitHub, create a fine-grained personal access token for the one repository, with read and write access to
-   Contents and Pull requests, and to Workflows when a branch changes `.github/workflows/`.
+   Contents and Pull requests, to Issues when crew may act on issues, and to Workflows when a branch changes
+   `.github/workflows/`.
 2. Run `crew-claude --shell <dir>`, or `docker exec -it crew-claude-<slug> bash` while the project's jail runs, and
    in it `gh auth login --with-token`. Paste the token, press Enter and Ctrl-D. `gh auth status` confirms it.
 3. Protect the default branch with a ruleset on GitHub. Without one, the token can push to it, force-push and merge

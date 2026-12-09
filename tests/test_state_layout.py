@@ -67,6 +67,14 @@ def test_claude_code_finds_the_project_config_where_it_left_it(built, workdir):
     assert argv[argv.index("--workdir") + 1] == workdir
 
 
+def test_the_project_key_of_the_git_settings_never_changes():
+    """`CREW_REPO` names the project's file of Git and GitHub modes in memory (SPEC §6.6)."""
+    assert jail.repo_key("git@github.com:Tegulis/Crew-Claude.git") == "tegulis/crew-claude"
+    assert jail.repo_key("https://github.com/tegulis/crew-claude") == "tegulis/crew-claude"
+    built = jail.project_jail(Home(ROOT), "default", Path("/srv/api"), "api-12345678", "i", HOST, ("bash",))
+    assert _env(built.argv())["CREW_REPO"] == "api-12345678"
+
+
 def test_the_maintain_session_finds_its_config_where_it_left_it():
     argv = jail.maintain_jail(Home(ROOT), "default", "i", HOST, ("bash",)).argv()
     assert _mounts(argv)["/home/crew/.claude"] == "/state/config/default/maintain"

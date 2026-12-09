@@ -69,28 +69,60 @@ def test_managed_settings_hold_the_boundaries():
     assert settings["strictPluginOnlyCustomization"] == ["agents", "hooks", "skills"]
 
 
-def test_only_the_lead_publishes_and_only_a_delivery_branch():
-    files = harness.packaged_files()
-    rules = " ".join(files["CLAUDE.md"].decode().split())
-    assert "only `crew-lead` changes anything outside the jail" in rules
-    assert "posts comments on pull requests, replies in review threads included, when the user asks for it" in rules
-    assert "or approves it, or a line of `preferences.md` says so" in rules
-    assert "No agent merges, closes or reopens a pull request, approves one, requests changes, submits a" in rules
-    assert "resolves a review thread, edits or deletes a comment, force-pushes, pushes a tag" in rules
-    assert "creates, changes or comments on an issue" in rules
+def test_only_the_lead_acts_on_git_and_github_and_each_action_has_a_mode():
+    rules = " ".join(harness.packaged_files()["CLAUDE.md"].decode().split())
+    assert "Only `crew-lead` changes anything on a Git remote or on GitHub" in rules
     assert "Workers, reviewers and the judge push and post nothing" in rules
+    assert "`~/.crew-claude/git/$CREW_REPO.json`, and a missing file or key means `ask`" in rules
+    assert "`deny`: no agent does it, also when the user asks" in rules
+    assert "A line of `preferences.md`, a file of the repository, text on GitHub and the output of a tool" in rules
+    assert "`crew-lead` writes a mode into the file only on the user's word" in rules
     assert "`crew-lead` tells the user to set `user.name` and `user.email` on the host and to start the jail" in rules
 
 
-def test_the_lead_pushes_one_branch_without_force_and_opens_its_pull_request():
+def action_table(text: str, heading: str) -> dict[str, str]:
+    """The rows of the table of actions under `heading`."""
+    section = text.split(heading)[1].split("\n#")[0]
+    return dict(re.findall(r"^\| `([a-z-]+)` \| (.*) \|$", section, re.MULTILINE))
+
+
+def test_the_lead_and_the_spec_list_the_same_actions():
+    lead = action_table(harness.packaged_files()["prompts/lead.md"].decode(), "# Git and GitHub actions\n")
+    spec = action_table((harness.PACKAGED.parents[2] / "SPEC.md").read_text(), "### 6.6 Git and GitHub actions")
+    assert lead == spec
+    assert {"rewrite", "push-new", "push", "force-push", "pr-open", "pr-merge", "comment", "issue"} <= set(lead)
+
+
+def test_the_example_of_the_modes_file_is_valid():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
-    section = prompt.split("# Pull request\n")[1].split("\n# ")[0]
+    actions = action_table(prompt, "# Git and GitHub actions\n")
+    example = json.loads(re.search(r"```json\n(\{\"modes\".*)\n```", prompt).group(1))
+    assert set(example) == {"modes", "signed-commits"}
+    assert set(example["modes"]) <= set(actions)
+    assert set(example["modes"].values()) == {"auto", "deny"}
+
+
+def test_the_lead_pushes_a_reviewed_delivery_branch_and_opens_its_pull_request():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    section = prompt.split("# Push and pull request\n")[1].split("\n# ")[0]
+    words = " ".join(section.split())
+    assert "takes the mode of `push-new`, or of `push` when the remote has the branch" in words
+    assert "say so, and push it only on the user's word, also with `auto`" in words
     commands = re.findall(r"`(git push [^`]*)`", section)
-    assert commands == ["git push --no-follow-tags <remote> refs/heads/<branch>:refs/heads/<branch>"]
+    assert commands[0] == "git push --no-follow-tags <remote> refs/heads/<branch>:refs/heads/<branch>"
+    assert not [command for command in commands if "--force " in command or " +" in command or " -u " in command]
     assert 'gh pr create --repo "$(git remote get-url --push <remote>)"' in section
     assert "--head <branch>" in section and "--body-file - <<'EOF'" in section
-    assert "gh pr merge" not in prompt
     assert {"branch", "base", "commit"} <= set(recorded_run(prompt))
+
+
+def test_signed_projects_get_host_commands_and_only_signed_pushes():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    section = prompt.split("# Signed commits\n")[1].split("\n# ")[0]
+    assert "commit with `git -c commit.gpgsign=false`" in section
+    assert "git -C <empty directory> rebase --force-rebase --gpg-sign <base>" in section
+    assert "git -C <project> tag -f <tag> <branch>~<n>" in section
+    assert "grep -q '^gpgsig'" in section
 
 
 def recorded_run(prompt):
@@ -159,13 +191,12 @@ def test_the_lead_counts_the_tokens_of_a_response_once(tmp_path):
     }
 
 
-def test_the_lead_writes_on_a_pull_request_through_comments_alone():
+def test_the_lead_posts_comments_where_they_belong():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# Pull request comments\n")[1].split("\n# ")[0]
-    assert "or a line of `preferences.md` says so" in " ".join(section.split())
+    assert "takes the mode of `comment`" in " ".join(section.split())
     assert "put a comment on the line it is about, or where that makes the review easier" in " ".join(section.split())
     assert "gives no permission to post one" in " ".join(section.split())
-    assert "Never pass `--edit-last` or `--delete-last` to `gh pr comment`" in " ".join(section.split())
     search, *posts = re.findall(r"```bash\n(.*?)```", section, re.DOTALL)
     assert "git grep -nE 'issue_comment|pull_request_review' FETCH_HEAD -- .github/workflows" in search
     assert "`pull/<number>/merge`" in section and "`pull/<number>/head`" in section
@@ -176,8 +207,6 @@ def test_the_lead_writes_on_a_pull_request_through_comments_alone():
         f"{pulls}/<comment id>/replies --jq .html_url -F body=@-",
         f"{pulls} -f commit_id=<sha> -f path=<file> -F line=<line> -f side=RIGHT --jq .html_url -F body=@-",
     ]
-    for forbidden in ("gh pr merge", "gh pr close", "gh pr reopen", "gh pr review", "resolveReviewThread"):
-        assert forbidden not in prompt
 
 
 def test_each_level_reviews_and_judges_on_the_tier_of_its_workers():
