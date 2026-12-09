@@ -636,8 +636,9 @@ these actions.
   `mergePullRequest` and `enablePullRequestAutoMerge` take `mergeMethod`, from a variable too, and `MERGE` when the
   query names none; `enqueuePullRequest` merges by the queue's method, which it cannot tell. `git merge` and
   `git pull` merge by `--ff-only`, `--no-ff` or `--squash`, and `git pull` of another branch by `--rebase` too;
-  without one, Git's configuration decides, which it cannot tell, so a plain `git pull` is refused. `rebase` accepts
-  a local `--ff-only`, the last step of a rebase merge.
+  without one, Git's configuration decides, which it cannot tell, so a plain `git pull` is refused. As in Git, the
+  last of `--ff`, `--no-ff` and `--ff-only` counts, and the last of `--squash` and `--rebase` and their `--no-` forms.
+  `rebase` accepts a local `--ff-only`, the last step of a rebase merge.
   A REST `POST .../merges` and the GraphQL `mergeBranch` merge by `merge`, into any branch, as a local merge does.
 - **What the hook misses.** Git and `gh` that run another way: from a script or a program, through an alias of Git or
   `gh`, a variable that the command does not set or a function, by a tool other than Bash, or through `curl` to the API.

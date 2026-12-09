@@ -646,42 +646,77 @@ def path_in(directory: str, path: str) -> str:
     return os.path.join(directory, os.path.expanduser(os.path.expandvars(path)))
 
 
-def options(args: list[str], takes_value: set[str]) -> tuple[set[str], list[str], dict[str, list[str]]]:
-    """The flags, the other words, and the values of the options in `takes_value`."""
+def options(
+    args: list[str], takes_value: set[str], command: str = ""
+) -> tuple[set[str], list[str], dict[str, list[str]]]:
+    """The flags, the other words, and the values of the options in `takes_value`, read as the Git `command` reads
+    them when one is named."""
     flags, positional, values = set(), [], {}
+    for flag, value in words(args, takes_value, command):
+        if flag is None:
+            positional.append(value)
+            continue
+        flags.add(flag)
+        if value is not None:
+            values.setdefault(flag, []).append(value)
+    return flags, positional, values
+
+
+def last(args: list[str], takes_value: set[str], names: set[str], command: str = "") -> tuple[str | None, str | None]:
+    """The last of the flags `names` in `args` with its value, as Git takes the last of options that exclude each
+    other: `(None, None)` without any."""
+    found = (None, None)
+    for flag, value in words(args, takes_value, command):
+        if flag in names:
+            found = (flag, value)
+    return found
+
+
+def words(args: list[str], takes_value: set[str], command: str = "") -> list[tuple[str | None, str | None]]:
+    """The words of `args` in order: each flag with its value or `None`, each other word as `(None, word)`."""
+    optional = OPTIONAL_VALUES.get(command, set())
+    found: list[tuple[str | None, str | None]] = []
     index = 0
     while index < len(args):
         arg = args[index]
         if arg == "--":
-            positional += args[index + 1 :]
+            found += [(None, word) for word in args[index + 1 :]]
             break
         name, has_value, value = arg.partition("=")
         if arg.startswith("--") and has_value:
-            flags.add(name)
-            values.setdefault(name, []).append(value)
+            found.append((name, value))
         elif arg in takes_value:
-            flags.add(arg)
-            values.setdefault(arg, []).append(args[index + 1] if index + 1 < len(args) else "")
+            found.append((arg, args[index + 1] if index + 1 < len(args) else ""))
             index += 1
         elif arg.startswith("--"):
-            flags.add(arg)
+            found.append((arg, None))
         elif arg.startswith("-") and len(arg) > 1:
-            short = "-" + arg[1]
-            if short in takes_value and len(arg) > 2:
-                flags.add(short)
-                values.setdefault(short, []).append(arg[2:])
-            else:
-                flags.update("-" + letter for letter in arg[1:])
+            for position, letter in enumerate(arg[1:], 2):
+                short, rest = "-" + letter, arg[position:]
+                if short in takes_value:
+                    if not rest and index + 1 < len(args):
+                        index += 1
+                        rest = args[index]
+                    found.append((short, rest))
+                    break
+                if short in optional:
+                    found.append((short, rest or None))
+                    break
+                found.append((short, None))
         else:
-            positional.append(arg)
+            found.append((None, arg))
         index += 1
-    return flags, positional, values
+    return found
 
 
 # Git
 
 
 GIT_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path"}
+OPTIONAL_VALUES = {"merge": {"-S"}, "pull": {"-r", "-S"}, "rebase": {"-S"}, "commit": {"-S", "-u"}}
+"""The short options of a Git command that take the rest of their word as a value when it has one."""
+FALSE = {"", "false", "no", "off", "0"}
+"""The values that Git reads as false, in any case."""
 
 
 def git_actions(args: list[str], directory: str) -> set[str]:
@@ -724,7 +759,7 @@ def merge_actions(command: str, args: list[str], directory: str) -> set[str]:
     another branch, which replaces the branch's own commits. `merge` for any other merge into it, a `git pull` that
     can make a merge commit included, with how it merges (`BY`), read from its flags alone: Git's configuration can
     change what a merge without them does. A merge into a branch under crew-tmp/ is no action."""
-    flags, positional, values = options(args, MERGE_VALUES[command])
+    flags, positional, _ = options(args, MERGE_VALUES[command], command)
     if flags & {"--abort", "--quit", "--dry-run"}:
         return set()
     branch = current_branch(directory)
@@ -732,22 +767,25 @@ def merge_actions(command: str, args: list[str], directory: str) -> set[str]:
         return set()
     if "--continue" in flags:
         return {"merge"}
+    fast_forward = last(args, MERGE_VALUES[command], {"--ff", "--no-ff", "--ff-only"}, command)[0]
+    squash = last(args, MERGE_VALUES[command], {"--squash", "--no-squash"}, command)[0] == "--squash"
     if command == "pull":
         sources = {spec.lstrip("+").partition(":")[0].removeprefix("refs/heads/") for spec in positional[1:]}
-        rebase = "-r" in flags or ("--rebase" in flags and values.get("--rebase", ["true"])[-1] != "false")
+        flag, value = last(args, MERGE_VALUES[command], {"-r", "--rebase", "--no-rebase"}, command)
+        rebase = flag in ("-r", "--rebase") and (value is None or value.lower() not in FALSE)
         if sources <= {branch} and rebase:
             return {"rewrite"}
-        if sources <= {branch} and "--ff-only" in flags and not flags & {"--no-ff", "--squash"}:
+        if sources <= {branch} and fast_forward == "--ff-only" and not squash:
             return {"pull"}
         if rebase:
-            return {"merge", BY + ("squash" if "--squash" in flags else "rebase")}
-    elif "--ff-only" in flags and positional and all(upstream(directory, name, branch) for name in positional):
+            return {"merge", BY + ("squash" if squash else "rebase")}
+    elif fast_forward == "--ff-only" and positional and all(upstream(directory, name, branch) for name in positional):
         return {"pull"}
-    if "--squash" in flags:
+    if squash:
         return {"merge", BY + "squash"}
-    if "--ff-only" in flags:
+    if fast_forward == "--ff-only":
         return {"merge", BY + "fast-forward"}
-    return {"merge", BY + ("merge" if "--no-ff" in flags else "unknown")}
+    return {"merge", BY + ("merge" if fast_forward == "--no-ff" else "unknown")}
 
 
 def upstream(directory: str, name: str, branch: str) -> bool:
@@ -835,7 +873,7 @@ REWRITE_VALUES = {
 def rewritten(command: str, args: list[str], directory: str) -> list[str]:
     """The branches and tags (as `refs/tags/...`) that a Git command changes other than by creating them. An empty
     name stands for one the hook cannot tell."""
-    flags, positional, values = options(args, REWRITE_VALUES.get(command, set()))
+    flags, positional, values = options(args, REWRITE_VALUES.get(command, set()), command)
 
     def current() -> str:
         return current_branch(directory)
