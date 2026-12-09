@@ -5,7 +5,8 @@
 - an Agent call that sets `model` or `isolation`, so an agent runs on the model of its tier and in the worktree
   that `crew-lead` made;
 - a Bash command with a Git or GitHub action (SPEC §6.6) that the project's modes set to `deny`, and every such
-  action of a worker, reviewer or judge.
+  action of a worker, reviewer or judge;
+- a merge by another method than the project's `merge-method`, or by one the hook cannot tell.
 
 A subagent's hook input carries the subagent's own `agent_type`, so the first rule binds the main thread only.
 
@@ -47,6 +48,25 @@ ACTIONS = (
     "other",
 )
 MODES = ("deny", "ask", "auto")
+HELP = {"-h", "--help"}
+METHODS = ("fast-forward", "merge", "squash", "rebase")
+# The ways of merging that each `merge-method` accepts. A rebase merge ends in a fast-forward in a local checkout.
+ACCEPTS = {
+    "fast-forward": {"fast-forward"},
+    "merge": {"merge"},
+    "squash": {"squash"},
+    "rebase": {"rebase", "fast-forward"},
+}
+HOW = {
+    "fast-forward": "`git merge --ff-only`, or on GitHub a push of the head commit to the base "
+    "branch",
+    "merge": "`gh pr merge --merge`, `merge_method=merge`, `mergeMethod: MERGE` or `git merge --no-ff`",
+    "squash": "`gh pr merge --squash`, `merge_method=squash`, `mergeMethod: SQUASH` or `git merge --squash`",
+    "rebase": "`gh pr merge --rebase`, `merge_method=rebase`, `mergeMethod: REBASE`, or `git rebase` and "
+    "`git merge --ff-only`",
+}
+# A word of `findings` that names how a command merges, `by:unknown` when the hook cannot tell.
+BY = "by:"
 GITHUB = frozenset(ACTIONS) - {"rewrite", "pull", "merge"}
 KEY = re.compile(r"[a-z0-9-]+/[a-z0-9._-]+|[A-Za-z0-9_.-]+-[0-9a-f]{8}")
 
@@ -83,24 +103,38 @@ def inside(root: str, path: str) -> bool:
 
 
 def git_reason(agent: str, command: str, cwd: str) -> str | None:
-    found = actions(command, cwd)
+    found = findings(command, cwd)
+    merges = {word.removeprefix(BY) for word in found if word.startswith(BY)}
+    found &= set(ACTIONS)
     if not found:
         return None
     named = ", ".join(f"`{action}`" for action in sorted(found))
     if agent.startswith(SUBAGENTS):
         return f"Only crew-lead acts on Git remotes, GitHub and branches outside crew-tmp/ ({named})."
-    modes, path, error = load_modes()
+    data, path, error = load_project()
+    modes = data.get("modes", {})
     if error:
         return f"{error} Until it is fixed or removed, every Git and GitHub action it covers is denied ({named})."
     denied = sorted(action for action in found if modes.get(action) == "deny")
     if denied:
         listed = ", ".join(f"`{action}`" for action in denied)
         return f"{path} sets {listed} to `deny` for this project. Tell the user; only the user's word changes it."
+    method = data.get("merge-method")
+    wrong = sorted(merges - ACCEPTS.get(method, set(merges)))
+    if wrong:
+        told = " or ".join(f"`{way}`" if way != "unknown" else "a method it cannot tell" for way in wrong)
+        return (
+            f"{path} sets `merge-method` to `{method}` for this project, and this command merges by {told}. "
+            f"Merge with {HOW[method]}. A fast-forward of a branch to its own remote branch is `pull`, which takes no "
+            "method: `git pull --ff-only` or `git merge --ff-only @{u}`. A `git pull` without `--ff-only` can make a "
+            "merge commit, which is a merge. When the project's rules name another method, tell the user; only the "
+            "user's word changes the file."
+        )
     return None
 
 
-def load_modes() -> tuple[dict, str, str | None]:
-    """The modes of the project, the path of its file, and what is wrong with the file."""
+def load_project() -> tuple[dict, str, str | None]:
+    """The content of the project's file of modes, its path, and what is wrong with it."""
     key = os.environ.get("CREW_REPO", "")
     if not key:
         # A project jail always has one. Only the maintain session, which has no project, runs without it.
@@ -117,17 +151,19 @@ def load_modes() -> tuple[dict, str, str | None]:
     except (OSError, ValueError) as error:
         return {}, path, f"{path} cannot be read: {error}."
     problem = invalid(data)
-    return (data.get("modes", {}), path, None) if not problem else ({}, path, f"{path} is not valid: {problem}.")
+    return (data, path, None) if not problem else ({}, path, f"{path} is not valid: {problem}.")
 
 
 def invalid(data) -> str | None:
     if not isinstance(data, dict):
         return "it holds no object"
-    unknown = set(data) - {"modes", "signed-commits"}
+    unknown = set(data) - {"modes", "signed-commits", "merge-method"}
     if unknown:
         return f"unknown keys {sorted(unknown)}"
     if not isinstance(data.get("signed-commits", False), bool):
         return "`signed-commits` is no boolean"
+    if data.get("merge-method", METHODS[0]) not in METHODS:
+        return f"`merge-method` is none of {METHODS}"
     modes = data.get("modes", {})
     if not isinstance(modes, dict):
         return "`modes` holds no object"
@@ -149,26 +185,36 @@ HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 WORD_START = " \t\n;&|()<>"
 
 
-def actions(command: str, cwd: str, depth: int = 0) -> set[str]:
-    """The actions of SPEC §6.6 that a shell command takes. A command that cannot be read and names `git` or `gh`
-    counts as all of them."""
+def actions(command: str, cwd: str) -> set[str]:
+    """The actions of SPEC §6.6 that a shell command takes."""
+    return findings(command, cwd) & set(ACTIONS)
+
+
+def merge_ways(command: str, cwd: str) -> set[str]:
+    """How a shell command merges into a base branch: the names of `METHODS` and `unknown`."""
+    return {word.removeprefix(BY) for word in findings(command, cwd) if word.startswith(BY)}
+
+
+def findings(command: str, cwd: str, depth: int = 0) -> set[str]:
+    """The actions that a shell command takes, and how it merges (`BY`). A command that cannot be read and names `git`
+    or `gh` counts as every action and a merge the hook cannot tell."""
     try:
         words, substituted = split(command)
     except ValueError:
-        return set(ACTIONS) if re.search(r"\b(git|gh)\b", command) else set()
+        return set(ACTIONS) | {BY + "unknown"} if re.search(r"\b(git|gh)\b", command) else set()
 
     found: set[str] = set()
     if depth < 3:
         for inner in substituted:
-            found |= actions(inner, cwd, depth + 1)
+            found |= findings(inner, cwd, depth + 1)
     directory = cwd
     for index, word in enumerate(words):
         if depth < 3:
             shell = index and os.path.basename(words[index - 1]) in ("sh", "bash", "zsh", "dash")
             if shell and re.fullmatch(r"-[a-z]*c[a-z]*", word):
-                found |= actions(words[index + 1] if index + 1 < len(words) else "", directory, depth + 1)
+                found |= findings(words[index + 1] if index + 1 < len(words) else "", directory, depth + 1)
             if word == "eval":
-                found |= actions(" ".join(simple(words, index + 1)), directory, depth + 1)
+                found |= findings(" ".join(simple(words, index + 1)), directory, depth + 1)
         if word == "cd" and index + 1 < len(words) and words[index + 1] not in SEPARATORS:
             directory = path_in(directory, words[index + 1])
         program = os.path.basename(word)
@@ -331,12 +377,17 @@ GIT_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-e
 def git_actions(args: list[str], directory: str) -> set[str]:
     index = 0
     while index < len(args) and args[index].startswith("-"):
+        if args[index] in HELP:
+            return set()
         if args[index] == "-C" and index + 1 < len(args):
             directory = path_in(directory, args[index + 1])
         index += 2 if args[index] in GIT_VALUES else 1
     if index >= len(args):
         return set()
     command, rest = args[index], args[index + 1 :]
+    if rest[:1] in (["--help"], ["-h"]):
+        # Git shows the help or the usage for either as the first word after the command, and only there.
+        return set()
     if command == "push":
         return push_actions(rest, directory)
     if command in ("merge", "pull"):
@@ -358,23 +409,32 @@ def merge_actions(command: str, args: list[str], directory: str) -> set[str]:
     """`pull` for a fast-forward of the current branch to its own remote branch: `git pull --ff-only` without another
     branch, and `git merge --ff-only` of `@{u}` or `<remote>/<branch>`. `rewrite` for `git pull --rebase` without
     another branch, which replaces the branch's own commits. `merge` for any other merge into it, a `git pull` that
-    can make a merge commit included. A merge into a branch under crew-tmp/ is no action."""
+    can make a merge commit included, with how it merges (`BY`), read from its flags alone: Git's configuration can
+    change what a merge without them does. A merge into a branch under crew-tmp/ is no action."""
     flags, positional, values = options(args, MERGE_VALUES[command])
     if flags & {"--abort", "--quit", "--dry-run"}:
         return set()
     branch = current_branch(directory)
     if branch.startswith(SCRATCH):
         return set()
-    if flags & {"--no-ff", "--squash", "--continue"}:
+    if "--continue" in flags:
         return {"merge"}
     if command == "pull":
         sources = {spec.lstrip("+").partition(":")[0].removeprefix("refs/heads/") for spec in positional[1:]}
         rebase = "-r" in flags or ("--rebase" in flags and values.get("--rebase", ["true"])[-1] != "false")
         if sources <= {branch} and rebase:
             return {"rewrite"}
-        return {"pull"} if sources <= {branch} and "--ff-only" in flags else {"merge"}
-    own = "--ff-only" in flags and positional and all(upstream(directory, name, branch) for name in positional)
-    return {"pull"} if own else {"merge"}
+        if sources <= {branch} and "--ff-only" in flags and not flags & {"--no-ff", "--squash"}:
+            return {"pull"}
+        if rebase:
+            return {"merge", BY + ("squash" if "--squash" in flags else "rebase")}
+    elif "--ff-only" in flags and positional and all(upstream(directory, name, branch) for name in positional):
+        return {"pull"}
+    if "--squash" in flags:
+        return {"merge", BY + "squash"}
+    if "--ff-only" in flags:
+        return {"merge", BY + "fast-forward"}
+    return {"merge", BY + ("merge" if "--no-ff" in flags else "unknown")}
 
 
 def upstream(directory: str, name: str, branch: str) -> bool:
@@ -586,18 +646,36 @@ OTHER = {
 }
 
 
+PR_MERGE_VALUES = {"-R", "--repo", "-b", "--body", "-F", "--body-file", "-t", "--subject", "-A", "--author-email",
+                   "--match-head-commit"}
+PR_MERGE_WAYS = {"-m": "merge", "--merge": "merge", "-s": "squash", "--squash": "squash", "-r": "rebase",
+                 "--rebase": "rebase"}
+
+
 def gh_actions(args: list[str], directory: str) -> set[str]:
     while args and args[0].startswith("-"):
+        if args[0] in HELP:
+            return set()
         args = args[2:] if args[0] in ("-R", "--repo") else args[1:]
     if not args:
         return set()
     group, rest = args[0], args[1:]
+    if rest[:1] and rest[0] in HELP:
+        return set()
     if group == "api":
         return api_actions(rest, directory)
     flags, positional, _ = options(rest, {"-R", "--repo"})
     command = positional[0] if positional else ""
+    if command and rest[rest.index(command) + 1 :][:1] in (["--help"], ["-h"]):
+        # gh reads either as a flag, and as the value of an option before it: help counts right after the command.
+        return set()
+    if group == "pr" and command == "merge":
+        flags, positional, _ = options(rest, PR_MERGE_VALUES)
     if group == "pr":
         found = set(PR.get(command, set()))
+        if command == "merge" and "--disable-auto" not in flags:
+            ways = {way for flag, way in PR_MERGE_WAYS.items() if flag in flags}
+            found |= {BY + way for way in ways or {"unknown"}}
         if command in ("merge", "close") and flags & {"-d", "--delete-branch"}:
             found.add("delete-remote")
         if command == "comment" and flags & {"--edit-last", "--delete-last"}:
@@ -665,6 +743,7 @@ MUTATIONS = {
     "updateRefs": {"push", "force-push"},
     "deleteRef": {"delete-remote"},
     "createCommitOnBranch": {"push"},
+    "mergeBranch": {"push"},
 }
 # Paths under repos/<owner>/<repo>/, with the methods that change something and the actions they take.
 ENDPOINTS = (
@@ -707,11 +786,11 @@ def api_actions(args: list[str], directory: str) -> set[str]:
         if query is None or query.startswith("@"):
             query = read_file(directory, (query or "@" + (values.get("--input") or ["-"])[-1])[1:])
         if query is None:
-            return set(GITHUB)
+            return set(GITHUB) | {BY + "unknown"}
         if not re.search(r"\bmutation\b", query):
             return set()
         found = set().union(*(actions for name, actions in MUTATIONS.items() if re.search(rf"\b{name}\b", query)))
-        return found or {"other"}
+        return (found | {BY + way for way in graphql_merges(query, fields)}) or {"other"}
 
     if method in ("GET", "HEAD"):
         return set()
@@ -727,8 +806,41 @@ def api_actions(args: list[str], directory: str) -> set[str]:
                     return {"force-push"} if fields.get("force") == "true" else {"push"}
                 if pattern == r"git/refs":
                     return {"push-tags"} if fields.get("ref", "").startswith("refs/tags/") else {"push-new"}
+                if pattern == r"pulls/[^/]+/merge":
+                    return {"pr-merge", BY + rest_merge(fields, values, directory)}
+                if pattern == r"merges":
+                    # GitHub merges `head` into `base` with a merge commit, as a local `git merge --no-ff`.
+                    return {"push", BY + "merge"}
                 return set(found)
     return {"other"}
+
+
+def rest_merge(fields: dict, values: dict, directory: str) -> str:
+    """The `merge_method` of a REST merge, `merge` when it names none as GitHub takes it."""
+    if "--input" in values:
+        try:
+            fields = json.loads(read_file(directory, values["--input"][-1]) or "")
+        except ValueError:
+            return "unknown"
+        if not isinstance(fields, dict):
+            return "unknown"
+    way = fields.get("merge_method", "merge")
+    return way if way in ("merge", "squash", "rebase") else "unknown"
+
+
+def graphql_merges(query: str, fields: dict) -> set[str]:
+    """The `mergeMethod` of each merge in a GraphQL mutation, `MERGE` when it names none as GitHub takes it. A merge
+    queue merges by a method of its own, which the hook cannot tell."""
+    ways = {"unknown"} if re.search(r"\benqueuePullRequest\b", query) else set()
+    if not re.search(r"\b(mergePullRequest|enablePullRequestAutoMerge)\b", query):
+        return ways | ({"merge"} if re.search(r"\bmergeBranch\b", query) else set())
+    named = re.findall(r"(?<![\w$])mergeMethod\s*:\s*(\$?\w+)", query)
+    for name in named:
+        value = (fields.get(name[1:], "") if name.startswith("$") else name).lower()
+        ways.add(value if value in ("merge", "squash", "rebase") else "unknown")
+    if not named:
+        ways.add("unknown" if re.search(r"\binput\s*:\s*\$", query) else "merge")
+    return ways | ({"merge"} if re.search(r"\bmergeBranch\b", query) else set())
 
 
 def read_file(directory: str, name: str) -> str | None:

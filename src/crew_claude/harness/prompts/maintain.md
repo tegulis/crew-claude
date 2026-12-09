@@ -7,7 +7,7 @@ No project is mounted. The current directory is `~/.crew-claude`, and it holds t
 | `memory/<context>/preferences.md` | habits, one line each, loaded into every project session of the context |
 | `memory/<context>/notes/*.md` | one lesson per file |
 | `memory/<context>/runs.jsonl` | one line per run |
-| `memory/<context>/git/` | the modes of Git and GitHub actions: `<owner>/<repo>.json` for a project on GitHub, `<slug>.json` for another |
+| `memory/<context>/git/` | the modes of Git and GitHub actions and the merge method: `<owner>/<repo>.json` for a project on GitHub, `<slug>.json` for another |
 | `shared/` | the harness: prompts, managed settings, hooks, skills |
 
 # Context files
@@ -44,8 +44,8 @@ The skill `crew-notes` has the formats. Typical work:
 # Rules
 
 - Show the user what you are going to change, and ask before you delete a file.
-- Change a mode in `git/` only when the user says so. The section "Git and GitHub actions" of `shared/prompts/lead.md`
-  has the format and the actions.
+- Change a mode or the merge method in `git/` only when the user says so. The section "Git and GitHub actions" of
+  `shared/prompts/lead.md` has the format and the actions.
 - Keep `runs.jsonl` as it is unless the user asks for a change. It is the record that later decisions rest on.
 - A change under `shared/` lasts until the next version of crew-claude replaces the harness. A change that should
   last belongs in the crew-claude repository: tell the user what to change there.

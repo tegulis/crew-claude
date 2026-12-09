@@ -114,9 +114,17 @@ def test_the_example_of_the_modes_file_is_valid():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     actions = action_table(prompt, "# Git and GitHub actions\n")
     example = json.loads(re.search(r"```json\n(\{\"modes\".*)\n```", prompt).group(1))
-    assert set(example) == {"modes", "signed-commits"}
+    assert set(example) == {"modes", "signed-commits", "merge-method"}
     assert set(example["modes"]) <= set(actions)
     assert set(example["modes"].values()) == {"auto", "deny"}
+    methods = re.findall(r"`([a-z-]+)`", prompt.split("`merge-method` names how")[1].split(". ")[0])
+    assert example["merge-method"] in methods
+    assert set(methods) == set(guard_methods())
+
+
+def guard_methods() -> tuple[str, ...]:
+    source = (harness.PACKAGED / "hooks/guard.py").read_text()
+    return tuple(re.findall(r'"([a-z-]+)"', re.search(r"^METHODS = \((.*)\)$", source, re.MULTILINE).group(1)))
 
 
 def test_the_lead_pushes_a_reviewed_delivery_branch_and_opens_its_pull_request():

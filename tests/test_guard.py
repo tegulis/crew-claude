@@ -228,10 +228,100 @@ def repo(tmp_path):
         ("gh -R o/r pr merge 3", {"pr-merge"}),
         ("gh --repo o/r pr close 3", {"pr-close"}),
         ("git branch -c", set()),
+        ("git push --help && git --help push && git -C /x merge -h && gh --help && gh pr --help", set()),
+        ("gh pr merge --help && gh pr -R o/r close -h && gh api --help", set()),
+        ("git push -o --help --force origin main", {"force-push", "push"}),
+        ("git merge -m --help --no-ff feature", {"merge"}),
+        ("git tag -d v1 -m --help", {"rewrite"}),
+        ("git branch -D main --sort --help", {"rewrite"}),
+        ("gh pr comment 3 --body --help", {"comment"}),
+        ("gh pr close 3 -c --help", {"pr-close"}),
     ],
 )
 def test_the_actions_of_a_command(repo, command, expected):
     assert guard.actions(command, str(repo)) == expected
+
+
+GRAPHQL = "gh api graphql -f query='mutation%s { %s(input: %s) { clientMutationId } }'"
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    [
+        ("git merge --ff-only feature", {"fast-forward"}),
+        ("git merge --no-ff feature", {"merge"}),
+        ("git merge --squash feature", {"squash"}),
+        ("git merge feature", {"unknown"}),
+        ("git merge -m 'Take --squash and --ff-only' feature", {"unknown"}),
+        ("git merge --abort", set()),
+        ("git merge --continue", set()),
+        ("git merge -m --help --no-ff feature", {"merge"}),
+        ("git pull --ff-only", set()),
+        ("git pull --ff-only origin main", set()),
+        ("git pull --ff-only origin feature", {"fast-forward"}),
+        ("git pull", {"unknown"}),
+        ("git pull --no-ff", {"merge"}),
+        ("git pull --squash", {"squash"}),
+        ("git pull origin feature", {"unknown"}),
+        ("git pull --rebase", set()),
+        ("git pull -r origin main", set()),
+        ("git pull --rebase origin feature", {"rebase"}),
+        ("git pull --rebase origin feature --squash", {"squash"}),
+        ("git merge --ff-only origin/main", set()),
+        ("git merge --ff-only refs/remotes/origin/main", set()),
+        ("git merge --ff-only @{u} && git merge --ff-only @{upstream} && git merge --ff-only main@{u}", set()),
+        ("git merge --ff-only origin/feature", {"fast-forward"}),
+        ("git merge --ff-only elsewhere/main", {"fast-forward"}),
+        ("git merge --no-ff origin/main", {"merge"}),
+        ("git merge --help", set()),
+        ("git pull --rebase=false origin feature", {"unknown"}),
+        ("git pull --no-ff origin feature", {"merge"}),
+        ("git log --merges --oneline && git merge-base main feature", set()),
+        ("git commit -m 'git merge --no-ff feature'", set()),
+        ("gh pr merge 3", {"unknown"}),
+        ("gh pr merge 3 --squash", {"squash"}),
+        ("gh pr merge 3 -sd", {"squash"}),
+        ("gh pr merge 3 --auto --rebase --match-head-commit abc", {"rebase"}),
+        ("gh pr merge 3 --merge -t '-s and -r'", {"merge"}),
+        ("gh pr merge 3 --disable-auto", set()),
+        ("gh pr merge --help && gh pr merge -h && gh api --help", set()),
+        ("gh api -X POST repos/o/r/merges -f base=main -f head=feature", {"merge"}),
+        (GRAPHQL % ("", "mergeBranch", "{repositoryId: 1, base: \"main\", head: \"feature\"}"), {"merge"}),
+        ("gh pr view 3 --json mergeStateStatus,mergeable", set()),
+        ("gh api -X PUT repos/o/r/pulls/3/merge", {"merge"}),
+        ("gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=squash -f sha=abc", {"squash"}),
+        ("gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=fast-forward", {"unknown"}),
+        ("gh api -X PUT repos/o/r/pulls/3/merge --input -", {"unknown"}),
+        ("gh api repos/o/r/pulls/3/merge", set()),
+        (GRAPHQL % ("", "mergePullRequest", "{pullRequestId: 1}"), {"merge"}),
+        (GRAPHQL % ("", "mergePullRequest", "{pullRequestId: 1, mergeMethod: SQUASH}"), {"squash"}),
+        (GRAPHQL % ("($m: PullRequestMergeMethod)", "mergePullRequest", "{mergeMethod: $m}") + " -f m=REBASE",
+         {"rebase"}),
+        (GRAPHQL % ("($mergeMethod: PullRequestMergeMethod!)", "mergePullRequest", "{mergeMethod: $mergeMethod}")
+         + " -f mergeMethod=SQUASH", {"squash"}),
+        (GRAPHQL % ("($input: MergePullRequestInput!)", "mergePullRequest", "$input"), {"unknown"}),
+        (GRAPHQL % ("", "enablePullRequestAutoMerge", "{pullRequestId: 1, mergeMethod: REBASE}"), {"rebase"}),
+        (GRAPHQL % ("", "disablePullRequestAutoMerge", "{pullRequestId: 1}"), set()),
+        (GRAPHQL % ("", "enqueuePullRequest", "{pullRequestId: 1}"), {"unknown"}),
+        ("gh api graphql -f query='query { repository(owner: \"o\", name: \"r\") { mergeCommitAllowed } }'", set()),
+        ("gh api graphql --input -", {"unknown"}),
+        ("git push origin HEAD:refs/heads/main", set()),
+    ],
+)
+def test_how_a_command_merges(repo, command, expected):
+    assert guard.merge_ways(command, str(repo)) == expected
+
+
+def test_every_merge_outside_a_scratch_branch_has_a_method(repo, tmp_path):
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(tmp_path / "feature"), "feature"], env=env,
+                   check=True)
+    worktree, feature = tmp_path / "wt", tmp_path / "feature"
+    assert guard.merge_ways(f"git -C {worktree} merge main", str(repo)) == set()
+    assert guard.merge_ways(f"cd {worktree} && git pull --no-ff origin main", str(repo)) == set()
+    subprocess.run(["git", "-C", str(repo), "remote", "set-head", "origin", "main"], env=env, check=True)
+    assert guard.merge_ways(f"git -C {feature} merge --no-ff main", str(repo)) == {"merge"}
+    assert guard.merge_ways("git merge --no-ff feature", str(repo)) == {"merge"}
 
 
 def test_scratch_work_in_a_worktree_is_no_action(repo, tmp_path):
@@ -300,12 +390,68 @@ def test_the_modes_of_another_project_do_not_apply(run, repo):
 
 
 @pytest.mark.parametrize(
-    "data", ["{", "[]", {"modes": {"fetch": "deny"}}, {"modes": {"push": "never"}}, {"mode": {}}, {"signed-commits": 1}]
+    "data", ["{", "[]", {"modes": {"fetch": "deny"}}, {"modes": {"push": "never"}}, {"mode": {}}, {"signed-commits": 1},
+     {"merge-method": "ff"}]
 )
 def test_a_broken_file_denies_every_action(run, repo, data):
     modes(run, data)
     assert "Until it is fixed or removed" in bash(run, "git push origin feature", repo)
     assert bash(run, "git status", repo) is None
+
+
+@pytest.mark.parametrize(
+    "method, passes, refused",
+    [
+        ("fast-forward", ["git merge --ff-only feature", "git pull --ff-only", "git push origin HEAD:refs/heads/main"],
+         ["gh pr merge 3 --rebase", "git merge --no-ff feature", "git pull --rebase origin feature"]),
+        ("merge", ["gh pr merge 3 --merge", "gh api -X PUT repos/o/r/pulls/3/merge", "git merge --no-ff feature"],
+         ["gh pr merge 3 --squash", "git merge --ff-only feature", "git merge feature"]),
+        ("squash", ["gh pr merge 3 --squash --auto", "git merge --squash feature", "gh pr merge 3 --disable-auto",
+                    "git merge --ff-only origin/main", "git pull --rebase", "gh pr merge --help"],
+         ["gh pr merge 3 --merge", "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=rebase"]),
+        ("rebase", ["gh pr merge 3 --rebase", "git merge --ff-only feature", "git pull --rebase"],
+         ["gh pr merge 3", "git merge --no-ff feature"]),
+    ],
+)
+def test_the_merge_method_of_the_project_is_enforced(run, repo, method, passes, refused):
+    modes(run, {"merge-method": method})
+    for command in passes:
+        assert bash(run, command, repo) is None, command
+    for command in refused:
+        assert f"sets `merge-method` to `{method}`" in bash(run, command, repo), command
+
+
+def test_a_merge_the_hook_cannot_tell_is_named_so(run, repo):
+    modes(run, {"merge-method": "squash"})
+    assert "merges by a method it cannot tell. Merge with `gh pr merge --squash`" in bash(run, "gh pr merge 3", repo)
+    assert "merges by `merge`." in bash(run, "gh pr merge 3 --merge", repo)
+    assert "is `pull`, which takes no method: `git pull --ff-only` or `git merge --ff-only @{u}`" in bash(
+        run, "git merge --ff-only feature", repo
+    )
+
+
+def test_without_a_merge_method_every_method_is_left_to_the_lead(run, repo):
+    modes(run, {"modes": {"pr-merge": "auto"}})
+    assert bash(run, "gh pr merge 3 && git merge feature && git pull", repo) is None
+
+
+def test_a_denied_action_is_named_before_the_merge_method(run, repo):
+    modes(run, {"modes": {"pr-merge": "deny"}, "merge-method": "squash"})
+    assert "sets `pr-merge` to `deny`" in bash(run, "gh pr merge 3 --merge", repo)
+
+
+def test_an_allowed_merge_takes_the_merge_method(run, repo):
+    modes(run, {"modes": {"merge": "auto", "pull": "auto"}, "merge-method": "fast-forward"})
+    assert bash(run, "git merge --ff-only feature && git pull --ff-only", repo) is None
+    assert "this command merges by a method it cannot tell" in bash(run, "git pull", repo)
+    assert "sets `merge-method` to `fast-forward`" in bash(run, "git merge --no-ff feature", repo)
+    assert "sets `merge-method` to `fast-forward`" in bash(run, "git pull --rebase origin feature", repo)
+
+
+def test_scratch_merges_of_subagents_pass_whatever_the_method(run, repo, tmp_path):
+    modes(run, {"merge-method": "fast-forward"})
+    assert bash(run, f"git -C {tmp_path / 'wt'} merge --no-ff main", repo, "crew-worker-standard") is None
+    assert "Only crew-lead" in bash(run, "gh pr merge 3 --rebase", repo, "crew-worker-standard")
 
 
 def test_a_project_jail_without_a_project_key_denies_every_action(run, repo, tmp_path):
@@ -341,6 +487,7 @@ def test_subagents_take_no_action_whatever_the_modes(run, repo, tmp_path, agent)
     assert "Only crew-lead" in bash(run, "gh pr comment 3 --body x", repo, agent)
     assert "Only crew-lead" in bash(run, "git branch -D feature", repo, agent)
     assert "Only crew-lead" in bash(run, "git pull --ff-only", repo, agent)
+    assert "Only crew-lead" in bash(run, "git push -o --help --force origin main", repo, agent)
     assert "Only crew-lead" in bash(run, "git merge --no-ff feature", repo, agent)
     assert bash(run, f"git -C {tmp_path / 'wt'} commit --amend --no-edit", repo, agent) is None
     assert bash(run, "git log && gh pr view 3", repo, agent) is None

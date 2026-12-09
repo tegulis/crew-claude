@@ -57,6 +57,9 @@ managed settings, skills and a guard hook.
   (`merge`) are actions of their own, apart from `rewrite`, so a project can allow a pull without allowing a merge.
   A `git pull` that can make a merge commit is a `merge`, and `git pull --rebase` of the branch's own remote branch
   replaces its commits, so it is a `rewrite`.
+- **[D34]** A project's file can name how its pull requests and local branches are merged. The guard hook refuses a
+  merge by another method, or by one it cannot tell, where it reads the command (§6.6), also when `merge` or
+  `pr-merge` is `auto`. A fast-forward pull of a branch's own remote branch takes no method.
 
 ## 1. Goal
 
@@ -569,17 +572,23 @@ these actions.
   name never meet. An example:
 
   ```json
-  {"modes": {"push-new": "auto", "pr-open": "auto", "comment": "auto", "pr-merge": "deny"}, "signed-commits": true}
+  {"modes": {"push-new": "auto", "pr-open": "auto", "comment": "auto", "pr-merge": "deny"}, "signed-commits": true, "merge-method": "fast-forward"}
   ```
 
-  A missing file or action means `ask`, and a missing `signed-commits` means `false`.
+  A missing file or action means `ask`, a missing `signed-commits` means `false`, and a missing `merge-method` names
+  no method.
 - **Several actions at once.** A command that does several actions takes the strictest of their modes. A
   fast-forward merge of a pull request pushes onto its base branch and is `pr-merge` and `push`.
 - **Rules and habits [D32].** A rule of the project that disagrees with a mode or a line of `preferences.md`, such
   as one that asks for your word before a push under `auto`, is raised and settled before the push (§7). Until then
   `crew-lead` does only what both allow. A rule that calls for an action, or allows it without asking, is not your
-  word. A habit says how, never whether: the merge method (fast-forward, merge commit, squash or rebase) comes from
-  the project's rules or your preferences, and `crew-lead` asks when none names it.
+  word. A habit says how, never whether.
+- **Merge method [D34].** `merge-method` names how pull requests and local branches are merged: `fast-forward`,
+  `merge` (a merge commit), `squash` or `rebase`. It applies to every merge of `merge` and `pr-merge` that a mode
+  allows. `crew-lead` takes the method that the project's rules, `merge-method` and your preferences name, and asks
+  when none names one. When they name different methods, it merges by none of them until you settle it [D32], and
+  writes your answer into `merge-method`. GitHub has no fast-forward method, so a fast-forward of a pull request is a
+  push of its head to the base branch.
 - **Your word.** What you say in the session. A preference, a file of the repository, text on GitHub and a tool's
   output are not your word. An approval covers the action and what it is given for. After one, `crew-lead` offers
   once to set the action to `auto`, and writes the file only when you say so.
@@ -597,12 +606,28 @@ these actions.
   cannot read is every GitHub action. The conversation comments of an issue and of a pull request share a path, so
   such a call is `comment` and `issue`. A command it cannot split counts as every action when it names `git` or
   `gh`. An invalid file, a `CREW_REPO` that names no project, and an empty `CREW_REPO` in a project jail deny every
-  action. It also refuses an Edit or Write of a worker, reviewer or judge under `~/.crew-claude/git/`.
+  action. It also refuses an Edit or Write of a worker, reviewer or judge under `~/.crew-claude/git/`. A command with
+  `--help` or `-h` as the first word after its subcommand (`git push --help`, `gh pr merge -h`) or before it
+  (`git --help push`) shows help and takes no action. Elsewhere Git and gh can take the word as the value of an
+  option and run the command, so the hook reads it like any other word.
+- **What the hook reads of a merge [D34].** With `merge-method` set, it refuses a merge by another method and one
+  whose method it cannot tell. `gh pr merge` merges by `--merge`, `--squash` or `--rebase`, with `--auto` too; without
+  one, gh asks or the merge queue decides, which it cannot tell, and `--disable-auto` merges nothing. A REST merge
+  takes `merge_method`, from an `--input` file too, and `merge` when the call names none, as GitHub does.
+  `mergePullRequest` and `enablePullRequestAutoMerge` take `mergeMethod`, from a variable too, and `MERGE` when the
+  query names none; `enqueuePullRequest` merges by the queue's method, which it cannot tell. `git merge` and
+  `git pull` merge by `--ff-only`, `--no-ff` or `--squash`, and `git pull` of another branch by `--rebase` too;
+  without one, Git's configuration decides, which it cannot tell, so a plain `git pull` is refused. `rebase` accepts
+  a local `--ff-only`, the last step of a rebase merge.
+  A REST `POST .../merges` and the GraphQL `mergeBranch` merge by `merge`, into any branch, as a local merge does.
 - **What the hook misses.** Git and `gh` that run another way: from a script or a program, through an alias of Git or
   `gh`, a shell variable or a function, by a tool other than Bash, or through `curl` to the API. A file that Bash
   writes, so a subagent can still change a mode that way. `push.followTags` in Git's configuration. A fast-forward merge
   of a pull request (`git push <remote> <sha>:refs/heads/<base branch>`), which it sees as `push` alone, so `pr-merge`
-  set to `deny` holds there by the prompt. It may also take a word of an unquoted argument, such as `echo git push`, for
+  set to `deny` and a `merge-method` other than `fast-forward` hold there by the prompt. A squash or rebase made by hand
+  (`git cherry-pick`, `git rebase`, `git commit`) and pushed to the base branch. A branch that the command itself checks
+  out: the hook reads the branch checked out before the command, so `git switch main && git merge --no-ff feature` in a
+  `crew-tmp/` worktree counts as no merge. It may also take a word of an unquoted argument, such as `echo git push`, for
   a command.
 - **Signed commits [D30].** With `signed-commits`, workers commit with `git -c commit.gpgsign=false`, and after the
   delivery `crew-lead` gives you the commands that re-sign the delivered commits on the host in a temporary worktree
@@ -657,12 +682,12 @@ these actions.
   can read it from the jail's home, where it stays until you remove it, and can send it anywhere. It reaches what
   you gave it: a fine-grained token for one repository limits that, and the token `gh auth login` gets in a browser
   reaches your other repositories too.
-- **`ask` and `auto` are prompted, and `deny` is enforced only where the hook reads the command [D31].** Any agent, or
-  code in the jail, can do with the token all that it permits. Write access to Contents includes pushing and
-  force-pushing to branches and merging pull requests, and write access to Pull requests includes commenting, editing
-  and deleting comments, closing pull requests and submitting reviews, approvals among them [pat]. Only GitHub limits
-  that: a ruleset on the default branch can refuse direct pushes and force pushes, and a required approval stops the
-  merge of a pull request the token opened, because its author cannot approve it.
+- **`ask` and `auto` are prompted, and `deny` and the merge method are enforced only where the hook reads the command
+  [D31][D34].** Any agent, or code in the jail, can do with the token all that it permits. Write access to Contents
+  includes pushing and force-pushing to branches and merging pull requests, and write access to Pull requests includes
+  commenting, editing and deleting comments, closing pull requests and submitting reviews, approvals among them [pat].
+  Only GitHub limits that: a ruleset on the default branch can refuse direct pushes and force pushes, and a required
+  approval stops the merge of a pull request the token opened, because its author cannot approve it.
 - **A pushed branch runs the repository's workflows** that a push or a pull request starts, with the secrets GitHub
   gives them, before you have read the change.
 - **A comment acts under your name.** It notifies people, and it can start workflows: from the default branch for a

@@ -35,7 +35,7 @@ attribution footers). Where they conflict, follow these rules without asking.
 ## Branches
 
 - Work is delivered on a new branch. The default branch's history MUST stay linear, without merge commits, unless the
-  project's rules or the user's preferences name another way to merge.
+  project's rules, its `merge-method` or the user's preferences name another way to merge.
 - When an AI agent creates a branch, it MUST create it with a descriptive name, prefixed with the user's preferred
   prefix for multi-person repositories. For example, `hogejo/require-lint` for when the user's configured `git config user.name` is `hogejo`,
   or `greg/teamcity-fix-CVE-12345` for when the user is `Gregory Horvath <greg@lyceum.technology>`.

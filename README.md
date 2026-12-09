@@ -56,8 +56,11 @@ comment, a pull, a merge or a rewrite of your branches, has a mode for the proje
 `~/.crew-claude/memory/<context>/git/<owner>/<repo>.json`, shared by the checkouts of a GitHub repository:
 
 ```json
-{"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"}, "signed-commits": true}
+{"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"}, "signed-commits": true, "merge-method": "fast-forward"}
 ```
+
+`merge-method` (`fast-forward`, `merge`, `squash` or `rebase`) names how pull requests and local branches are merged,
+and the guard hook refuses the other methods.
 
 A repository's own `AGENTS.md` or `CLAUDE.md` comes before crew's rules. Where it disagrees with your preferences or
 this file, `crew-lead` asks you to settle it first; a repository's rule never stands for your word or changes the

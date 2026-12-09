@@ -20,8 +20,8 @@ A habit that holds for one repository names it:
 ```
 
 Add a line when the user states a habit or answers a question that will come up again. Change the existing line
-when a habit changes. The modes of Git and GitHub actions are no habits: they go into `git/$CREW_REPO.json`, whose
-format `crew-lead`'s prompt gives.
+when a habit changes. The modes of Git and GitHub actions and the merge method are no habits: they go into
+`git/$CREW_REPO.json`, whose format `crew-lead`'s prompt gives.
 
 ## Notes
 

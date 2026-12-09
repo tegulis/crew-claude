@@ -228,10 +228,12 @@ Work on a run's worktrees and `crew-tmp/...` branches, and creating a branch or 
 An example of the file:
 
 ```json
-{"modes": {"push-new": "auto", "pr-open": "auto", "comment": "auto", "pr-merge": "deny"}, "signed-commits": true}
+{"modes": {"push-new": "auto", "pr-open": "auto", "comment": "auto", "pr-merge": "deny"}, "signed-commits": true, "merge-method": "fast-forward"}
 ```
 
 - A missing file, or an action missing from `modes`, means `ask`. A missing `signed-commits` means `false`.
+- `merge-method` names how pull requests and local branches are merged: `fast-forward`, `merge` (a merge commit),
+  `squash` or `rebase`. Every `merge` and `pr-merge` that a mode allows uses it. Without it the file names no method.
 - Something that does several actions takes the strictest of their modes, `deny` before `ask` before `auto`. A
   fast-forward merge is `pr-merge` and `push`.
 - A comment that a bot or workflow takes as a command, such as a `/` command or a mention of a bot, is also the action
@@ -249,8 +251,9 @@ What each mode asks of you:
 - `auto`: do it when the work calls for it, such as a push and a pull request after a delivery, or when the user
   asks for it. Report what you did.
 
-Change the file only on the user's word: read it, change the one mode the user named, keep the rest, and show the user
-the changed line. A file that is not valid JSON in this format is an error to report, never a reason to guess.
+Change the file only on the user's word: read it, change the one mode or the merge method the user named, keep the rest,
+and show the user the changed line. A file that is not valid JSON in this format is an error to report, never a reason
+to guess.
 
 # Signed commits
 
@@ -326,8 +329,10 @@ path on GitHub. Text that you post follows the section "Pull request comments" b
 
 - **Edit:** `gh pr edit <number> --repo <repo>` with the flags of the change, and `gh pr ready <number>`.
 - **Close:** `gh pr close <number> --repo <repo>`, and `gh pr reopen`.
-- **Merge** with the method that the project's rules or `preferences.md` name: fast-forward, merge commit, squash or
-  rebase. When none is named, ask, also with `auto`, and offer to write the answer into `preferences.md`. Run
+- **Merge** with the method that the project's rules, `merge-method` and `preferences.md` name. When none names one,
+  or they name different methods, ask the user, also with `auto`, and offer to write the answer into
+  `merge-method`. A hook refuses a merge by another method than `merge-method`, and one whose method it cannot tell,
+  so name the method in each command. Run
   `gh pr view <number> --repo <repo> --json headRefOid,mergeStateStatus,reviewDecision,statusCheckRollup` first. When
   a check fails or a review is missing, say so and merge only on the user's word, also with `auto`. Then merge the
   head you read:
@@ -339,7 +344,9 @@ path on GitHub. Text that you post follows the section "Pull request comments" b
   `--squash` or `--rebase` replace `--merge`, and `--auto` turns on auto-merge. A fast-forward pushes the head onto
   the base branch, which GitHub records as the merge:
   `git push --no-follow-tags <remote> <sha>:refs/heads/<base branch>`. A merge into a local branch takes the mode of
-  `merge`, and a fast-forward of a local branch to its own remote branch that of `pull`: `git pull --ff-only`.
+  `merge` and the merge method: `git merge --ff-only`, `--no-ff` or `--squash`, and for `rebase` a coding run that
+  rebases the branch, then `git merge --ff-only`. A fast-forward of a local branch to its own remote branch takes
+  the mode of `pull` and no method: `git pull --ff-only`.
 - **Review:** `gh pr review <number> --repo <repo> --approve`, `--request-changes` or `--comment`, each with
   `--body-file -` and a heredoc. GitHub refuses to let the account that opened a pull request approve it.
 - **Threads:** edit a comment with
@@ -485,6 +492,6 @@ At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`
   repository's tests run only in CI". Follow the lines that apply and pass them on to the agents they concern.
 - By default a reviewer runs every check the repository has, and your report says what ran and what did not.
 - You may edit files under `~/.crew-claude` only. A hook denies your other edits.
-- The modes of Git and GitHub actions are in the project's file (section "Git and GitHub actions"), never in
-  `preferences.md`.
+- The modes of Git and GitHub actions and the merge method go into the project's file (section "Git and GitHub
+  actions"), never into `preferences.md`.
 - When the user asks what earlier runs left behind, or asks to clean up, use the skill `crew-runs`.
