@@ -88,6 +88,7 @@ HOST
 │     └─ .claude/skills/                   the skills the package ships
 ├─ ~/.crew-claude/memory/<context>/        preferences.md, notes/, runs.jsonl
 ├─ ~/.crew-claude/homes/<slug>/            private home of each project (caches, Tokensave index, GitHub token)
+├─ ~/.crew-claude/cache/                   caches that every project jail shares: npm/
 └─ ~/.crew-claude/wt/<slug>/               run directories: worktrees, research answers
 
 JAIL (one for each project; user `crew` with your host uid and gid)
@@ -103,9 +104,10 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   /home/crew/.claude              ← config/<context>/<slug>       rw  (the project's login)
   /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount)
   /home/crew/.crew-claude         ← memory/<context>              rw
+  /var/cache/crew-claude          ← cache                         rw
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
-       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, TOKENSAVE_STATE_DIR, TOKENSAVE_TELEMETRY=off,
+       CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, NPM_CONFIG_CACHE, TOKENSAVE_STATE_DIR, TOKENSAVE_TELEMETRY=off,
        TOKENSAVE_UPDATE_CHECK=disable, TERM and COLORTERM of your terminal,
        GIT_CONFIG_* setting gc.auto=0, maintenance.auto=false and the access to GitHub (below)
   never in env: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN
@@ -126,11 +128,11 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   of them refreshes the token, and a shared file would let one jail swap the account under the others. Binding a
   project to another context switches to that context's directory for the project. The maintain session has its
   own directory, `config/<context>/maintain/`.
-- **State that outlasts a version.** A new version finds every project's login, session history, binding, memory,
-  home and runs where the last one left them. So these stay fixed: the paths above under `~/.crew-claude` (except
-  `shared/` and `build/`), the slug, the container name, the jail's `CLAUDE_CONFIG_DIR`, and the working directory
-  of each jail, from which Claude Code names a project's session directory. A version that changes one of them
-  copies the data to the new place, leaves the old place as it was, and reads it for projects that start later,
+- **State that outlasts a version.** A new version finds every project's login, session history, binding, memory, home
+  and runs where the last one left them. So these stay fixed: the paths above under `~/.crew-claude` (except
+  `shared/`, `build/` and `cache/`), the slug, the container name, the jail's `CLAUDE_CONFIG_DIR`, and the working
+  directory of each jail, from which Claude Code names a project's session directory. A version that changes one of
+  them copies the data to the new place, leaves the old place as it was, and reads it for projects that start later,
   until you say that it may stop. `tests/test_state_layout.py` pins them.
 - **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
   the guard hook (`hooks/`), the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank
@@ -152,6 +154,14 @@ JAIL (one for each project; user `crew` with your host uid and gid)
 - **Directory mount for rendered files.** `etc/` is mounted as a directory. A single-file bind mount keeps serving
   the old file after the file is replaced, so running jails would miss changes. The launcher replaces rendered files
   one by one and never the directory.
+- **Shared cache.** Every project jail, of every context, mounts `cache/` at `/var/cache/crew-claude`, and npm keeps
+  its cache there (`NPM_CONFIG_CACHE`). npm's cache is made for concurrent use [cacache], so jails that run at the
+  same time share it. Gradle keeps its user home in the jail's home (`~/.gradle`), one per project, which outlasts the
+  session. Gradle's file locks protect a shared user home only when the Gradle processes can talk to each other, which
+  is usually not the case across containers [gradle-cache]: a process keeps the lock of a cache it used until another
+  asks for it over UDP on the loopback interface [gradle-lock], and every jail has a loopback of its own. A build in
+  one jail would wait for the idle daemon of another and fail with `Timeout waiting to lock`. The daemon registry of a
+  shared user home would also list daemons at loopback addresses that another jail cannot reach.
 - **Same-path mounts.** `<project>` and `~/.crew-claude/wt/<slug>` are mounted at their real host paths, so
   worktree paths work on the host and in the jail.
 - **Git data [D18].** The jail works on the repository itself. Host Git runs commands that the repository names
@@ -591,6 +601,10 @@ reads on a pull request approves nothing.
   one of them lists appear for all, with their schemas in each context. The denial goes by name: a tool that writes
   and that a new Tokensave version adds is offered until it is denied. A test compares the list with the pinned
   version's tools that are not marked read-only, and relies on those marks.
+- **A jail writes into the cache that other projects read.** Every project jail, of every context, can change npm's
+  shared cache. npm checks a package against the integrity that a lockfile records, and `npx` runs the packages it
+  installed under the cache (`_npx/`) without such a check, so a hostile repository can plant code that `npx` runs in
+  another project's jail. Deleting `~/.crew-claude/cache/` while no jail runs empties it.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
   others, among them a line that has `crew-lead` open pull requests or post comments unasked.
 - **A repository can keep your habits from loading [D21].** `claudeMdExcludes` in its `.claude/settings.json` covers
@@ -676,6 +690,11 @@ reads on a pull request approves nothing.
 - [events] Events that trigger workflows:
   https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
 - [tokensave] Tokensave: https://github.com/aovestdipaperino/tokensave
+- [cacache] npm's cache library: https://github.com/npm/cacache
+- [gradle-cache] Gradle, concurrent access to the dependency cache:
+  https://docs.gradle.org/current/userguide/dependency_caching.html
+- [gradle-lock] Gradle, a cache lock held until another process asks:
+  https://github.com/gradle/gradle/blob/master/platforms/core-execution/persistent-cache/src/main/java/org/gradle/cache/internal/LockOnDemandCrossProcessCacheAccess.java
 - [R1] Gloaguen et al., "Evaluating AGENTS.md", 2026: https://arxiv.org/abs/2602.11988
 - [R5] Kim et al., "Correlated Errors in Large Language Models", ICML 2025: https://arxiv.org/abs/2506.07962
 - [R6] Panickssery, Bowman, Feng, "LLM Evaluators Recognize and Favor Their Own Generations", 2024: https://arxiv.org/abs/2404.13076

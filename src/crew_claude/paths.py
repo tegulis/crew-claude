@@ -68,6 +68,11 @@ class Home:
     def worktrees(self, slug: str) -> Path:
         return self.root / "wt" / slug
 
+    @property
+    def cache(self) -> Path:
+        """The caches that every project jail shares."""
+        return self.root / "cache"
+
 
 def slug_for(project: Path) -> str:
     """`<dir name>-<first 8 hex digits of the SHA-256 of the path>`, safe as part of a container name."""

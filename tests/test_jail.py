@@ -57,6 +57,7 @@ def test_project_jail_has_the_mounts_of_the_design(home, project):
         "/home/crew/.claude": (str(home.config("company", slug)), False),
         "/etc/claude-code": (str(home.etc("company")), True),
         "/home/crew/.crew-claude": (str(home.memory("company")), False),
+        "/var/cache/crew-claude": (str(home.cache), False),
     }
 
 
@@ -92,6 +93,7 @@ def test_project_jail_environment(home, project):
         "CREW_SLUG": slug,
         "CREW_WT_DIR": str(home.worktrees(slug)),
         "TOKENSAVE_STATE_DIR": "/home/crew/.tokensave-state",
+        "NPM_CONFIG_CACHE": "/var/cache/crew-claude/npm",
         "GIT_CONFIG_COUNT": "6",
         "GIT_CONFIG_KEY_0": "gc.auto",
         "GIT_CONFIG_VALUE_0": "0",
@@ -308,9 +310,18 @@ def test_prepare_creates_what_docker_would_create_as_root(home, project):
     assert (memory / "preferences.md").read_text() == ""
     assert (memory / "runs.jsonl").is_file() and (memory / "notes").is_dir()
     assert (home.jail_home(slug) / ".claude").is_dir() and (home.jail_home(slug) / ".crew-claude").is_dir()
+    assert (home.cache / "npm").is_dir()
     for name in (slug, MAINTAIN_CONFIG):
         assert home.config("company", name).stat().st_mode & 0o777 == 0o700
     assert not home.worktrees(MAINTAIN_CONFIG).exists() and not home.jail_home(MAINTAIN_CONFIG).exists()
+
+
+def test_projects_of_every_context_share_the_cache(home, project, tmp_path):
+    other = tmp_path / "code" / "web"
+    other.mkdir()
+    first = mounts(build(home, project, context="company").argv())["/var/cache/crew-claude"]
+    second = mounts(build(home, other, context="personal").argv())["/var/cache/crew-claude"]
+    assert first == second == (str(home.cache), False)
 
 
 def test_prepare_keeps_existing_memory(home):

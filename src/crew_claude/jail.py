@@ -20,6 +20,9 @@ STATE = f"{JAIL_HOME}/.crew-claude"
 """The memory of the context in a project jail, and the user's state in a maintain jail."""
 ETC = "/etc/claude-code"
 TOKENSAVE_STATE = f"{JAIL_HOME}/.tokensave-state"
+CACHE = "/var/cache/crew-claude"
+SHARED_CACHES = {"NPM_CONFIG_CACHE": f"{CACHE}/npm"}
+"""The tools that keep their cache in the shared one (SPEC §3). Gradle keeps its own in the project's home."""
 
 GIT_SETTINGS = (
     # Housekeeping would fail on the read-only records of the user's worktrees. The host's Git does it.
@@ -144,12 +147,14 @@ def project_jail(
         Mount(home.jail_home(slug), JAIL_HOME),
         *_account_mounts(home, context, slug),
         Mount(home.memory(context), STATE),
+        Mount(home.cache, CACHE),
     ]
 
     env = _base_env(context, host) | {
         "CREW_SLUG": slug,
         "CREW_WT_DIR": str(worktrees),
         "TOKENSAVE_STATE_DIR": TOKENSAVE_STATE,
+        **SHARED_CACHES,
         **_git_settings(GIT_SETTINGS),
     }
     if host.git_name:
@@ -213,6 +218,8 @@ def prepare(home: Home, context: str, name: str) -> None:
         (memory / file).touch()
     if name != MAINTAIN_CONFIG:
         home.worktrees(name).mkdir(parents=True, exist_ok=True)
+        for cache in SHARED_CACHES.values():
+            (home.cache / Path(cache).relative_to(CACHE)).mkdir(parents=True, exist_ok=True)
         jail_home = home.jail_home(name)
         for mount_point in (CONFIG, STATE):
             (jail_home / Path(mount_point).relative_to(JAIL_HOME)).mkdir(parents=True, exist_ok=True)

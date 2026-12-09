@@ -66,8 +66,8 @@ HTTPS in the jail. A remote that uses an SSH host alias is not set up.
 
 ## State
 
-Logins, context files, memory, the worktrees of runs and the private home of each project are under `~/.crew-claude`,
-or under the directory `CREW_CLAUDE_HOME` names. SPEC §3 has the layout.
+Logins, context files, memory, the worktrees of runs, the private home of each project and the npm cache that all
+projects share are under `~/.crew-claude`, or under the directory `CREW_CLAUDE_HOME` names. SPEC §3 has the layout.
 
 ## Risks
 
