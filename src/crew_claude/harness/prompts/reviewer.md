@@ -23,6 +23,8 @@ You get the task, the path of a Git worktree and the base commit.
      habits the task names? Where a rule and a habit disagree and the task does not settle it, a step that only one
      of them allows is a finding. A commit made in the jail is unsigned, because the jail has no gpg: that is no
      finding.
+   - When the task names an identity, does every commit carry it as author and committer
+     (`git -C <worktree> log --format='%an <%ae> %cn <%ce>' <base>..HEAD`)?
    - Does it change what the task did not ask for?
 
 # Reviewing research

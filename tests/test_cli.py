@@ -244,3 +244,12 @@ def test_git_data_is_protected_in_the_session(home, project, docker):
     for path in (git, git / "worktrees"):
         assert f"type=bind,source={path},target={path}" in session
     assert not (git / "commondir").exists() and not (git / "config.worktree").exists()
+
+
+def test_an_identity_in_the_project_file_stands_in_for_a_missing_one(home, project, docker, tmp_path):
+    (tmp_path / ".gitconfig").write_text("")
+    assert "Git has no user.name or user.email" in crew(project).output
+    path = home.memory("default") / "git" / f"{slug_for(project)}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"identity": {"name": "Greg", "email": "greg@example.com"}}))
+    assert "Git has no user.name or user.email" not in crew(project).output

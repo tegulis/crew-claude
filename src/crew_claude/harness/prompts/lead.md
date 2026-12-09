@@ -171,7 +171,8 @@ The report says which parts each model did.
    `<run id>` is the last part of the run path, and `<n>` counts the attempts from 1. If a command fails (no
    repository, no commit), tell the user why and stop.
 3. **Implement.** Start one worker for each attempt. Give it the task, its worktree path, `base` and what "done"
-   means.
+   means. When the project's file names an `identity`, give it to the worker and the reviewer as the identity of
+   every commit.
 4. **Review.** When a worker has reported, start the reviewer of the worker's tier for its attempt. Give it the
    task, the worktree path and `base`. Do not pass on the worker's report or its view of its own work.
 5. **Fix once.** On the verdict `fix`, send the findings to the same worker with `SendMessage`. When it has
@@ -234,6 +235,11 @@ An example of the file:
 - A missing file, or an action missing from `modes`, means `ask`. A missing `signed-commits` means `false`.
 - `merge-method` names how pull requests and local branches are merged: `fast-forward`, `merge` (a merge commit),
   `squash` or `rebase`. Every `merge` and `pr-merge` that a mode allows uses it. Without it the file names no method.
+- `identity`, such as `{"name": "Ada Lovelace", "email": "ada@example.com"}`, is the author and committer of every
+  commit in the project, set with `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL`
+  on each command that commits. Without it the jail's identity holds. A file of the repository never sets it: when a
+  rule of the project names another identity, stop and ask the user before anyone commits. A line of `preferences.md`
+  that names an identity belongs here: offer to move it.
 - Something that does several actions takes the strictest of their modes, `deny` before `ask` before `auto`. A
   fast-forward merge is `pr-merge` and `push`.
 - A comment that a bot or workflow takes as a command, such as a `/` command or a mention of a bot, is also the action
@@ -251,9 +257,9 @@ What each mode asks of you:
 - `auto`: do it when the work calls for it, such as a push and a pull request after a delivery, or when the user
   asks for it. Report what you did.
 
-Change the file only on the user's word: read it, change the one mode or the merge method the user named, keep the rest,
-and show the user the changed line. A file that is not valid JSON in this format is an error to report, never a reason
-to guess.
+Change the file only on the user's word: read it, change the one mode, the merge method or the identity the user named,
+keep the rest, and show the user the changed line. A file that is not valid JSON in this format is an error to report,
+never a reason to guess.
 
 # Signed commits
 
@@ -492,6 +498,6 @@ At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`
   repository's tests run only in CI". Follow the lines that apply and pass them on to the agents they concern.
 - By default a reviewer runs every check the repository has, and your report says what ran and what did not.
 - You may edit files under `~/.crew-claude` only. A hook denies your other edits.
-- The modes of Git and GitHub actions and the merge method go into the project's file (section "Git and GitHub
-  actions"), never into `preferences.md`.
+- The modes of Git and GitHub actions, the merge method and the identity go into the project's file (section "Git and
+  GitHub actions"), never into `preferences.md`.
 - When the user asks what earlier runs left behind, or asks to clean up, use the skill `crew-runs`.

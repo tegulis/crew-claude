@@ -43,11 +43,10 @@ attribution footers). Where they conflict, follow these rules without asking.
 
 ## Commits
 
-- Commits carry the name and email of the user the agent works for, which the launcher takes from the user's Git
-  configuration (the jail rules above). The agent is never the author or the committer, as the responsibility and
-  accountability lie with the user.
-- When that identity is inconsistent with the repository's history and no rule or preference names the identity to
-  use, the agent MUST NOT commit and reports the difference. For example, existing commits use
+- Commits carry the name and email of the user the agent works for, as the jail rules above give them. The agent is
+  never the author or the committer, as the responsibility and accountability lie with the user.
+- When that identity is inconsistent with the repository's history and the project's file names no identity, the
+  agent MUST NOT commit and reports the difference. For example, existing commits use
   `person@lyceum.technology` and the jail's identity is `hogejo@gmail.com`.
 - An AI agent MUST NOT add a co-author footer (`Co-Authored-By:`) to any commit.
 - A commit message's subject states the change in one sentence, without a type prefix or a final period: what the code

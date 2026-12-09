@@ -62,6 +62,9 @@ managed settings, skills and a guard hook.
   `pr-merge` is `auto`. A fast-forward pull of a branch's own remote branch takes no method.
 - **[D35]** The guard hook refuses a Bash command that names `git` or `gh` and that it cannot read, for every agent
   and whatever the modes, and its refusal says how to write the command so that it can (§6.6).
+- **[D36]** A project's file can name the Git identity of its commits, which agents then set on each command. It
+  changes only on your word, and a repository's rule never sets it: when one names another identity, `crew-lead`
+  asks you before anyone commits.
 
 ## 1. Goal
 
@@ -202,9 +205,10 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   missing, as Git would, and leaves them. Automatic `gc` and maintenance are off in the jail, because they fail
   on the read-only records; host Git does them. A symbolic link in place of `.git`, or of its `config`, `hooks`,
   `commondir`, `config.worktree`, `worktrees` or `modules`, stops the launch.
-- **Git identity.** The launcher reads your effective `user.name` and `user.email` for the repository and sets the
-  `GIT_*` variables. When one is missing, it warns at start, and `git commit` fails in the jail. `crew-lead` asks
-  you for no identity: it tells you to set both on the host and to start the jail again.
+- **Git identity [D36].** The launcher reads your effective `user.name` and `user.email` for the repository and sets
+  the `GIT_*` variables. When one is missing and the project's file names no `identity` (§6.6), it warns at start,
+  and `git commit` fails in the jail; `crew-lead` then tells you to set both on the host and to start the jail
+  again.
 - **GitHub [D22].** The image has Git and `gh`. The jail gets no credential of the host: you log `gh` in once per
   project, and it stores the token in the jail's home. `GIT_CONFIG_*` makes `gh auth git-credential` the only
   credential helper for `https://github.com`, in place of any that `.git/config` names, and has Git use HTTPS for
@@ -579,6 +583,10 @@ these actions.
 
   A missing file or action means `ask`, a missing `signed-commits` means `false`, and a missing `merge-method` names
   no method.
+- **Identity [D36].** `"identity": {"name": "...", "email": "..."}` is the author and committer of every commit in the
+  project. Agents set it with `GIT_AUTHOR_*` and `GIT_COMMITTER_*` on each command that commits, and `crew-lead`
+  passes it to workers and reviewers; nobody writes it into Git's configuration in the jail. Without it the jail's
+  identity holds. A rule of the repository that names another identity is raised before anyone commits [D32].
 - **Several actions at once.** A command that does several actions takes the strictest of their modes. A
   fast-forward merge of a pull request pushes onto its base branch and is `pr-merge` and `push`.
 - **Rules and habits [D32].** A rule of the project that disagrees with a mode or a line of `preferences.md`, such

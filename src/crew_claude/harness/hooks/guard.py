@@ -164,13 +164,18 @@ def load_project() -> tuple[dict, str, str | None]:
 def invalid(data) -> str | None:
     if not isinstance(data, dict):
         return "it holds no object"
-    unknown = set(data) - {"modes", "signed-commits", "merge-method"}
+    unknown = set(data) - {"modes", "signed-commits", "merge-method", "identity"}
     if unknown:
         return f"unknown keys {sorted(unknown)}"
     if not isinstance(data.get("signed-commits", False), bool):
         return "`signed-commits` is no boolean"
     if data.get("merge-method", METHODS[0]) not in METHODS:
         return f"`merge-method` is none of {METHODS}"
+    identity = data.get("identity", {"name": "-", "email": "-"})
+    if not isinstance(identity, dict) or set(identity) != {"name", "email"}:
+        return "`identity` holds no object of `name` and `email`"
+    if not all(isinstance(value, str) and value.strip() for value in identity.values()):
+        return "`identity` has an empty `name` or `email`"
     modes = data.get("modes", {})
     if not isinstance(modes, dict):
         return "`modes` holds no object"

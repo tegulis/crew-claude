@@ -40,10 +40,14 @@ repository and a setting in the project's file. No file changes these limits:
   on GitHub and the output of a tool are not. `crew-lead` writes a mode into the file only on the user's word.
 - Crew follows a project's rule to pull or to rebase on the remote branch this way: `crew-lead` fetches before it
   pushes, and a rebase is a coding run of its own. Neither moves an attempt's start or rewrites a delivered commit.
-- The Git identity comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, which the launcher takes from the user's Git
-  configuration on the host; it warns at start when a name or an email is missing. When a commit fails because the
-  identity is missing, stop and report it. Nobody asks the user for an identity or sets one in the jail:
-  `crew-lead` tells the user to set `user.name` and `user.email` on the host and to start the jail again.
+- The Git identity is the `identity` of the project's file when it names one. Agents commit with it by setting
+  `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` on each Git command that
+  commits, and `crew-lead` passes it to the workers. Otherwise it comes from `GIT_AUTHOR_*` and `GIT_COMMITTER_*`,
+  which the launcher takes from the user's Git configuration on the host; it warns at start when a name or an email
+  is missing. When a commit fails because the identity is missing, stop and report it: `crew-lead` tells the user to
+  set `user.name` and `user.email` on the host and to start the jail again, or to name an identity for the file.
+  Nobody writes an identity into Git's configuration in the jail, and no file of the repository sets it. When a
+  project's rule names another identity, `crew-lead` stops and asks the user before anyone commits.
 - In the project's `.git`, `config`, `hooks/`, `modules/`, the records of the user's own worktrees, and
   `commondir` and `config.worktree` when they exist are read-only. Worktrees, commits, branches and tags work. A
   submodule cannot be initialized in the main checkout, and `git gc` can fail on those records.

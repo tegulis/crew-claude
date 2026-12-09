@@ -447,9 +447,15 @@ def test_the_modes_of_another_project_do_not_apply(run, repo):
     assert "`push`" in bash(run, "git push origin main", repo, repo="api-12345678")
 
 
+def test_a_file_with_an_identity_is_valid(run, repo):
+    modes(run, {"identity": {"name": "Ada Lovelace", "email": "ada@example.com"}, "modes": {"push": "deny"}})
+    assert "sets `push` to `deny`" in bash(run, "git push origin main", repo)
+
+
 @pytest.mark.parametrize(
     "data", ["{", "[]", {"modes": {"fetch": "deny"}}, {"modes": {"push": "never"}}, {"mode": {}}, {"signed-commits": 1},
-     {"merge-method": "ff"}]
+     {"merge-method": "ff"}, {"identity": "Greg"}, {"identity": {"name": "Greg"}},
+     {"identity": {"name": "", "email": "g@x"}}],
 )
 def test_a_broken_file_denies_every_action(run, repo, data):
     modes(run, data)

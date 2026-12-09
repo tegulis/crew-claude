@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -70,7 +71,7 @@ def _project(home: Home, project: Path, requested: str | None, shell: bool) -> i
     host = jail.Host.probe(project)
     renew = f"Log in with `crew-claude --login {project}` or with /login in the session."
     _warn(login.status(home, name, slug, tag, host, f"the project {project} in the context '{name}'", renew))
-    if not host.git_name or not host.git_email:
+    if (not host.git_name or not host.git_email) and not _names_identity(home, name, host.github or slug):
         _warn(f"Git has no user.name or user.email for {project}, so commits in the jail will fail until you set them.")
     built = jail.project_jail(home, name, project, slug, tag, host, SHELL if shell else LEAD)
     repository.prepare(project)
@@ -114,6 +115,15 @@ def _choose(home: Home, purpose: str) -> str:
 def _run(built: jail.Jail) -> int:
     tty = sys.stdin.isatty() and sys.stdout.isatty()
     return subprocess.run(built.argv(tty=tty)).returncode
+
+
+def _names_identity(home: Home, context: str, key: str) -> bool:
+    """Whether the project's file of SPEC §6.6 names the identity that agents commit with."""
+    try:
+        data = json.loads((home.memory(context) / "git" / f"{key}.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and isinstance(data.get("identity"), dict)
 
 
 def _warn(message: str | None) -> None:
