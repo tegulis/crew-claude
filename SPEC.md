@@ -515,15 +515,16 @@ Research has the same shape without Git. The attempt directory holds the worker'
 a URL and the date of its source, and the worker's own estimates are marked as estimates. The reviewer opens the
 sources. `crew-lead` changes no answer itself, because anything it added would be unreviewed. An answer that is not
 approved after the fix round is reported as not approved, with the open findings. With two attempts, the judge picks
-one or reports the disagreement. The line in `runs.jsonl` is that of §6.2, step 8. The run directory stays until you ask
-`crew-lead` to remove it.
+one or reports the disagreement. The line in `runs.jsonl` is that of §6.2, step 8. The run directory stays until you
+ask `crew-lead` to remove it.
 
 ### 6.4 Habits are preferences
 
 "Branches here are named `feat/<task>`", "this repository's tests run only in CI, don't run them locally" and "ask
 me before creating the branch" are plain lines in `preferences.md`. `crew-lead` follows these habits and passes them
-on. The modes of §6.6 are no habits and have a file of their own. By default the reviewer runs whatever checks the
-repository has, and the summary says what ran and what did not.
+on. The modes, `signed-commits`, the merge method and the identity of §6.6 are no habits: they are in the project's
+file. By default the reviewer runs whatever checks the repository has, and the summary says what ran and what did
+not.
 
 ### 6.5 Pull request comments **[D22]**
 
@@ -578,7 +579,8 @@ these actions.
   name never meet. An example:
 
   ```json
-  {"modes": {"push-new": "auto", "pr-open": "auto", "comment": "auto", "pr-merge": "deny"}, "signed-commits": true, "merge-method": "fast-forward"}
+  {"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"},
+   "signed-commits": true, "merge-method": "fast-forward"}
   ```
 
   A missing file or action means `ask`, a missing `signed-commits` means `false`, and a missing `merge-method` names

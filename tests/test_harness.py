@@ -117,7 +117,7 @@ def test_the_lead_and_the_spec_list_the_same_actions():
 def test_the_example_of_the_modes_file_is_valid():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     actions = action_table(prompt, "# Git and GitHub actions\n")
-    example = json.loads(re.search(r"```json\n(\{\"modes\".*)\n```", prompt).group(1))
+    example = json.loads(re.search(r"```json\n(\{\"modes\".*?)\n```", prompt, re.DOTALL).group(1))
     assert set(example) == {"modes", "signed-commits", "merge-method"}
     assert set(example["modes"]) <= set(actions)
     assert set(example["modes"].values()) == {"auto", "deny"}

@@ -56,7 +56,8 @@ comment, a pull, a merge or a rewrite of your branches, has a mode for the proje
 `~/.crew-claude/memory/<context>/git/<owner>/<repo>.json`, shared by the checkouts of a GitHub repository:
 
 ```json
-{"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"}, "signed-commits": true, "merge-method": "fast-forward"}
+{"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"},
+ "signed-commits": true, "merge-method": "fast-forward"}
 ```
 
 `merge-method` (`fast-forward`, `merge`, `squash` or `rebase`) names how pull requests and local branches are merged,

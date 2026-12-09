@@ -229,7 +229,8 @@ Work on a run's worktrees and `crew-tmp/...` branches, and creating a branch or 
 An example of the file:
 
 ```json
-{"modes": {"push-new": "auto", "pr-open": "auto", "comment": "auto", "pr-merge": "deny"}, "signed-commits": true, "merge-method": "fast-forward"}
+{"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"},
+ "signed-commits": true, "merge-method": "fast-forward"}
 ```
 
 - A missing file, or an action missing from `modes`, means `ask`. A missing `signed-commits` means `false`.
