@@ -367,6 +367,10 @@ def test_every_merge_outside_a_scratch_branch_has_a_method(repo, tmp_path):
         ("cat x | bash -n && git log --oneline | while read -r h s; do echo \"$h\"; done", set()),
         ("git log --format='%H %s' -- 'src/*.py' > /tmp/log 2>&1 && git diff | head", set()),
         ("echo 'git push' # git push origin main\ngit status", set()),
+        ("git commit -m \"Log $$'s state, ${x:-$$} and $((1 + $$))\" && echo $${y $$'x'", set()),
+        ("echo \"$${b}\" $${c && git push origin main", {"push"}),
+        ("git commit -m \"$$(gh pr merge 3)\"", set()),
+        ("cat <<EOF\n$${\nEOF\ngit status", set()),
     ],
 )
 def test_the_forms_the_hook_reads(repo, command, expected):

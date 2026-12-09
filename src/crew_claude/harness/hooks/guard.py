@@ -274,6 +274,9 @@ class Lexer:
                     raise Unreadable("unclosed")
                 self.add(text[self.pos + 1 : end], quoted=True)
                 self.pos = end + 1
+            elif text.startswith("$$", self.pos):
+                self.add("$$")  # the shell's process ID, never the start of `$'` or `${`
+                self.pos += 2
             elif text.startswith("$'", self.pos):
                 self.pos = self.ansi_c(self.pos + 2)
             elif char == '"' or text.startswith('$"', self.pos):
@@ -380,6 +383,9 @@ class Lexer:
                 if following != "\n":
                     self.add(following if following in '$`"\\' else "\\" + following)
                 pos += 2
+            elif text.startswith("$$", pos):
+                self.add("$$")
+                pos += 2
             elif char in "`$" and self.substitution(pos):
                 end = self.expansion(pos)
                 self.add(text[pos:end])
@@ -435,7 +441,7 @@ class Lexer:
             char = text[pos]
             if char == "}":
                 return pos + 1
-            if char == "\\":
+            if char == "\\" or text.startswith("$$", pos):
                 pos += 2
             elif char in "`$" and self.substitution(pos):
                 pos = self.expansion(pos)
@@ -453,6 +459,9 @@ class Lexer:
         text, depth = self.text, 0
         while pos < len(text):
             char = text[pos]
+            if text.startswith("$$", pos):
+                pos += 2
+                continue
             if char in "`$" and self.substitution(pos):
                 pos = self.expansion(pos)
                 continue
@@ -485,7 +494,7 @@ class Lexer:
         """The commands of the substitutions in the text, read as a here-document body that Bash expands."""
         text = self.text
         while self.pos < len(text):
-            if text[self.pos] == "\\":
+            if text[self.pos] == "\\" or text.startswith("$$", self.pos):
                 self.pos += 2
             elif text[self.pos] in "`$" and self.substitution(self.pos):
                 self.pos = self.expansion(self.pos)
