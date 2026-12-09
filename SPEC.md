@@ -249,10 +249,14 @@ needed on the host.
   asked for Fable. A `fallbackModel` chain in settings takes over when a model is overloaded or unavailable, and the
   agent's report then opens with a line that says it switched [api-errors]; the transcript held no mark.
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
-  ripgrep, jq, build tools, Python, uv, Node, Claude Code of at least 2.1.321 (the first with Fable 5.2 [fable]),
-  Tokensave and Go **[D16]**. The Docker daemon builds it, whichever buildx builder is selected, so the image is in
-  the daemon's store. Auto-update is off. The image creates the user `crew` with your uid and gid and records them in
-  a label, so it is built on your machine, and built again for another user.
+  ripgrep, fd, jq, sqlite3, ImageMagick, Pillow, ffmpeg, Xvfb (`xvfb-run`), build tools, Python, uv, Node, Claude
+  Code of at least 2.1.321 (the first with Fable 5.2 [fable]), Tokensave and Go **[D16]**. The Docker daemon builds
+  it, whichever buildx builder is selected, so the image is in the daemon's store. Auto-update is off. The image
+  creates the user `crew` with your uid and gid and records them in a label, so it is built on your machine, and
+  built again for another user.
+- **Layers.** The layers go from the one that changes least to the one that changes most: Debian packages, Go,
+  Node, uv, Tokensave, Claude Code, then the jail user. A new Claude Code rebuilds only its own layer and the user's.
+  Running jails share the layers, so the image's size costs disk and build time only.
 - **Pins.** The Dockerfile names a version of Claude Code, Tokensave and Go, and takes Node and uv from images tagged
   with their version. The Debian base has the moving tag `trixie-slim`, and its packages, `gh` and Git among them,
   come in the versions Debian serves at build time. No image is pinned by digest. The build checks the Tokensave and

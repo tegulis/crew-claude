@@ -1,54 +1,67 @@
 # The jail image of crew-claude (SPEC §4). Every pin is here, and a changed pin means a new crew-claude version.
+# The layers are in the order of SPEC §4. Each ARG stands before the first layer that uses it, because a changed ARG
+# rebuilds every later layer.
 FROM node:24.23.0-trixie-slim AS node
 FROM ghcr.io/astral-sh/uv:0.13.12 AS uv
 
 FROM debian:trixie-slim
 
-ARG CLAUDE_CODE_VERSION=2.1.332
-ARG TOKENSAVE_VERSION=7.18.0
-ARG TOKENSAVE_SHA256_AMD64=aa44208157c0e05109829e8b4b1121a70024c6d4cabe653fd59036a668cdbce7
-ARG TOKENSAVE_SHA256_ARM64=8d7b696761ea353e5a38b51d10870a4373c0d0fba0f4827fe4a33f61cceb722d
+# Debian names fd `fdfind`.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl fd-find ffmpeg gh git imagemagick jq less openssh-client pkg-config \
+        procps python3 python3-pil python3-pip python3-venv ripgrep sqlite3 unzip xauth xvfb xz-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s /usr/bin/fdfind /usr/local/bin/fd
+
 ARG GO_VERSION=1.27.4
 ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
 ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
-# The launcher passes the uid and gid of the host user, so files written in the jail belong to that user.
-ARG UID=1000
-ARG GID=1000
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential ca-certificates curl gh git jq less openssh-client pkg-config procps \
-        python3 python3-pip python3-venv ripgrep unzip xz-utils \
-    && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) go_sum="$GO_SHA256_AMD64" ;; \
+        arm64) go_sum="$GO_SHA256_ARM64" ;; \
+        *) echo "crew-claude has no pins for the architecture $arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz"; \
+    echo "$go_sum  /tmp/go.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/go.tgz -C /usr/local; \
+    rm /tmp/go.tgz
 
 # Claude Code's npm package needs Node 22 or later, and Debian trixie ships Node 20.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-RUN npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
-    && npm cache clean --force
-
+ARG TOKENSAVE_VERSION=7.18.0
+ARG TOKENSAVE_SHA256_AMD64=aa44208157c0e05109829e8b4b1121a70024c6d4cabe653fd59036a668cdbce7
+ARG TOKENSAVE_SHA256_ARM64=8d7b696761ea353e5a38b51d10870a4373c0d0fba0f4827fe4a33f61cceb722d
 RUN set -eu; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
-        amd64) tokensave_arch=x86_64; tokensave_sum="$TOKENSAVE_SHA256_AMD64"; go_sum="$GO_SHA256_AMD64" ;; \
-        arm64) tokensave_arch=aarch64; tokensave_sum="$TOKENSAVE_SHA256_ARM64"; go_sum="$GO_SHA256_ARM64" ;; \
+        amd64) tokensave_arch=x86_64; tokensave_sum="$TOKENSAVE_SHA256_AMD64" ;; \
+        arm64) tokensave_arch=aarch64; tokensave_sum="$TOKENSAVE_SHA256_ARM64" ;; \
         *) echo "crew-claude has no pins for the architecture $arch" >&2; exit 1 ;; \
     esac; \
     release="https://github.com/aovestdipaperino/tokensave/releases/download/v${TOKENSAVE_VERSION}"; \
     curl -fsSL -o /tmp/tokensave.tgz "$release/tokensave-v${TOKENSAVE_VERSION}-${tokensave_arch}-linux.tar.gz"; \
     echo "$tokensave_sum  /tmp/tokensave.tgz" | sha256sum -c -; \
     tar -xzf /tmp/tokensave.tgz -C /usr/local/bin tokensave; \
-    curl -fsSL -o /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz"; \
-    echo "$go_sum  /tmp/go.tgz" | sha256sum -c -; \
-    tar -xzf /tmp/go.tgz -C /usr/local; \
-    rm /tmp/tokensave.tgz /tmp/go.tgz
+    rm /tmp/tokensave.tgz
+
+ARG CLAUDE_CODE_VERSION=2.1.332
+RUN npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+    && npm cache clean --force
 
 COPY --chmod=755 crew-enter /usr/local/bin/crew-enter
 
+# The launcher passes the uid and gid of the host user, so files written in the jail belong to that user.
+ARG UID=1000
+ARG GID=1000
 RUN groupadd --non-unique --gid "$GID" crew \
     && useradd --non-unique --uid "$UID" --gid "$GID" --create-home --shell /bin/bash crew
 USER crew

@@ -76,5 +76,20 @@ def test_build_context_pins_every_tool():
     # What `git push` over HTTPS and `gh pr create` need.
     installed = dockerfile.split("--no-install-recommends")[1].split("&&")[0].split()
     assert {"ca-certificates", "gh", "git"} <= set(installed)
+    # The tools agents asked for. `xvfb-run` needs xauth, which xvfb only recommends.
+    assert {"fd-find", "ffmpeg", "imagemagick", "python3-pil", "sqlite3", "xauth", "xvfb"} <= set(installed)
+    assert "ln -s /usr/bin/fdfind /usr/local/bin/fd" in dockerfile
     assert "USER crew" in dockerfile
     assert os.access(image.CONTEXT / "crew-enter", os.X_OK)
+
+
+LAYERS = ("apt-get install", "ARG GO_VERSION=", "COPY --from=node", "ARG TOKENSAVE_VERSION=", "ARG CLAUDE_CODE_VERSION=", "ARG UID=")
+
+
+def test_layers_go_from_the_least_to_the_most_often_changed():
+    """A changed ARG rebuilds every later layer, so each pin is declared just before its own layer (SPEC §4)."""
+    dockerfile = (image.CONTEXT / "Dockerfile").read_text()
+    places = [dockerfile.index(marker) for marker in LAYERS]
+    assert places == sorted(places)
+    claude_code = dockerfile[dockerfile.index("ARG CLAUDE_CODE_VERSION=") :]
+    assert claude_code.count("RUN ") == claude_code.split("ARG UID=")[1].count("RUN ") + 1
