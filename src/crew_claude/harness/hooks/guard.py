@@ -233,12 +233,7 @@ def scan(text: str) -> tuple[str, list[str]]:
             index = len(text) if end < 0 else end
             continue
         elif text.startswith("$(", index) and not text.startswith("$((", index):
-            depth, end = 0, index + 1
-            while end < len(text):
-                depth += {"(": 1, ")": -1}.get(text[end], 0)
-                if depth == 0:
-                    break
-                end += 1
+            end = closing(text, index + 2)
             substituted.append(text[index + 2 : end])
             kept.append(text[index : end + 1])
             index = end + 1
@@ -253,6 +248,36 @@ def scan(text: str) -> tuple[str, list[str]]:
         kept.append(char)
         index += 1
     return "".join(kept), substituted
+
+
+def closing(text: str, index: int) -> int:
+    """The index of the `)` that ends the `$(...)` whose command starts at `index`, or the length of `text`. Quotes,
+    escapes, backquotes and nested substitutions inside it are skipped."""
+    depth, quote = 0, ""
+    while index < len(text):
+        char = text[index]
+        if quote == "'":
+            quote = "" if char == "'" else quote
+        elif char == "\\":
+            index += 2
+            continue
+        elif text.startswith("$(", index):
+            index = closing(text, index + 2) + 1
+            continue
+        elif char == "`":
+            end = text.find("`", index + 1)
+            index = len(text) if end < 0 else end + 1
+            continue
+        elif char == '"' or (char == "'" and not quote):
+            quote = "" if quote else char
+        elif char == "(" and not quote:
+            depth += 1
+        elif char == ")" and not quote:
+            if not depth:
+                return index
+            depth -= 1
+        index += 1
+    return len(text)
 
 
 def simple(words: list[str], start: int) -> list[str]:
