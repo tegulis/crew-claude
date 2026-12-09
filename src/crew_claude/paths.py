@@ -1,8 +1,4 @@
-"""The state directory on the host and the slug of a project (SPEC §3 and §4).
-
-The places of lasting state and the slug never change without a migration ("State that outlasts a version" in
-SPEC §3). `tests/test_state_layout.py` pins them.
-"""
+"""The state directory on the host and the slug of a project (SPEC §3 and §4)."""
 
 from __future__ import annotations
 

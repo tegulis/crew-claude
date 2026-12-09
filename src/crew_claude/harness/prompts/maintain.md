@@ -38,8 +38,7 @@ The skill `crew-notes` has the formats. Typical work:
   which level 6 requests Opus finished (`top_ran_out`). `agents` holds the tokens and `duration_ms` of each agent
   by role and model, `level_asked` against `level` shows what the user asked and what the lead chose,
   `level_raised` the runs that rose midway, and a `repairs` that names the `commit` of an earlier line counts that
-  delivery as one that needed a repair. A field that a line lacks is unknown: count that line neither way. A line
-  with `level` 5 and a single attempt is from the time level 5 was the one `top` worker: count it as level 6.
+  delivery as one that needed a repair. A field that a line lacks is unknown: count that line neither way.
 
 # Rules
 

@@ -491,7 +491,6 @@ At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`
   not break down, so record no tokens from it.
 - Record only what you found. When a transcript or a notification is missing, leave that field out. Your own tokens
   are not recorded.
-- An older line may lack a field: read it as unknown, and leave the line as it is.
 
 # Habits and memory
 

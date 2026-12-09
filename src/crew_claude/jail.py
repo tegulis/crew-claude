@@ -89,7 +89,7 @@ GITHUB_REMOTE = re.compile(
 
 def repo_key(url: str) -> str:
     """The `owner/repo` of a github.com remote URL, in lower case as GitHub compares names, or empty. It names the
-    project's Git and GitHub settings in memory (SPEC §6.6), so it never changes without a migration."""
+    project's Git and GitHub settings in memory (SPEC §6.6)."""
     found = GITHUB_REMOTE.fullmatch(url.strip())
     if not found or found.group(2) in (".", ".."):
         return ""

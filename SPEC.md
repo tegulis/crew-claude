@@ -155,13 +155,6 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   of them refreshes the token, and a shared file would let one jail swap the account under the others. Binding a
   project to another context switches to that context's directory for the project. The maintain session has its
   own directory, `config/<context>/maintain/`.
-- **State that outlasts a version.** A new version finds every project's login, session history, binding, memory, home
-  and runs where the last one left them. So these stay fixed: the paths above under `~/.crew-claude` (except
-  `shared/`, `build/` and `cache/`), the slug, the name of a project's file of modes (§6.6), the container name, the
-  jail's `CLAUDE_CONFIG_DIR`, and the working directory of each jail, from which Claude Code names a project's
-  session directory. A version that changes one of them copies the data to the new place, leaves the old place as it
-  was, and reads it for projects that start later, until you say that it may stop. `tests/test_state_layout.py` pins
-  them.
 - **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
   the guard hook (`hooks/`), the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank
   above every user and project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot
@@ -499,9 +492,8 @@ level and the agents.
    block, so the lead counts each `message.id` once. The tokens and the model come from there. The lead's own use is
    not recorded. A figure that neither source gives is left out.
 
-   A reader takes a field that a line lacks as unknown, and older lines stay as they are. A line of `level` 5 with a
-   single attempt was written when level 5 was the one `top` worker, and counts as level 6. If something reusable came
-   up, write one note.
+   A reader takes a field that a line lacks as unknown. If something reusable came up, write
+   one note.
 9. **Pull request [D22].** `crew-lead` pushes the delivery branch and opens its pull request as the modes of
    `push-new` and `pr-open` say (§6.6): after the delivery with `auto`, on your word with `ask`, which the report
    asks for. It pushes a branch that still points to its reviewed commit, or holds those commits signed **[D30]**, as
@@ -816,11 +808,10 @@ these actions.
     comment, line comment or thread reply that you approve appears on its pull request, and a line comment or reply
     adds a review in the state `COMMENTED`. An action set to `deny` is not done when you ask for it, and an approved
     `ask` action leads to one offer to set it to `auto`.
-15. After an upgrade, each project is still logged in and lists its earlier sessions in `/resume`.
-16. A level 6 run that meets Fable's limit is finished by `frontier` agents on the same worktree. The report says
+15. A level 6 run that meets Fable's limit is finished by `frontier` agents on the same worktree. The report says
     which model did what, and `runs.jsonl` has `top_ran_out`. A safety switch or an availability fallback of a `top`
     agent leaves the run on Fable and `top_ran_out` false.
-17. A worker whose report opens with `Harder than it looked:` leads to new agents of a higher level from `base`. The
+16. A worker whose report opens with `Harder than it looked:` leads to new agents of a higher level from `base`. The
     stopped attempt is not reviewed, not delivered and recorded with the verdict `stopped`, and `runs.jsonl` has
     `level_raised` true. No run starts at level 6 without your word.
 

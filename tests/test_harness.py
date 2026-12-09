@@ -169,10 +169,8 @@ def test_a_recorded_run_shows_fix_rounds_and_the_pick_of_the_judge():
     assert "`picked` is the number of the attempt the judge picked, counted from 1 in the order of `attempts`" in lead
     assert "`null` when no judge ran or the judge rejected both" in lead
     assert "`picked` is `null` also when the judge reports a disagreement" in lead
-    assert "may lack a field: read it as unknown" in lead
     maintain = " ".join(files["prompts/maintain.md"].decode().split())
     assert "A field that a line lacks is unknown" in maintain
-    assert "A line with `level` 5 and a single attempt is from the time level 5 was the one `top` worker" in maintain
 
 
 def test_a_recorded_run_names_what_was_asked_and_what_each_agent_used():
