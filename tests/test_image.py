@@ -68,8 +68,10 @@ def test_root_is_refused(docker, monkeypatch):
 def test_build_context_pins_every_tool():
     dockerfile = (image.CONTEXT / "Dockerfile").read_text()
     assert "FROM debian:trixie-slim" in dockerfile
-    for pin in ("CLAUDE_CODE_VERSION=", "TOKENSAVE_VERSION=", "GO_VERSION=", "TOKENSAVE_SHA256_AMD64=", "GO_SHA256_ARM64="):
-        assert f"ARG {pin}" in dockerfile
+    for tool in ("CLAUDE_CODE", "TOKENSAVE", "GO", "TEMURIN"):
+        assert f"ARG {tool}_VERSION=" in dockerfile
+    for tool in ("TOKENSAVE", "GO", "TEMURIN"):
+        assert f"ARG {tool}_SHA256_AMD64=" in dockerfile and f"ARG {tool}_SHA256_ARM64=" in dockerfile
     major, minor, patch = (int(part) for part in dockerfile.split("CLAUDE_CODE_VERSION=")[1].split()[0].split("."))
     assert (major, minor, patch) >= (2, 1, 321)
     assert ":latest" not in dockerfile
@@ -79,11 +81,20 @@ def test_build_context_pins_every_tool():
     # The tools agents asked for. `xvfb-run` needs xauth, which xvfb only recommends.
     assert {"fd-find", "ffmpeg", "imagemagick", "python3-pil", "sqlite3", "xauth", "xvfb"} <= set(installed)
     assert "ln -s /usr/bin/fdfind /usr/local/bin/fd" in dockerfile
+    assert "ENV JAVA_HOME=/opt/java/temurin-25" in dockerfile and "/opt/java/temurin-25/bin:" in dockerfile
     assert "USER crew" in dockerfile
     assert os.access(image.CONTEXT / "crew-enter", os.X_OK)
 
 
-LAYERS = ("apt-get install", "ARG GO_VERSION=", "COPY --from=node", "ARG TOKENSAVE_VERSION=", "ARG CLAUDE_CODE_VERSION=", "ARG UID=")
+LAYERS = (
+    "apt-get install",
+    "ARG TEMURIN_VERSION=",
+    "ARG GO_VERSION=",
+    "COPY --from=node",
+    "ARG TOKENSAVE_VERSION=",
+    "ARG CLAUDE_CODE_VERSION=",
+    "ARG UID=",
+)
 
 
 def test_layers_go_from_the_least_to_the_most_often_changed():

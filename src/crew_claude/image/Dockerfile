@@ -14,6 +14,25 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd
 
+ARG TEMURIN_VERSION=25.0.5.1+2
+ARG TEMURIN_SHA256_AMD64=760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0
+ARG TEMURIN_SHA256_ARM64=c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984
+# Temurin's release tag and file name write the `+` of the version as `%2B` and `_`.
+RUN set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) temurin_arch=x64; temurin_sum="$TEMURIN_SHA256_AMD64" ;; \
+        arm64) temurin_arch=aarch64; temurin_sum="$TEMURIN_SHA256_ARM64" ;; \
+        *) echo "crew-claude has no pins for the architecture $arch" >&2; exit 1 ;; \
+    esac; \
+    release="https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${TEMURIN_VERSION%+*}%2B${TEMURIN_VERSION#*+}"; \
+    curl -fsSL -o /tmp/jdk.tgz "$release/OpenJDK25U-jdk_${temurin_arch}_linux_hotspot_${TEMURIN_VERSION%+*}_${TEMURIN_VERSION#*+}.tar.gz"; \
+    echo "$temurin_sum  /tmp/jdk.tgz" | sha256sum -c -; \
+    mkdir -p /opt/java/temurin-25; \
+    tar -xzf /tmp/jdk.tgz -C /opt/java/temurin-25 --strip-components=1; \
+    rm /tmp/jdk.tgz
+ENV JAVA_HOME=/opt/java/temurin-25
+
 ARG GO_VERSION=1.27.4
 ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
 ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
@@ -67,6 +86,6 @@ RUN groupadd --non-unique --gid "$GID" crew \
 USER crew
 # The mount points of a jail without a private home (login, maintain) belong to the jail user.
 RUN mkdir -p /home/crew/.claude /home/crew/.crew-claude
-ENV PATH=/home/crew/.local/bin:/home/crew/go/bin:/usr/local/go/bin:$PATH \
+ENV PATH=/home/crew/.local/bin:/home/crew/go/bin:/usr/local/go/bin:/opt/java/temurin-25/bin:$PATH \
     LANG=C.UTF-8
 WORKDIR /home/crew
