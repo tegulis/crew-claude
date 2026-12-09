@@ -4,8 +4,9 @@ A team of Claude Code agents that works on your projects, one Docker jail per pr
 `crew-lead` decides the effort, workers make the change in Git worktrees outside your checkout, a reviewer checks each
 attempt, and you get the results.
 
-[SPEC.md](SPEC.md) holds the design and its decisions. [AGENTS.md](AGENTS.md) holds the rules every agent follows, in
-this repository and in every jail.
+[SPEC.md](SPEC.md) holds the design and its decisions. [AGENTS.md](AGENTS.md) holds the rules for AI agents that
+work on this repository. A jail gets the base rules of
+[src/crew_claude/harness/rules.md](src/crew_claude/harness/rules.md) instead.
 
 ## Install
 

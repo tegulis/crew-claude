@@ -175,7 +175,7 @@ def test_the_lead_runs_on_the_frontier_tier_by_default(home):
 def test_claude_md_holds_jail_rules_then_the_rules(home):
     render(home, contexts.load(home, "default"))
     text = (home.etc("default") / "CLAUDE.md").read_text()
-    rules = harness.packaged_files()["AGENTS.md"].decode().strip()
+    rules = harness.packaged_files()["rules.md"].decode().strip()
     assert text.index("# Crew jail rules") < text.index(rules)
     assert "{{rules}}" not in text
     # An import here would wait for the approval of external imports. `crew-enter` imports from user scope.

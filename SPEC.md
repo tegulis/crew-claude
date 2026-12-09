@@ -14,11 +14,12 @@ managed settings, skills and a guard hook.
 - **[D6]** Sessions run in `bypassPermissions` mode.
 - **[D7]** `crew-lead` makes the worktrees, without Claude Code's worktree isolation.
 - **[D8]** Claude Code's auto memory is off.
-- **[D9]** Every session loads the rules for AI agents in full.
+- **[D9]** Every session loads the base rules for AI agents in full.
 - **[D12]** The project, its command and its state directory are named `crew-claude`.
 - **[D13]** Agents and skills live in the managed scope.
 - **[D14]** A repository adds MCP servers and nothing else.
-- **[D15]** The rules for AI agents are the package's `AGENTS.md`.
+- **[D15]** The base rules for AI agents in a jail are the harness's `rules.md`. This repository's `AGENTS.md` holds
+  the rules for work on crew-claude and stays out of the jails.
 - **[D16]** The image carries Go.
 - **[D17]** A jail uses the Tokensave index that a checkout already has.
 - **[D18]** A jail works on the repository itself, with no clone, and gets read-only the existing files of `.git` that
@@ -82,7 +83,7 @@ HOST
 │                                          maintain session
 ├─ ~/.crew-claude/contexts/<context>.json  yours: model per tier, effort per role, extra settings
 ├─ ~/.crew-claude/projects/<slug>          one line: the project's context
-├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, AGENTS.md,
+├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, rules.md,
 │                                          managed-settings.json, hooks/, skills/,
 │                                          prompts/{lead,maintain,worker,reviewer,judge}.md
 ├─ ~/.crew-claude/build/<context>/etc/     rendered by the launcher from the harness and the context file:
@@ -217,7 +218,7 @@ needed on the host.
   - each agent file in §5 is a prompt from `prompts/` plus the frontmatter for its role and tier;
   - `managed-settings.json` comes from the harness with the lead's model as `model`, and the context's
     `settings` are merged on top: objects merge key by key, lists are joined without duplicates, other values replace;
-  - `CLAUDE.md` is the harness file with `AGENTS.md` inserted (§7);
+  - `CLAUDE.md` is the harness file with `rules.md` inserted (§7);
   - `hooks/` and `skills/` are copied.
 
   The launcher renders before each start, and `crew-claude --maintain` renders when it exits. The launch stops if
@@ -521,15 +522,15 @@ reads on a pull request approves nothing.
 
 | Path in the jail | Content | Loaded |
 |---|---|---|
-| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then your rules for AI agents, in full **[D9]**: the package's `AGENTS.md` **[D15]** | Every session, including subagents |
+| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then the base rules for AI agents, in full **[D9]**: the harness's `rules.md` **[D15]** | Every session, including subagents |
 | `/etc/claude-code/.claude/skills/` | The skills the package ships **[D13]**: `crew-runs` (leftover runs) and `crew-notes` (memory formats) | On demand |
 | `~/.claude/rules/crew-preferences.md` | The import of `preferences.md`, a user-scope rule that `crew-enter` writes at each start of a project jail | Every project session, including subagents |
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
 | `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
 | `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push |
 
-- A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file, so the project's rules apply to the
-  project [memory].
+- A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory]. The project's rules and your
+  preferences come on top of the base rules and apply where they differ; the jail rules apply over all of them.
 - **Habits are imported from user scope [D19].** Claude Code loads such an import without asking. It loads one in
   the managed `CLAUDE.md` only after you approve external imports for the project, a dialog that defaults to No and
   covers the repository's imports too [memory]. The rule is a file of its own, so a `CLAUDE.md` in the config

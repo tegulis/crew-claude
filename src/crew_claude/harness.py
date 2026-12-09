@@ -13,21 +13,18 @@ from . import __version__
 from .paths import Home
 
 PACKAGED = Path(__file__).parent / "harness"
-RULES = "AGENTS.md"
+RULES = "rules.md"
+"""The base rules for AI agents in a jail, which the rendered `CLAUDE.md` holds after crew's jail rules."""
 STAMP = ".stamp"
 
 
 def packaged_files() -> dict[str, bytes]:
-    """The harness files by relative path, with the rules for AI agents among them."""
-    files = {
+    """The harness files by relative path."""
+    return {
         path.relative_to(PACKAGED).as_posix(): path.read_bytes()
         for path in sorted(PACKAGED.rglob("*"))
         if path.is_file() and "__pycache__" not in path.parts
     }
-    if RULES not in files:
-        # A wheel carries a copy of the rules. A source checkout has them in the repository root only.
-        files[RULES] = (PACKAGED.parents[2] / RULES).read_bytes()
-    return files
 
 
 def stamp_of(files: dict[str, bytes]) -> str:

@@ -18,7 +18,7 @@ def home(tmp_path):
 def test_packaged_harness_is_complete():
     files = harness.packaged_files()
     expected = {
-        "AGENTS.md",
+        "rules.md",
         "CLAUDE.md",
         "managed-settings.json",
         "hooks/guard.py",
@@ -27,6 +27,8 @@ def test_packaged_harness_is_complete():
         *(f"prompts/{name}.md" for name in ("lead", "maintain", "worker", "reviewer", "judge")),
     }
     assert expected <= set(files)
+    # This repository's own rules stay out of the jails.
+    assert "AGENTS.md" not in files
 
 
 def test_managed_settings_hold_the_boundaries():
