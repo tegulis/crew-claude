@@ -29,6 +29,8 @@ SCRATCH = "crew-tmp/"
 
 ACTIONS = (
     "rewrite",
+    "pull",
+    "merge",
     "push-new",
     "push",
     "force-push",
@@ -45,7 +47,7 @@ ACTIONS = (
     "other",
 )
 MODES = ("deny", "ask", "auto")
-GITHUB = frozenset(ACTIONS) - {"rewrite"}
+GITHUB = frozenset(ACTIONS) - {"rewrite", "pull", "merge"}
 KEY = re.compile(r"[a-z0-9-]+/[a-z0-9._-]+|[A-Za-z0-9_.-]+-[0-9a-f]{8}")
 
 
@@ -337,10 +339,50 @@ def git_actions(args: list[str], directory: str) -> set[str]:
     command, rest = args[index], args[index + 1 :]
     if command == "push":
         return push_actions(rest, directory)
+    if command in ("merge", "pull"):
+        return merge_actions(command, rest, directory)
     targets = rewritten(command, rest, directory)
     if any(not target.removeprefix("refs/heads/").startswith(SCRATCH) for target in targets):
         return {"rewrite"}
     return set()
+
+
+MERGE_VALUES = {
+    "merge": {"-m", "--message", "-F", "--file", "-s", "--strategy", "-X", "--strategy-option", "--into-name"},
+    "pull": {"-s", "--strategy", "-X", "--strategy-option", "--depth", "--deepen", "--shallow-since",
+             "--shallow-exclude", "-j", "--jobs", "--upload-pack", "-o", "--server-option", "--negotiation-tip"},
+}
+
+
+def merge_actions(command: str, args: list[str], directory: str) -> set[str]:
+    """`pull` for a fast-forward of the current branch to its own remote branch: `git pull --ff-only` without another
+    branch, and `git merge --ff-only` of `@{u}` or `<remote>/<branch>`. `rewrite` for `git pull --rebase` without
+    another branch, which replaces the branch's own commits. `merge` for any other merge into it, a `git pull` that
+    can make a merge commit included. A merge into a branch under crew-tmp/ is no action."""
+    flags, positional, values = options(args, MERGE_VALUES[command])
+    if flags & {"--abort", "--quit", "--dry-run"}:
+        return set()
+    branch = current_branch(directory)
+    if branch.startswith(SCRATCH):
+        return set()
+    if flags & {"--no-ff", "--squash", "--continue"}:
+        return {"merge"}
+    if command == "pull":
+        sources = {spec.lstrip("+").partition(":")[0].removeprefix("refs/heads/") for spec in positional[1:]}
+        rebase = "-r" in flags or ("--rebase" in flags and values.get("--rebase", ["true"])[-1] != "false")
+        if sources <= {branch} and rebase:
+            return {"rewrite"}
+        return {"pull"} if sources <= {branch} and "--ff-only" in flags else {"merge"}
+    own = "--ff-only" in flags and positional and all(upstream(directory, name, branch) for name in positional)
+    return {"pull"} if own else {"merge"}
+
+
+def upstream(directory: str, name: str, branch: str) -> bool:
+    """Whether `name` is the remote branch of `branch`: `@{u}`, `@{upstream}` or `<remote>/<branch>`."""
+    if name.removeprefix(branch) in ("@{u}", "@{upstream}"):
+        return True
+    remote, slash, rest = name.removeprefix("refs/remotes/").partition("/")
+    return bool(slash) and rest == branch and remote in (git(directory, "remote") or "").split()
 
 
 PUSH_VALUES = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
@@ -433,8 +475,6 @@ def rewritten(command: str, args: list[str], directory: str) -> list[str]:
         if flags & {"--continue", "--skip", "--edit-todo"}:
             return [rebasing_branch(directory)]
         return [positional[1]] if len(positional) > 1 else [current()]
-    if command in ("merge", "pull"):
-        return [] if flags & {"--abort", "--quit", "--dry-run"} else [current()]
     if command == "reset":
         if not positional:
             return []

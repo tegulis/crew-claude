@@ -53,6 +53,10 @@ managed settings, skills and a guard hook.
   you settle it before the action it affects, since the answer depends on the project. No file moves what the jail
   enforces, who acts, or what needs your word: a project's rule never stands for your word, and the project's file
   changes only on it.
+- **[D33]** Fast-forwarding a local branch to its own remote branch (`pull`) and merging into a local branch
+  (`merge`) are actions of their own, apart from `rewrite`, so a project can allow a pull without allowing a merge.
+  A `git pull` that can make a merge commit is a `merge`, and `git pull --rebase` of the branch's own remote branch
+  replaces its commits, so it is a `rewrite`.
 
 ## 1. Goal
 
@@ -538,7 +542,9 @@ these actions.
 
 | Action | Covers |
 |---|---|
-| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it: rebase, squash, amend, reset, merge into it, rename or delete it, move or delete a tag |
+| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
+| `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, and `git merge --ff-only` of `@{u}` or `<remote>/<branch>` |
+| `merge` | any other merge into such a branch: `git merge`, and `git pull` of another branch or without `--ff-only`, since it can make a merge commit |
 | `push-new` | pushing a branch that the remote lacks |
 | `push` | adding commits to a branch that the remote has, without force, `gh pr update-branch` included |
 | `force-push` | replacing commits on the remote: `--force`, `--force-with-lease`, a `+` refspec, `gh pr update-branch --rebase` |

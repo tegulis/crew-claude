@@ -146,7 +146,25 @@ def repo(tmp_path):
         ("git reset --hard HEAD~1", {"rewrite"}),
         ("git reset HEAD", set()),
         ("git reset README.md", set()),
-        ("git merge --ff-only feature", {"rewrite"}),
+        ("git merge --ff-only feature", {"merge"}),
+        ("git merge --no-ff feature && git merge --squash feature && git merge feature", {"merge"}),
+        ("git merge --continue", {"merge"}),
+        ("git merge --abort", set()),
+        ("git merge --ff-only @{u} && git merge --ff-only @{upstream} && git merge --ff-only main@{u}", {"pull"}),
+        ("git merge --ff-only origin/main && git merge --ff-only refs/remotes/origin/main", {"pull"}),
+        ("git merge --ff-only origin/feature", {"merge"}),
+        ("git merge --ff-only elsewhere/main", {"merge"}),
+        ("git merge --no-ff origin/main", {"merge"}),
+        ("git merge -m 'Take --ff-only' origin/main", {"merge"}),
+        ("git pull --ff-only && git pull --ff-only origin main", {"pull"}),
+        ("git pull", {"merge"}),
+        ("git pull origin main && git pull --rebase=false", {"merge"}),
+        ("git pull --rebase && git pull -r origin main", {"rewrite"}),
+        ("git pull origin feature", {"merge"}),
+        ("git pull --rebase origin feature", {"merge"}),
+        ("git pull --no-ff && git pull --squash", {"merge"}),
+        ("git pull --dry-run origin feature", set()),
+        ("git log --merges --oneline && git merge-base main feature", set()),
         ("git branch -D feature", {"rewrite"}),
         ("git branch -D crew-tmp/run/1", set()),
         ("git branch -f feature HEAD~1", {"rewrite"}),
@@ -224,6 +242,8 @@ def test_scratch_work_in_a_worktree_is_no_action(repo, tmp_path):
     assert guard.actions(f"git -C {worktree} push origin crew-tmp/run/1", str(repo)) == {"push-new"}
     assert guard.actions(f"git -C {worktree} rebase main 2>&1 | tail -5", str(repo)) == set()
     assert guard.actions(f"cd {worktree} && git rebase --onto main HEAD~1 2>/dev/null", str(repo)) == set()
+    assert guard.actions(f"git -C {worktree} merge --no-ff feature", str(repo)) == set()
+    assert guard.actions(f"git -C {worktree} pull origin feature", str(repo)) == set()
 
 
 def test_variables_of_the_environment_name_the_directory(repo, tmp_path, monkeypatch):
@@ -256,6 +276,16 @@ def test_a_denied_action_is_refused_and_the_others_pass(run, repo):
     assert "`pr-merge`" in bash(run, "git status; gh pr merge 3", repo)
 
 
+def test_pull_and_merge_have_modes_of_their_own(run, repo):
+    modes(run, {"modes": {"merge": "deny", "pull": "auto", "rewrite": "auto"}})
+    assert bash(run, "git pull --ff-only && git merge --ff-only @{u}", repo) is None
+    assert "sets `merge` to `deny`" in bash(run, "git merge --ff-only feature", repo)
+    assert "sets `merge` to `deny`" in bash(run, "git pull origin feature", repo)
+    modes(run, {"modes": {"pull": "deny"}})
+    assert "sets `pull` to `deny`" in bash(run, "git pull --ff-only", repo)
+    assert bash(run, "git merge --no-ff feature", repo) is None
+
+
 def test_an_unknown_target_takes_the_strictest_mode(run, repo):
     modes(run, {"modes": {"push": "deny", "push-new": "auto"}})
     assert bash(run, "git push origin feature", repo) is None
@@ -270,7 +300,7 @@ def test_the_modes_of_another_project_do_not_apply(run, repo):
 
 
 @pytest.mark.parametrize(
-    "data", ["{", "[]", {"modes": {"merge": "deny"}}, {"modes": {"push": "never"}}, {"mode": {}}, {"signed-commits": 1}]
+    "data", ["{", "[]", {"modes": {"fetch": "deny"}}, {"modes": {"push": "never"}}, {"mode": {}}, {"signed-commits": 1}]
 )
 def test_a_broken_file_denies_every_action(run, repo, data):
     modes(run, data)
@@ -310,6 +340,8 @@ def test_subagents_take_no_action_whatever_the_modes(run, repo, tmp_path, agent)
     assert "Only crew-lead" in bash(run, "git push origin crew-tmp/run/1", repo, agent)
     assert "Only crew-lead" in bash(run, "gh pr comment 3 --body x", repo, agent)
     assert "Only crew-lead" in bash(run, "git branch -D feature", repo, agent)
+    assert "Only crew-lead" in bash(run, "git pull --ff-only", repo, agent)
+    assert "Only crew-lead" in bash(run, "git merge --no-ff feature", repo, agent)
     assert bash(run, f"git -C {tmp_path / 'wt'} commit --amend --no-edit", repo, agent) is None
     assert bash(run, "git log && gh pr view 3", repo, agent) is None
 

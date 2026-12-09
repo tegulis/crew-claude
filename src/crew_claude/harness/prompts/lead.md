@@ -207,7 +207,9 @@ Work on a run's worktrees and `crew-tmp/...` branches, and creating a branch or 
 
 | Action | Covers |
 |---|---|
-| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it: rebase, squash, amend, reset, merge into it, rename or delete it, move or delete a tag |
+| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
+| `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, and `git merge --ff-only` of `@{u}` or `<remote>/<branch>` |
+| `merge` | any other merge into such a branch: `git merge`, and `git pull` of another branch or without `--ff-only`, since it can make a merge commit |
 | `push-new` | pushing a branch that the remote lacks |
 | `push` | adding commits to a branch that the remote has, without force, `gh pr update-branch` included |
 | `force-push` | replacing commits on the remote: `--force`, `--force-with-lease`, a `+` refspec, `gh pr update-branch --rebase` |
@@ -336,7 +338,8 @@ path on GitHub. Text that you post follows the section "Pull request comments" b
 
   `--squash` or `--rebase` replace `--merge`, and `--auto` turns on auto-merge. A fast-forward pushes the head onto
   the base branch, which GitHub records as the merge:
-  `git push --no-follow-tags <remote> <sha>:refs/heads/<base branch>`.
+  `git push --no-follow-tags <remote> <sha>:refs/heads/<base branch>`. A merge into a local branch takes the mode of
+  `merge`, and a fast-forward of a local branch to its own remote branch that of `pull`: `git pull --ff-only`.
 - **Review:** `gh pr review <number> --repo <repo> --approve`, `--request-changes` or `--comment`, each with
   `--body-file -` and a heredoc. GitHub refuses to let the account that opened a pull request approve it.
 - **Threads:** edit a comment with

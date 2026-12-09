@@ -51,8 +51,8 @@ limit, usage credits included, and how to take a running session off Fable.
 ## Git and GitHub
 
 Each Git and GitHub action outside a run's own scratch work, such as a push, opening or merging a pull request, a
-comment or a rewrite of your branches, has a mode for the project: `deny`, `ask` (the default) or `auto`. `crew-lead`
-does `ask` actions on your word and offers to save your approval as `auto`. The modes are in
+comment, a pull, a merge or a rewrite of your branches, has a mode for the project: `deny`, `ask` (the default) or
+`auto`. `crew-lead` does `ask` actions on your word and offers to save your approval as `auto`. The modes are in
 `~/.crew-claude/memory/<context>/git/<owner>/<repo>.json`, shared by the checkouts of a GitHub repository:
 
 ```json
