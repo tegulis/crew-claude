@@ -253,3 +253,7 @@ def test_an_identity_in_the_project_file_stands_in_for_a_missing_one(home, proje
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"identity": {"name": "Greg", "email": "greg@example.com"}}))
     assert "Git has no user.name or user.email" not in crew(project).output
+    path.write_text(json.dumps({"identity": {"name": "Greg", "email": " "}}))
+    assert "Git has no user.name or user.email" in crew(project).output
+    path.write_text(json.dumps({"identity": {"name": "Greg", "email": "greg@example.com"}, "merge-method": "ff"}))
+    assert "Git has no user.name or user.email" in crew(project).output

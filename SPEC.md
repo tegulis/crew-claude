@@ -206,9 +206,9 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   on the read-only records; host Git does them. A symbolic link in place of `.git`, or of its `config`, `hooks`,
   `commondir`, `config.worktree`, `worktrees` or `modules`, stops the launch.
 - **Git identity [D36].** The launcher reads your effective `user.name` and `user.email` for the repository and sets
-  the `GIT_*` variables. When one is missing and the project's file names no `identity` (§6.6), it warns at start,
-  and `git commit` fails in the jail; `crew-lead` then tells you to set both on the host and to start the jail
-  again.
+  the `GIT_*` variables. When one is missing and the project's file (§6.6) is invalid or names no `identity`, it
+  warns at start, and `git commit` fails in the jail; `crew-lead` then tells you to set both on the host and to
+  start the jail again.
 - **GitHub [D22].** The image has Git and `gh`. The jail gets no credential of the host: you log `gh` in once per
   project, and it stores the token in the jail's home. `GIT_CONFIG_*` makes `gh auth git-credential` the only
   credential helper for `https://github.com`, in place of any that `.git/config` names, and has Git use HTTPS for

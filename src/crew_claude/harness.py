@@ -7,6 +7,7 @@ a copy whose stamp differs from the package's is replaced whole.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 from pathlib import Path
 
 from . import __version__
@@ -25,6 +26,14 @@ def packaged_files() -> dict[str, bytes]:
         for path in sorted(PACKAGED.rglob("*"))
         if path.is_file() and "__pycache__" not in path.parts
     }
+
+
+def guard():
+    """The guard hook as a module, for its reading of the project's file."""
+    spec = importlib.util.spec_from_file_location("crew_claude_guard", PACKAGED / "hooks/guard.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def stamp_of(files: dict[str, bytes]) -> str:

@@ -118,12 +118,13 @@ def _run(built: jail.Jail) -> int:
 
 
 def _names_identity(home: Home, context: str, key: str) -> bool:
-    """Whether the project's file of SPEC §6.6 names the identity that agents commit with."""
+    """Whether the project's file of SPEC §6.6 names the identity that agents commit with, and the guard hook takes
+    the file as valid."""
     try:
         data = json.loads((home.memory(context) / "git" / f"{key}.json").read_text())
     except (OSError, ValueError):
         return False
-    return isinstance(data, dict) and isinstance(data.get("identity"), dict)
+    return harness.guard().invalid(data) is None and "identity" in data
 
 
 def _warn(message: str | None) -> None:

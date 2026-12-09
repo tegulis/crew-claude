@@ -1,6 +1,5 @@
 """The PreToolUse hook, run the way Claude Code runs it: JSON on stdin, a decision on stdout."""
 
-import importlib.util
 import json
 import os
 import random
@@ -13,9 +12,7 @@ import pytest
 from crew_claude import harness
 
 GUARD = harness.PACKAGED / "hooks/guard.py"
-_spec = importlib.util.spec_from_file_location("guard", GUARD)
-guard = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(guard)
+guard = harness.guard()
 
 
 @pytest.fixture
