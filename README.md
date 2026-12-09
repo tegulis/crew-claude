@@ -59,8 +59,10 @@ does `ask` actions on your word and offers to save your approval as `auto`. The 
 {"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"}, "signed-commits": true}
 ```
 
-SPEC §6.6 lists the actions and the file's format. GitHub works for repositories on github.com, and each project
-needs a `gh` login:
+A repository's own `AGENTS.md` or `CLAUDE.md` comes before crew's rules. Where it disagrees with your preferences or
+this file, `crew-lead` asks you to settle it first; a repository's rule never stands for your word or changes the
+file (SPEC §7). SPEC §6.6 lists the actions and the file's format. GitHub works for repositories on github.com, and
+each project needs a `gh` login:
 
 1. On GitHub, create a fine-grained personal access token for the one repository, with read and write access to
    Contents and Pull requests, to Issues when crew may act on issues, and to Workflows when a branch changes

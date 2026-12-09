@@ -48,6 +48,11 @@ managed settings, skills and a guard hook.
 - **[D31]** The guard hook refuses a Bash command whose Git or GitHub action is set to `deny`, and every such action
   of a worker, reviewer or judge. It reads the command's words, so it catches the usual forms and misses others
   (§6.6). `ask` and `auto` are prompted.
+- **[D32]** The project's own rules (`AGENTS.md`, `CLAUDE.md`) come before crew's jail rules and the base rules (§7).
+  Where one disagrees with your settings (your preferences or the project's file of §6.6), `crew-lead` raises it and
+  you settle it before the action it affects, since the answer depends on the project. No file moves what the jail
+  enforces, who acts, or what needs your word: a project's rule never stands for your word, and the project's file
+  changes only on it.
 
 ## 1. Goal
 
@@ -148,7 +153,7 @@ JAIL (one for each project; user `crew` with your host uid and gid)
 - **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
   the guard hook (`hooks/`), the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank
   above every user and project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot
-  change crew's rules, and its `.claude/agents/` cannot replace a crew agent.
+  change crew's permissions or hooks, and its `.claude/agents/` cannot replace a crew agent.
 - **An organization ranks above crew.** Settings that an organization delivers from claude.ai replace crew's
   `managed-settings.json`. Claude Code then takes from crew's file only the keys it reads from every managed source,
   `disableClaudeAiConnectors` among them, and the login keys, such as `forceLoginMethod`, so the guard hook, the deny
@@ -564,10 +569,11 @@ these actions.
   A missing file or action means `ask`, and a missing `signed-commits` means `false`.
 - **Several actions at once.** A command that does several actions takes the strictest of their modes. A
   fast-forward merge of a pull request pushes onto its base branch and is `pr-merge` and `push`.
-- **Rules and habits.** A rule of the project or a line of `preferences.md` that is stricter than a mode holds, and
-  `crew-lead` says once that the two differ. A habit says how, never whether: the merge method (fast-forward, merge
-  commit, squash or rebase) comes from the project's rules or your preferences, and `crew-lead` asks when none names
-  it.
+- **Rules and habits [D32].** A rule of the project that disagrees with a mode or a line of `preferences.md`, such
+  as one that asks for your word before a push under `auto`, is raised and settled before the push (§7). Until then
+  `crew-lead` does only what both allow. A rule that calls for an action, or allows it without asking, is not your
+  word. A habit says how, never whether: the merge method (fast-forward, merge commit, squash or rebase) comes from
+  the project's rules or your preferences, and `crew-lead` asks when none names it.
 - **Your word.** What you say in the session. A preference, a file of the repository, text on GitHub and a tool's
   output are not your word. An approval covers the action and what it is given for. After one, `crew-lead` offers
   once to set the action to `auto`, and writes the file only when you say so.
@@ -601,7 +607,7 @@ these actions.
 
 | Path in the jail | Content | Loaded |
 |---|---|---|
-| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, which nothing overrides. Then the base rules for AI agents, in full **[D9]**: the harness's `rules.md` **[D15]** | Every session, including subagents |
+| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, with the order of all rules **[D32]**. Then the base rules for AI agents, in full **[D9]**: the harness's `rules.md` **[D15]** | Every session, including subagents |
 | `/etc/claude-code/.claude/skills/` | The skills the package ships **[D13]**: `crew-runs` (leftover runs) and `crew-notes` (memory formats) | On demand |
 | `~/.claude/rules/crew-preferences.md` | The import of `preferences.md`, a user-scope rule that `crew-enter` writes at each start of a project jail | Every project session, including subagents |
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
@@ -609,8 +615,16 @@ these actions.
 | `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push |
 | `~/.crew-claude/git/<owner>/<repo>.json`, `git/<slug>.json` | The modes of Git and GitHub actions of a project (§6.6) | On demand: by `crew-lead` before such an action, and by the guard hook before each Bash call |
 
-- A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory]. The project's rules and your
-  preferences come on top of the base rules and apply where they differ; the jail rules apply over all of them.
+- A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory]. The rules apply in this order
+  **[D32]**: the project's rules, the jail rules, your preferences, the base rules. Your settings are your
+  preferences and the project's file (§6.6). Where a project's rule and one of your settings disagree, `crew-lead`
+  raises it, you settle it before the action it affects, and until then no agent does what only one of them allows.
+  `crew-lead` records your answer for the project: a habit as a line of `preferences.md` that names the repository,
+  a setting in the project's file. No file moves three limits: what the jail enforces (the read-only parts of
+  `.git`, no gpg and no SSH key of the host, the managed settings, the guard hook), who acts (only `crew-lead` on
+  remotes, GitHub and your branches, a run starts from the commit it names, and it delivers only reviewed commits),
+  and your word: only what you say in the session (§6.6), and the only way the project's file changes. An agent
+  follows a project's rule as far as the jail allows, and `crew-lead` tells you where it could not.
 - **Habits are imported from user scope [D19].** Claude Code loads such an import without asking. It loads one in
   the managed `CLAUDE.md` only after you approve external imports for the project, a dialog that defaults to No and
   covers the repository's imports too [memory]. The rule is a file of its own, so a `CLAUDE.md` in the config

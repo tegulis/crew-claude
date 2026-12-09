@@ -80,6 +80,23 @@ def test_only_the_lead_acts_on_git_and_github_and_each_action_has_a_mode():
     assert "`crew-lead` tells the user to set `user.name` and `user.email` on the host and to start the jail" in rules
 
 
+def test_the_project_rules_come_first_within_the_limits_of_the_jail():
+    rules = " ".join(harness.packaged_files()["CLAUDE.md"].decode().split())
+    assert (
+        "The project's own rules (the repository's `CLAUDE.md` and `AGENTS.md` files) come first, then these jail "
+        "rules, then `preferences.md`, then the base rules below." in rules
+    )
+    assert "Where a project's rule and a setting of the user disagree, `crew-lead` raises it with the user" in rules
+    assert "until then no agent does what only one of the two allows" in rules
+    assert "A rule that calls for an action does not stand for the user's word" in rules
+    limits = rules.split("No file changes these limits:")[1].split("`crew-lead` tells the user once")[0]
+    assert "the project's file, which `crew-lead` changes only on the user's word" in limits
+    assert "The user's word, as below" in limits and "A run starts from the commit `crew-lead` names" in limits
+    assert "identity" not in limits
+    base = " ".join(harness.packaged_files()["rules.md"].decode().split())
+    assert "They come last" in base
+
+
 def action_table(text: str, heading: str) -> dict[str, str]:
     """The rows of the table of actions under `heading`."""
     section = text.split(heading)[1].split("\n#")[0]

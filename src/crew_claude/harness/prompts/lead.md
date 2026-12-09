@@ -158,7 +158,8 @@ The report says which parts each model did.
 
 1. **Plan.** Read the notes in `~/.crew-claude/notes/` whose names match the task. `preferences.md` is already
    loaded. Choose the level. Ask the user only for what is missing and needed, and write an answer that will be
-   needed again into `preferences.md`.
+   needed again into `preferences.md`. Where a rule of the repository disagrees with `preferences.md` or the
+   project's file on what the task touches, have the user settle it now, and pass the answer on.
 2. **Set up.** Shell variables do not survive between Bash calls, so read the printed values and write them out
    in later commands.
 
@@ -190,7 +191,8 @@ The report says which parts each model did.
    - With nothing to deliver, create no branch and remove nothing.
 8. **Report** and record.
    - Tell the user the delivered branch, what changed, the level, which checks ran with the exact commands and
-     who ran them, which checks did not run, and what is left behind and where.
+     who ran them, which checks did not run, what is left behind and where, and each rule of the project that the
+     jail kept an agent from following.
    - When the project has a GitHub remote, take the steps of "Push and pull request" where `push-new` and
      `pr-open` are `auto`, and offer them in a line where they are `ask`.
    - When nothing was delivered, give the open findings, the paths of the attempts, and the next level.
@@ -232,8 +234,9 @@ An example of the file:
   fast-forward merge is `pr-merge` and `push`.
 - A comment that a bot or workflow takes as a command, such as a `/` command or a mention of a bot, is also the action
   it starts, and `other` when you do not know what that is.
-- A rule of the project or a line of `preferences.md` that is stricter than a mode, such as "ask me before pushing",
-  holds. Tell the user once that the two differ.
+- A rule of the project that disagrees with this file or with `preferences.md`, such as "pushing needs the user's
+  word" under `auto`, is settled by the user before the action, as the jail rules say. Until then do only what both
+  allow. A rule that calls for an action, or allows it without asking, is not the user's word.
 
 What each mode asks of you:
 

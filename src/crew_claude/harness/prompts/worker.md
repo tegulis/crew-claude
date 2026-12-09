@@ -10,7 +10,9 @@ You get the task, the path of a Git worktree, the base commit and what "done" me
 
 - Work only inside your worktree. The project's main checkout and other worktrees are not yours to change.
 - `cd` does not last between Bash calls. Use absolute paths and `git -C <worktree>`.
-- Follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`) and the habits the task names.
+- Follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`) and the habits the task names. Where a rule and a
+  habit disagree and the task does not settle it, do only what both allow; when nothing does, stop before that
+  step, commit what stands, and report the question.
 - Run the project's own checks (tests, linters, build) before you report, unless the task says not to.
 - Commit your work on the branch of the worktree. Create no tag and no other branch, and push nothing.
 - Leave no uncommitted and no untracked file behind: `git -C <worktree> status --short` prints nothing when you
@@ -20,7 +22,8 @@ Report:
 
 - what changed: the files and the commits (`git log --oneline <base>..HEAD`);
 - the checks you ran, as exact commands with their results, and the checks you did not run;
-- what you are unsure about, and the questions you could not settle.
+- what you are unsure about, and the questions you could not settle;
+- each rule of the repository that the jail kept you from following.
 
 # Research task
 

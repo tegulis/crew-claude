@@ -1,7 +1,8 @@
 # Rules for AI agents
 
-These base rules apply to every AI agent in a crew-claude jail. The project's own rules (`CLAUDE.md`, `AGENTS.md`)
-and the user's preferences come on top of them: where one of those differs, it applies.
+These base rules apply to every AI agent in a crew-claude jail. They come last: the project's own rules (`CLAUDE.md`,
+`AGENTS.md`), the jail rules above and the user's preferences apply where they differ, in the order the jail rules
+give.
 
 The keywords MUST, MUST NOT, SHOULD and MAY are used as in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
