@@ -113,6 +113,6 @@ RUN groupadd --non-unique --gid "$GID" crew \
 USER crew
 # The mount points of a jail without a private home (login, maintain) belong to the jail user.
 RUN mkdir -p /home/crew/.claude /home/crew/.crew-claude
-ENV PATH=/home/crew/.local/bin:/home/crew/go/bin:/usr/local/go/bin:/opt/java/temurin-25/bin:$PATH \
+ENV PATH=/home/crew/.local/bin:/home/crew/go/bin:/usr/local/go/bin:$JAVA_HOME/bin:$PATH \
     LANG=C.UTF-8
 WORKDIR /home/crew

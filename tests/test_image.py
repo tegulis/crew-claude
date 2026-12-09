@@ -81,7 +81,7 @@ def test_build_context_pins_every_tool():
     # The tools agents asked for. `xvfb-run` needs xauth, which xvfb only recommends.
     assert {"fd-find", "ffmpeg", "imagemagick", "python3-pil", "sqlite3", "xauth", "xvfb"} <= set(installed)
     assert "ln -s /usr/bin/fdfind /usr/local/bin/fd" in dockerfile
-    assert "ENV JAVA_HOME=/opt/java/temurin-25" in dockerfile and "/opt/java/temurin-25/bin:" in dockerfile
+    assert "ENV JAVA_HOME=/opt/java/temurin-25" in dockerfile and ":$JAVA_HOME/bin:" in dockerfile
     # Chromium starts only with its libraries, and draws CJK and emoji only with these fonts.
     assert {"libnss3", "libgbm1", "libatk1.0-0t64", "fonts-noto-cjk", "fonts-noto-color-emoji"} <= set(installed)
     assert "playwright install --with-deps chromium chromium-headless-shell" in dockerfile
