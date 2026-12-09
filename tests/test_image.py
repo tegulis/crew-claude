@@ -99,6 +99,7 @@ LAYERS = (
     "COPY --from=uv",
     "ARG TOKENSAVE_VERSION=",
     "ARG CLAUDE_CODE_VERSION=",
+    "COPY --chmod=755 crew-enter",
     "ARG UID=",
 )
 
