@@ -60,7 +60,8 @@ comment, a pull, a merge or a rewrite of your branches, has a mode for the proje
 ```
 
 `merge-method` (`fast-forward`, `merge`, `squash` or `rebase`) names how pull requests and local branches are merged,
-and the guard hook refuses the other methods.
+and the guard hook refuses the other methods. It also refuses any command that names `git` or `gh` and that it cannot
+read, such as one with an unclosed quote or one that pipes commands into a shell.
 
 A repository's own `AGENTS.md` or `CLAUDE.md` comes before crew's rules. Where it disagrees with your preferences or
 this file, `crew-lead` asks you to settle it first; a repository's rule never stands for your word or changes the

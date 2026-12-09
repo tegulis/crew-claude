@@ -6,19 +6,20 @@
   that `crew-lead` made;
 - a Bash command with a Git or GitHub action (SPEC §6.6) that the project's modes set to `deny`, and every such
   action of a worker, reviewer or judge;
-- a merge by another method than the project's `merge-method`, or by one the hook cannot tell.
+- a merge by another method than the project's `merge-method`, or by one the hook cannot tell;
+- a Bash command that names `git` or `gh` and that the hook cannot read, whoever runs it.
 
 A subagent's hook input carries the subagent's own `agent_type`, so the first rule binds the main thread only.
 
-The actions come from reading the command's words: `git` and `gh` wherever they stand, with `bash -c`, `eval` and
-command substitution read again. A command that runs Git or `gh` another way (a script, an alias, a variable, another
-tool or interpreter) passes unseen. SPEC §6.6 lists what the hook catches.
+The actions come from splitting the command as Bash does: `git` and `gh` wherever they stand, with `bash -c`, `eval`,
+here-documents that a shell reads and substitutions read again. A command that runs Git or `gh` another way (a
+script, an alias, a variable it does not set, another tool or interpreter) passes unseen. SPEC §6.6 lists what the
+hook catches and what it cannot read.
 """
 
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 
@@ -104,6 +105,12 @@ def inside(root: str, path: str) -> bool:
 
 def git_reason(agent: str, command: str, cwd: str) -> str | None:
     found = findings(command, cwd)
+    why = sorted(word.removeprefix(UNREADABLE) for word in found if word.startswith(UNREADABLE))
+    if why:
+        return (
+            "The guard hook cannot read this command, which names `git` or `gh`, and refuses it for every agent and "
+            "mode: " + "; ".join(WHY[key] for key in why) + ". Write the command again in a form it reads."
+        )
     merges = {word.removeprefix(BY) for word in found if word.startswith(BY)}
     found &= set(ACTIONS)
     if not found:
@@ -179,10 +186,314 @@ def invalid(data) -> str | None:
 # Reading a command
 
 
-SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;"}
+CONTROL = {";", ";;", ";&", ";;&", "&", "&&", "|", "||", "|&", "(", ")", "\n"}
 REDIRECTIONS = {">", ">>", ">|", ">&", "<", "<>", "<&", "&>", "&>>", "<<", "<<-", "<<<"}
-HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
-WORD_START = " \t\n;&|()<>"
+OPERATORS = sorted(CONTROL | REDIRECTIONS, key=len, reverse=True)
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "ash"}
+# Programs whose `-c` value is a command for a shell.
+SHELL_C = {"su", "runuser", "flock", "script"}
+# Words before the program of a simple command, and the options of these words that take a value.
+KEYWORDS = {"if", "then", "else", "elif", "while", "until", "do", "!", "{", "time"}
+WRAPPERS = {"env", "sudo", "doas", "command", "builtin", "exec", "nohup", "nice", "ionice", "timeout", "xargs",
+            "setsid", "stdbuf", "chronic", "unbuffer"}
+WRAPPER_VALUES = {"-u", "-g", "-n", "-s", "-k", "-I", "-P", "-L", "-d", "-a", "-E", "-C", "-c"}
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=")
+SUBSTITUTION = re.compile(r"\$\(.*\)|`.*`", re.DOTALL)
+NAMES = re.compile(r"\b(git|gh)\b")
+DEPTH = 4
+PROGRAMS = {"git", "gh", "eval", "watch"} | SHELLS | SHELL_C
+# A word of `findings` that names why the hook cannot read a command that names `git` or `gh`.
+UNREADABLE = "unreadable:"
+WHY = {
+    "unclosed": "a quote, a backquote, `$(` or `${` is not closed. Close it, or pass text through a file "
+    "(`git commit -F <file>`, `gh ... --body-file <file>`) or a quoted here-document (`<<'EOF'`)",
+    "pipe": "it pipes commands into a shell. Run them directly, or with `bash -c '...'` or a quoted here-document "
+    "(`bash <<'EOF'`)",
+    "variable": "it keeps `git` or `gh` in a variable, or runs a program from a substitution. Write `git` or `gh` "
+    "by name as the program",
+    "deep": "it nests `bash -c`, `eval`, here-documents and substitutions too deep. Run the inner command directly",
+}
+
+
+class Unreadable(ValueError):
+    """Text that Bash would read another way than the hook, or not at all. Its argument is a key of `WHY`."""
+
+
+class Command:
+    """A simple command: its words without quotes, and what its standard input reads."""
+
+    def __init__(self) -> None:
+        self.words: list[str] = []
+        self.stdin: str | None = None  # the text of a here-document or a here-string
+        self.piped = False  # the output of the command before it
+
+
+class Lexer:
+    """Splits shell text into simple commands as Bash does in the forms that run Git: quotes (`$'...'` too), escapes,
+    comments, operators, redirections, here-documents, here-strings, and the substitutions `$(...)`, backquotes,
+    `<(...)`, `${...}` and `$((...))`, whose commands it collects."""
+
+    def __init__(self, text: str, start: int = 0) -> None:
+        self.text, self.pos = text, start
+        self.commands = [Command()]
+        self.substituted: list[str] = []
+        self.word: list[str] | None = None
+        self.quoted = False
+        self.redirection = ""
+        self.heredocs: list[tuple[str, bool, bool, Command]] = []  # delimiter, `<<-`, expanded, command
+        self.case = 0
+
+    def read(self, closing: bool = False) -> int:
+        """Reads to the end of the text, or with `closing` to the `)` that ends a `$(`. The position after it."""
+        text, depth = self.text, 0
+        while self.pos < len(text):
+            char = text[self.pos]
+            if char in " \t\r":
+                self.end_word()
+                self.pos += 1
+            elif char == "\n":
+                self.end_word()
+                self.control("\n")
+                self.pos += 1
+                self.here_documents()
+            elif char == "#" and self.word is None:
+                end = text.find("\n", self.pos)
+                self.pos = len(text) if end < 0 else end
+            elif char == "\\":
+                if not text.startswith("\\\n", self.pos):
+                    self.add(text[self.pos + 1 : self.pos + 2], quoted=True)
+                self.pos += 2
+            elif char == "'":
+                end = text.find("'", self.pos + 1)
+                if end < 0:
+                    raise Unreadable("unclosed")
+                self.add(text[self.pos + 1 : end], quoted=True)
+                self.pos = end + 1
+            elif text.startswith("$'", self.pos):
+                self.pos = self.ansi_c(self.pos + 2)
+            elif char == '"' or text.startswith('$"', self.pos):
+                self.pos = self.double(self.pos + (2 if char == "$" else 1))
+            elif char in "`$" and self.substitution(self.pos):
+                end = self.expansion(self.pos)
+                self.add(text[self.pos : end])
+                self.pos = end
+            elif text.startswith(("<(", ">("), self.pos) and self.word is None:
+                end = self.expansion(self.pos)
+                self.add(text[self.pos : end])
+                self.pos = end
+            elif text.startswith("((", self.pos) and self.word is None and not self.commands[-1].words:
+                end = self.arithmetic(self.pos + 2)
+                self.add(text[self.pos : end])
+                self.pos = end
+            elif char in ";&|()<>":
+                operator = next(op for op in OPERATORS if text.startswith(op, self.pos))
+                if operator == ")":
+                    self.end_word()  # An `esac` right before it ends its `case`.
+                    if closing and not depth and not self.case:
+                        return self.pos + 1
+                self.pos += len(operator)
+                if operator in REDIRECTIONS:
+                    self.redirect(operator)
+                else:
+                    self.end_word()
+                    depth = depth + 1 if operator == "(" else max(0, depth - 1) if operator == ")" else depth
+                    self.control(operator)
+            else:
+                self.add(char)
+                self.pos += 1
+        if closing:
+            raise Unreadable("unclosed")
+        self.end_word()
+        self.here_documents()
+        return self.pos
+
+    def substitution(self, pos: int) -> bool:
+        return self.text[pos] == "`" or self.text.startswith(("$(", "${"), pos)
+
+    def add(self, chars: str, quoted: bool = False) -> None:
+        if self.word is None:
+            self.word = []
+        self.word.append(chars)
+        self.quoted |= quoted
+
+    def end_word(self) -> None:
+        if self.word is None:
+            return
+        word, quoted = "".join(self.word), self.quoted
+        self.word, self.quoted = None, False
+        command = self.commands[-1]
+        if self.redirection:
+            operator, self.redirection = self.redirection, ""
+            if operator in ("<<", "<<-"):
+                self.heredocs.append((word, operator == "<<-", not quoted, command))
+            elif operator == "<<<":
+                command.stdin = word
+            return
+        if not command.words and word in ("case", "esac"):
+            self.case = self.case + 1 if word == "case" else max(0, self.case - 1)
+        command.words.append(word)
+
+    def redirect(self, operator: str) -> None:
+        if self.word is not None and not self.quoted and "".join(self.word).isdigit():
+            self.word = None  # `2>&1`: the descriptor before the operator is no word of the command.
+        else:
+            self.end_word()
+        self.redirection = operator
+
+    def control(self, operator: str) -> None:
+        self.redirection = ""
+        if self.commands[-1].words or self.commands[-1].stdin is not None:
+            self.commands.append(Command())
+        self.commands[-1].piped = operator in ("|", "|&")
+
+    def here_documents(self) -> None:
+        """Reads the bodies of the here-documents of the line that ended before `pos`."""
+        for delimiter, strip, expanded, command in self.heredocs:
+            lines = []
+            while self.pos < len(self.text):
+                end = self.text.find("\n", self.pos)
+                end = len(self.text) if end < 0 else end
+                line, self.pos = self.text[self.pos : end], end + 1
+                if (line.lstrip("\t") if strip else line) == delimiter:
+                    break
+                lines.append(line)
+            command.stdin = "\n".join(lines)
+            if expanded:
+                self.substituted += Lexer(command.stdin).expansions()
+        self.heredocs = []
+
+    def double(self, pos: int) -> int:
+        """Reads a double-quoted string from `pos`, after its opening quote. The position after its closing quote."""
+        text = self.text
+        self.add("", quoted=True)
+        while pos < len(text):
+            char = text[pos]
+            if char == '"':
+                return pos + 1
+            if char == "\\":
+                following = text[pos + 1 : pos + 2]
+                if following != "\n":
+                    self.add(following if following in '$`"\\' else "\\" + following)
+                pos += 2
+            elif char in "`$" and self.substitution(pos):
+                end = self.expansion(pos)
+                self.add(text[pos:end])
+                pos = end
+            else:
+                self.add(char)
+                pos += 1
+        raise Unreadable("unclosed")
+
+    def ansi_c(self, pos: int) -> int:
+        """Reads a `$'...'` string from `pos`, after its opening quote, with its escapes. The position after it."""
+        text, chars = self.text, []
+        while pos < len(text):
+            char = text[pos]
+            if char == "'":
+                self.add("".join(chars), quoted=True)
+                return pos + 1
+            if char != "\\":
+                chars.append(char)
+                pos += 1
+                continue
+            code = re.match(r"x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}", text[pos + 1 :])
+            if code:
+                value = code.group()
+                number = int(value, 8) if value[0] in "01234567" else int(value[1:], 16)
+                chars.append(chr(number) if number < 0x110000 else "")
+                pos += 1 + len(value)
+            else:
+                following = text[pos + 1 : pos + 2]
+                chars.append({"n": "\n", "t": "\t", "r": "\r", "e": "\x1b", "E": "\x1b"}.get(following, following))
+                pos += 2
+        raise Unreadable("unclosed")
+
+    def expansion(self, pos: int) -> int:
+        """Collects the commands of the substitution or expansion at `pos`. The position after it."""
+        text = self.text
+        if text.startswith("${", pos):
+            end = self.brace(pos + 2)
+        elif text.startswith("$((", pos):
+            end = self.arithmetic(pos + 3)
+        elif text[pos] == "`":
+            end, inner = self.backquote(pos + 1)
+            self.substituted.append(inner)
+        else:  # `$(`, `<(` and `>(`
+            end = Lexer(text, pos + 2).read(closing=True)
+            self.substituted.append(text[pos + 2 : end - 1])
+        return end
+
+    def brace(self, pos: int) -> int:
+        """The position after the `}` that ends a `${` whose content starts at `pos`."""
+        text = self.text
+        while pos < len(text):
+            char = text[pos]
+            if char == "}":
+                return pos + 1
+            if char == "\\":
+                pos += 2
+            elif char in "`$" and self.substitution(pos):
+                pos = self.expansion(pos)
+            elif char in "'\"":
+                end = text.find(char, pos + 1)
+                if end < 0:
+                    raise Unreadable("unclosed")
+                pos = end + 1
+            else:
+                pos += 1
+        raise Unreadable("unclosed")
+
+    def arithmetic(self, pos: int) -> int:
+        """The position after the `))` that ends an arithmetic expression whose content starts at `pos`."""
+        text, depth = self.text, 0
+        while pos < len(text):
+            char = text[pos]
+            if char in "`$" and self.substitution(pos):
+                pos = self.expansion(pos)
+                continue
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                if not depth:
+                    return pos + 2 if text.startswith("))", pos) else pos + 1
+                depth -= 1
+            pos += 1
+        raise Unreadable("unclosed")
+
+    def backquote(self, pos: int) -> tuple[int, str]:
+        """The position after the backquote that ends one opened before `pos`, and the command between them."""
+        text, chars = self.text, []
+        while pos < len(text):
+            char = text[pos]
+            if char == "`":
+                return pos + 1, "".join(chars)
+            if char == "\\" and pos + 1 < len(text):
+                following = text[pos + 1]
+                chars.append(following if following in "`$\\" else "\\" + following)
+                pos += 2
+            else:
+                chars.append(char)
+                pos += 1
+        raise Unreadable("unclosed")
+
+    def expansions(self) -> list[str]:
+        """The commands of the substitutions in the text, read as a here-document body that Bash expands."""
+        text = self.text
+        while self.pos < len(text):
+            if text[self.pos] == "\\":
+                self.pos += 2
+            elif text[self.pos] in "`$" and self.substitution(self.pos):
+                self.pos = self.expansion(self.pos)
+            else:
+                self.pos += 1
+        return self.substituted
+
+
+def parse(command: str) -> tuple[list[Command], list[str]]:
+    """The simple commands of `command`, and the commands of its substitutions."""
+    lexer = Lexer(command)
+    lexer.read()
+    return [simple for simple in lexer.commands if simple.words or simple.stdin is not None], lexer.substituted
 
 
 def actions(command: str, cwd: str) -> set[str]:
@@ -191,149 +502,143 @@ def actions(command: str, cwd: str) -> set[str]:
 
 
 def merge_ways(command: str, cwd: str) -> set[str]:
-    """How a shell command merges into a base branch: the names of `METHODS` and `unknown`."""
+    """How a shell command merges: the names of `METHODS` and `unknown`."""
     return {word.removeprefix(BY) for word in findings(command, cwd) if word.startswith(BY)}
 
 
-def findings(command: str, cwd: str, depth: int = 0) -> set[str]:
-    """The actions that a shell command takes, and how it merges (`BY`). A command that cannot be read and names `git`
-    or `gh` counts as every action and a merge the hook cannot tell."""
+def unreadable(command: str, cwd: str) -> list[str]:
+    """Why the hook cannot read a shell command that names `git` or `gh`: keys of `WHY`."""
+    return sorted(word.removeprefix(UNREADABLE) for word in findings(command, cwd) if word.startswith(UNREADABLE))
+
+
+class Reading:
+    """What holds across a whole command: whether it names `git` or `gh`, which only such a command can hide, and the
+    variables that hold one of them."""
+
+    def __init__(self, command: str) -> None:
+        self.names = bool(NAMES.search(command))
+        self.hidden: set[str] = set()
+
+
+def findings(command: str, cwd: str, depth: int = 0, reading: Reading | None = None) -> set[str]:
+    """The actions that a shell command takes, how it merges (`BY`), and why the hook cannot read it (`UNREADABLE`)
+    when it names `git` or `gh`."""
+    reading = reading or Reading(command)
+    if depth > DEPTH:
+        return {UNREADABLE + "deep"} if NAMES.search(command) else set()
     try:
-        words, substituted = split(command)
-    except ValueError:
-        return set(ACTIONS) | {BY + "unknown"} if re.search(r"\b(git|gh)\b", command) else set()
+        commands, substituted = parse(command)
+    except Unreadable as error:
+        return {UNREADABLE + str(error)} if NAMES.search(command) else set()
+    except RecursionError:
+        return {UNREADABLE + "deep"} if NAMES.search(command) else set()
 
     found: set[str] = set()
-    if depth < 3:
-        for inner in substituted:
-            found |= findings(inner, cwd, depth + 1)
+    for inner in substituted:
+        found |= findings(inner, cwd, depth + 1, reading)
     directory = cwd
-    for index, word in enumerate(words):
-        if depth < 3:
-            shell = index and os.path.basename(words[index - 1]) in ("sh", "bash", "zsh", "dash")
-            if shell and re.fullmatch(r"-[a-z]*c[a-z]*", word):
-                found |= findings(words[index + 1] if index + 1 < len(words) else "", directory, depth + 1)
-            if word == "eval":
-                found |= findings(" ".join(simple(words, index + 1)), directory, depth + 1)
-        if word == "cd" and index + 1 < len(words) and words[index + 1] not in SEPARATORS:
-            directory = path_in(directory, words[index + 1])
-        program = os.path.basename(word)
-        if program == "git":
-            found |= git_actions(simple(words, index + 1), directory)
-        elif program == "gh":
-            found |= gh_actions(simple(words, index + 1), directory)
+    for simple in commands:
+        words = simple.words
+        start = program(words)
+        if words[start : start + 1] in (["cd"], ["pushd"]):
+            targets = [word for word in words[start + 1 :] if not word.startswith("-")]
+            directory = path_in(directory, targets[0] if targets else "~")
+        found |= simple_findings(simple, start, directory, depth, reading)
     return found
+
+
+def program(words: list[str]) -> int:
+    """The index of the program of a simple command, after its keywords, assignments and wrappers such as `env`."""
+    index = 0
+    while index < len(words):
+        if words[index] in KEYWORDS or ASSIGNMENT.match(words[index]):
+            index += 1
+        elif os.path.basename(words[index]) in WRAPPERS:
+            timeout = os.path.basename(words[index]) == "timeout"
+            index += 1
+            while index < len(words) and (words[index].startswith("-") or ASSIGNMENT.match(words[index])):
+                index += 2 if words[index] in WRAPPER_VALUES else 1
+            if timeout and index < len(words) and re.fullmatch(r"[0-9.]+[smhd]?", words[index]):
+                index += 1
+        else:
+            break
+    return index
+
+
+def simple_findings(simple: Command, start: int, directory: str, depth: int, reading: Reading) -> set[str]:
+    """What a simple command does, `start` being the index of its program. `git` and `gh` count wherever they
+    stand."""
+    words, found = simple.words, set()
+    if reading.names:
+        # `G="git -C x"; $G push`, `for g in git; do $g push; done` and `$(command -v git) push` hide the program.
+        for word in words:
+            name, equals, value = word.partition("=")
+            if equals and ASSIGNMENT.match(word) and os.path.basename(value.split(" ")[0]) in ("git", "gh"):
+                reading.hidden.add(name.partition("[")[0].removesuffix("+"))
+        if words[:1] == ["for"] and words[2:3] == ["in"] and {"git", "gh"} & {os.path.basename(w) for w in words[3:]}:
+            reading.hidden.add(words[1])
+        variable = re.fullmatch(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?", words[start]) if start < len(words) else None
+        substituted = start < len(words) and SUBSTITUTION.fullmatch(words[start]) and NAMES.search(words[start])
+        if substituted or (variable and variable.group(1) in reading.hidden):
+            found.add(UNREADABLE + "variable")
+    # Each program reads the words up to the next one, so a command costs time in proportion to its length.
+    positions = [index for index, word in enumerate(words) if os.path.basename(word) in PROGRAMS]
+    for number, index in enumerate(positions):
+        name = os.path.basename(words[index])
+        following = positions[number + 1 :]
+        if name in ("git", "gh"):
+            end = next((at for at in following if os.path.basename(words[at]) in ("git", "gh")), len(words))
+            rest = words[index + 1 : end]
+            found |= git_actions(rest, directory) if name == "git" else gh_actions(rest, directory, simple.stdin)
+        elif name in SHELLS:
+            how, script = shell_input(words[index + 1 : following[0] if following else len(words)])
+            if how == "c":
+                found |= findings(script, directory, depth + 1, reading)
+            elif how == "stdin" and index == start and simple.stdin is not None:
+                found |= findings(simple.stdin, directory, depth + 1, reading)
+            elif how == "stdin" and index == start and simple.piped and reading.names:
+                found.add(UNREADABLE + "pipe")
+        elif index == start:
+            rest = words[index + 1 :]
+            if name == "eval":
+                found |= findings(" ".join(rest), directory, depth + 1, reading)
+            elif name == "watch" or (name in SHELL_C and "-c" in rest):
+                script = rest[rest.index("-c") + 1 :][:1] if name in SHELL_C else [w for w in rest if w[:1] != "-"]
+                found |= findings(" ".join(script), directory, depth + 1, reading)
+    return found
+
+
+def shell_input(args: list[str]) -> tuple[str, str]:
+    """How a shell started with `args` reads its commands: `c` with the string of `-c`, `stdin`, `file`, or `none`
+    when `-n` only checks them."""
+    command = stdin = check = False
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--":
+            index += 1
+            break
+        if arg in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
+            index += 2
+        elif arg.startswith("--"):
+            index += 1
+        elif len(arg) > 1 and arg[0] in "-+":
+            command |= "c" in arg[1:]
+            stdin |= "s" in arg[1:]
+            check |= arg[0] == "-" and "n" in arg[1:]
+            index += 1
+        else:
+            break
+    if check:
+        return "none", ""
+    if command:
+        return "c", args[index] if index < len(args) else ""
+    return ("stdin" if stdin or index >= len(args) else "file"), ""
 
 
 def path_in(directory: str, path: str) -> str:
     """`path` as the shell would read it from `directory`, with the variables of the hook's environment."""
     return os.path.join(directory, os.path.expanduser(os.path.expandvars(path)))
-
-
-def split(command: str) -> tuple[list[str], list[str]]:
-    """The words and operators of a command, and the commands of its `$(...)` and backquotes. Here-document bodies,
-    comments and redirections are left out."""
-    kept, ends = [], []
-    for line in command.split("\n"):
-        if ends:
-            if line.strip() == ends[0]:
-                ends.pop(0)
-            continue
-        kept.append(line)
-        ends += [found.group(2) for found in HEREDOC.finditer(line)]
-    text, substituted = scan("\n".join(kept).replace("\\\n", " "))
-    lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    words: list[str] = []
-    target = False
-    for word in lexer:
-        if target:
-            target = False
-        elif word in REDIRECTIONS:
-            # `2>&1`: the descriptor before the operator and the target after it are no words of the command.
-            if words and words[-1].isdigit():
-                words.pop()
-            target = True
-        else:
-            words.append(word)
-    return words, substituted
-
-
-def scan(text: str) -> tuple[str, list[str]]:
-    """`text` without its comments, and the commands of its substitutions outside single quotes."""
-    kept, substituted = [], []
-    quote = ""
-    index = 0
-    while index < len(text):
-        char = text[index]
-        if quote == "'":
-            quote = "" if char == "'" else quote
-        elif char == "\\":
-            kept.append(text[index : index + 2])
-            index += 2
-            continue
-        elif char in "'\"" and quote in ("", char):
-            quote = "" if quote else char
-        elif char == "#" and not quote and (index == 0 or text[index - 1] in WORD_START):
-            end = text.find("\n", index)
-            index = len(text) if end < 0 else end
-            continue
-        elif text.startswith("$(", index) and not text.startswith("$((", index):
-            end = closing(text, index + 2)
-            substituted.append(text[index + 2 : end])
-            kept.append(text[index : end + 1])
-            index = end + 1
-            continue
-        elif char == "`":
-            end = text.find("`", index + 1)
-            end = len(text) if end < 0 else end
-            substituted.append(text[index + 1 : end])
-            kept.append(text[index : end + 1])
-            index = end + 1
-            continue
-        kept.append(char)
-        index += 1
-    return "".join(kept), substituted
-
-
-def closing(text: str, index: int) -> int:
-    """The index of the `)` that ends the `$(...)` whose command starts at `index`, or the length of `text`. Quotes,
-    escapes, backquotes and nested substitutions inside it are skipped."""
-    depth, quote = 0, ""
-    while index < len(text):
-        char = text[index]
-        if quote == "'":
-            quote = "" if char == "'" else quote
-        elif char == "\\":
-            index += 2
-            continue
-        elif text.startswith("$(", index):
-            index = closing(text, index + 2) + 1
-            continue
-        elif char == "`":
-            end = text.find("`", index + 1)
-            index = len(text) if end < 0 else end + 1
-            continue
-        elif char == '"' or (char == "'" and not quote):
-            quote = "" if quote else char
-        elif char == "(" and not quote:
-            depth += 1
-        elif char == ")" and not quote:
-            if not depth:
-                return index
-            depth -= 1
-        index += 1
-    return len(text)
-
-
-def simple(words: list[str], start: int) -> list[str]:
-    """The words from `start` up to the next operator."""
-    end = start
-    while end < len(words) and words[end] not in SEPARATORS and not set(words[end]) <= set(";&|()<>\n"):
-        end += 1
-    return words[start:end]
 
 
 def options(args: list[str], takes_value: set[str]) -> tuple[set[str], list[str], dict[str, list[str]]]:
@@ -384,7 +689,10 @@ def git_actions(args: list[str], directory: str) -> set[str]:
         index += 2 if args[index] in GIT_VALUES else 1
     if index >= len(args):
         return set()
-    command, rest = args[index], args[index + 1 :]
+    command = args[index]
+    if command not in ("push", "merge", "pull", *REWRITE_VALUES, "commit", "filter-branch", "filter-repo", "replace"):
+        return set()
+    rest = args[index + 1 :]
     if rest[:1] in (["--help"], ["-h"]):
         # Git shows the help or the usage for either as the first word after the command, and only there.
         return set()
@@ -652,7 +960,8 @@ PR_MERGE_WAYS = {"-m": "merge", "--merge": "merge", "-s": "squash", "--squash": 
                  "--rebase": "rebase"}
 
 
-def gh_actions(args: list[str], directory: str) -> set[str]:
+def gh_actions(args: list[str], directory: str, stdin: str | None = None) -> set[str]:
+    """The actions of a `gh` command with `args`. `stdin` is the here-document or here-string it reads."""
     while args and args[0].startswith("-"):
         if args[0] in HELP:
             return set()
@@ -663,7 +972,7 @@ def gh_actions(args: list[str], directory: str) -> set[str]:
     if rest[:1] and rest[0] in HELP:
         return set()
     if group == "api":
-        return api_actions(rest, directory)
+        return api_actions(rest, directory, stdin)
     flags, positional, _ = options(rest, {"-R", "--repo"})
     command = positional[0] if positional else ""
     if command and rest[rest.index(command) + 1 :][:1] in (["--help"], ["-h"]):
@@ -769,7 +1078,7 @@ ENDPOINTS = (
 )
 
 
-def api_actions(args: list[str], directory: str) -> set[str]:
+def api_actions(args: list[str], directory: str, stdin: str | None) -> set[str]:
     flags, positional, values = options(args, API_VALUES)
     endpoint = positional[0] if positional else ""
     fields = dict(
@@ -784,7 +1093,7 @@ def api_actions(args: list[str], directory: str) -> set[str]:
     if path == "graphql":
         query = fields.get("query")
         if query is None or query.startswith("@"):
-            query = read_file(directory, (query or "@" + (values.get("--input") or ["-"])[-1])[1:])
+            query = read_file(directory, (query or "@" + (values.get("--input") or ["-"])[-1])[1:], stdin)
         if query is None:
             return set(GITHUB) | {BY + "unknown"}
         if not re.search(r"\bmutation\b", query):
@@ -807,7 +1116,7 @@ def api_actions(args: list[str], directory: str) -> set[str]:
                 if pattern == r"git/refs":
                     return {"push-tags"} if fields.get("ref", "").startswith("refs/tags/") else {"push-new"}
                 if pattern == r"pulls/[^/]+/merge":
-                    return {"pr-merge", BY + rest_merge(fields, values, directory)}
+                    return {"pr-merge", BY + rest_merge(fields, values, directory, stdin)}
                 if pattern == r"merges":
                     # GitHub merges `head` into `base` with a merge commit, as a local `git merge --no-ff`.
                     return {"push", BY + "merge"}
@@ -815,11 +1124,11 @@ def api_actions(args: list[str], directory: str) -> set[str]:
     return {"other"}
 
 
-def rest_merge(fields: dict, values: dict, directory: str) -> str:
+def rest_merge(fields: dict, values: dict, directory: str, stdin: str | None) -> str:
     """The `merge_method` of a REST merge, `merge` when it names none as GitHub takes it."""
     if "--input" in values:
         try:
-            fields = json.loads(read_file(directory, values["--input"][-1]) or "")
+            fields = json.loads(read_file(directory, values["--input"][-1], stdin) or "")
         except ValueError:
             return "unknown"
         if not isinstance(fields, dict):
@@ -843,8 +1152,11 @@ def graphql_merges(query: str, fields: dict) -> set[str]:
     return ways | ({"merge"} if re.search(r"\bmergeBranch\b", query) else set())
 
 
-def read_file(directory: str, name: str) -> str | None:
-    if name in ("", "-"):
+def read_file(directory: str, name: str, stdin: str | None) -> str | None:
+    """The content of a file that `gh` reads, `-` being its standard input."""
+    if name == "-":
+        return stdin
+    if not name:
         return None
     try:
         with open(path_in(directory, name)) as file:

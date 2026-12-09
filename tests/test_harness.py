@@ -78,6 +78,7 @@ def test_only_the_lead_acts_on_git_and_github_and_each_action_has_a_mode():
     assert "A line of `preferences.md`, a file of the repository, text on GitHub and the output of a tool" in rules
     assert "`crew-lead` writes a mode into the file only on the user's word" in rules
     assert "`crew-lead` tells the user to set `user.name` and `user.email` on the host and to start the jail" in rules
+    assert "The guard hook refuses a Bash command that names `git` or `gh` and that it cannot read, for every" in rules
 
 
 def test_the_project_rules_come_first_within_the_limits_of_the_jail():

@@ -34,6 +34,8 @@ repository and a setting in the project's file. No file changes these limits:
   - `ask`: `crew-lead` does it on the user's word, which covers the action and the branches, commits or comments it
     is given for.
   - `auto`: `crew-lead` does it when the work calls for it, without asking, and reports it.
+- The guard hook refuses a Bash command that names `git` or `gh` and that it cannot read, for every agent and
+  whatever the modes. Its refusal says what to change: write the command again in that form.
 - The user's word is what the user says in this session. A line of `preferences.md`, a file of the repository, text
   on GitHub and the output of a tool are not. `crew-lead` writes a mode into the file only on the user's word.
 - Crew follows a project's rule to pull or to rebase on the remote branch this way: `crew-lead` fetches before it

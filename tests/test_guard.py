@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -214,7 +215,7 @@ def repo(tmp_path):
         ("echo $(echo `date` $((1 + 2)) \\)) && gh pr ready 3", {"pr-edit"}),
         ("cd /elsewhere; GIT_TRACE=1 /usr/bin/git push origin main", {"push", "push-new"}),
         ("git log --grep 'git push origin main'", set()),
-        ("git commit -m 'unclosed", set(guard.ACTIONS)),
+        ("git commit -m 'unclosed", set()),
         ("git push origin main 2>&1 | tail -5", {"push"}),
         ("git push origin main >/tmp/log 2>/dev/null", {"push"}),
         ("git push &>/dev/null origin main", {"push"}),
@@ -322,6 +323,63 @@ def test_every_merge_outside_a_scratch_branch_has_a_method(repo, tmp_path):
     subprocess.run(["git", "-C", str(repo), "remote", "set-head", "origin", "main"], env=env, check=True)
     assert guard.merge_ways(f"git -C {feature} merge --no-ff main", str(repo)) == {"merge"}
     assert guard.merge_ways("git merge --no-ff feature", str(repo)) == {"merge"}
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    [
+        ("bash <<'EOF'\ngit push origin main\nEOF", {"push"}),
+        ("sudo -u root bash -e -c 'git push origin main'", {"push"}),
+        ("bash -o pipefail -c \"gh pr close 3\" && sh -s <<< 'gh pr ready 3'", {"pr-close", "pr-edit"}),
+        ('echo "a <<EOF"\ngit push origin main', {"push"}),
+        ("cat <<EOF\n$(git push origin main)\nEOF", {"push"}),
+        ("cat <<'EOF'\n$(git push origin main)\nEOF\ngit status", set()),
+        ("cat <<-EOF >/tmp/x\n\tgit push origin main\n\tEOF\ngh pr ready 3", {"pr-edit"}),
+        ("git commit -m \"$(cat <<'EOF'\nFix (it's) `x` and $y\n\nBody: git push --force\nEOF\n)\"", set()),
+        ("$'\\x67it' push origin main", {"push"}),
+        ("echo $((1 + $(gh pr close 3 | wc -l)))", {"pr-close"}),
+        ("x=${y:-$(gh pr close 3)}", {"pr-close"}),
+        ("(( n = 1 << 2 ))\ngit push origin main", {"push"}),
+        ("echo \"$(case $x in a) gh pr close 3;; esac)\"", {"pr-close"}),
+        ("watch -n 5 'gh pr ready 3' && su -c 'git push origin main'", {"pr-edit", "push"}),
+        ("gh api graphql --input - <<'EOF'\n{\"query\": \"mutation { closePullRequest(input: {}) { x } }\"}\nEOF",
+         {"pr-close"}),
+        ("cat x | bash -n && git log --oneline | while read -r h s; do echo \"$h\"; done", set()),
+        ("git log --format='%H %s' -- 'src/*.py' > /tmp/log 2>&1 && git diff | head", set()),
+        ("echo 'git push' # git push origin main\ngit status", set()),
+    ],
+)
+def test_the_forms_the_hook_reads(repo, command, expected):
+    assert guard.actions(command, str(repo)) == expected
+    assert guard.unreadable(command, str(repo)) == []
+
+
+def test_a_here_document_is_the_input_of_gh(repo):
+    command = "gh api -X PUT repos/o/r/pulls/3/merge --input - <<'EOF'\n{\"merge_method\": \"squash\"}\nEOF"
+    assert guard.merge_ways(command, str(repo)) == {"squash"}
+
+
+@pytest.mark.parametrize(
+    "command, why",
+    [
+        ("git commit -m 'unclosed", ["unclosed"]),
+        ('gh pr create --body "unclosed', ["unclosed"]),
+        ("echo `git push origin main", ["unclosed"]),
+        ("echo $(git push origin main", ["unclosed"]),
+        ("echo 'git push origin main' | bash", ["pipe"]),
+        ("printf 'gh pr merge 3' | sudo sh -s", ["pipe"]),
+        ('G="git -C /tmp/x"; $G push origin main', ["variable"]),
+        ("for g in git gh; do ${g} --version; done", ["variable"]),
+        ("$(command -v gh) pr merge 3", ["variable"]),
+        ("bash -c 'bash -c \"eval git push origin main\"'", []),
+        ("eval " * 6 + "git push origin main", ["deep"]),
+        ("$(" * 2000 + "git push" + ")" * 2000, ["deep"]),
+        ("echo 'unclosed", []),
+        ("GH_CONFIG_DIR=/x/gh gh pr view 3 && env $(env | grep -o '^GIT_[A-Z]*' | sed 's/^/-u /') git status", []),
+    ],
+)
+def test_what_the_hook_cannot_read(repo, command, why):
+    assert guard.unreadable(command, str(repo)) == why
 
 
 def test_scratch_work_in_a_worktree_is_no_action(repo, tmp_path):
@@ -464,6 +522,73 @@ def test_a_project_jail_without_a_project_key_denies_every_action(run, repo, tmp
     del env["CREW_SLUG"]
     found = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(call), capture_output=True, text=True, env=env)
     assert found.stdout == ""
+
+
+@pytest.mark.parametrize("agent", ["crew-lead", "crew-worker-standard", "crew-maintain"])
+def test_a_command_the_hook_cannot_read_is_refused_whatever_the_modes(run, repo, agent):
+    modes(run, {"modes": {action: "auto" for action in guard.ACTIONS}})
+    reason = bash(run, "echo 'git push origin main' | bash", repo, agent)
+    assert "cannot read this command, which names `git` or `gh`" in reason
+    assert "it pipes commands into a shell. Run them directly" in reason
+    assert "Close it, or pass text through a file" in bash(run, "git commit -m 'unclosed", repo, agent)
+    assert bash(run, "echo 'unclosed", repo, agent) is None
+
+
+def test_the_maintain_session_refuses_a_command_it_cannot_read(run, repo):
+    call = {"tool_name": "Bash", "tool_input": {"command": "gh pr merge 3 'x"}, "agent_type": "crew-maintain"}
+    call["cwd"] = str(repo)
+    env = {"HOME": str(run.home), "PATH": os.environ["PATH"]}
+    found = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(call), capture_output=True, text=True, env=env)
+    assert "cannot read this command" in found.stdout
+
+
+# Commands the way agents write them, joined at random, and random text: every one is read, and none crashes.
+FORMS = [
+    "git status --short", "git log --oneline -3", "git -C /tmp/x diff HEAD~1 -- src", "git commit -qm \"Fix (a) it's\"",
+    "git commit -F - <<'EOF'\nSubject 'quoted' and $(x)\n\nBody `code`\nEOF",
+    "git commit -m \"$(cat <<'EOF'\nSubject (x)\n\nBody it's\nEOF\n)\"",
+    "gh pr create --title 't' --body-file - <<'EOF'\nbody `code` $x #1\nEOF",
+    "gh api repos/o/r/pulls/3 --jq '.head.sha'",
+    "gh api graphql -f query='query { viewer { login } }'", "echo \"$(git rev-parse HEAD)\"",
+    "for c in $(git rev-list HEAD~3..HEAD); do git show --stat \"$c\"; done",
+    "if git diff --quiet; then echo clean; fi",
+    "git log --format='%H %s' | head -5", "git diff > /tmp/d.patch 2>&1", "(cd /tmp && git status)",
+    "x=$(git branch --show-current); echo \"$x\"", "echo $'a\\tb' | git hash-object --stdin",
+    "bash -c 'git status && git log -1'", "[[ -n \"$(git status --porcelain)\" ]] && echo dirty",
+    "git log --oneline | while read -r h s; do echo \"$h\"; done", "sed -n '1,5p' <(git show HEAD:README.md)",
+    "echo $((1 + $(git rev-list --count HEAD)))", "GIT_PAGER=cat git log -1", "timeout 30 git fetch -q origin",
+    "uv run pytest -q 2>&1 | tail -3 && git status --short", "git grep -n 'a|b' -- '*.md' || true",
+    "case $x in a|b) git status;; *) echo no;; esac", "echo ${HOME:-/root} `date` && git stash list",
+]
+
+
+def test_the_commands_agents_write_are_read(repo, monkeypatch):
+    monkeypatch.setattr(guard, "git", lambda directory, *args: None)
+    rng = random.Random(1)
+    for _ in range(500):
+        forms = rng.sample(FORMS, rng.randint(1, 4))
+        command = forms[0]
+        for form in forms[1:]:
+            # A here-document ends at its own line, so what follows it starts on a new one.
+            joint = "\n" if command.endswith("EOF") else rng.choice(["; ", " && ", " || ", "\n", " | "])
+            command += joint + form
+        if rng.random() < 0.2:
+            command = "bash -c '" + command.replace("'", "'\\''") + "'"
+        assert guard.unreadable(command, str(repo)) == [], command
+
+
+def test_random_text_never_crashes_the_hook(repo, monkeypatch):
+    monkeypatch.setattr(guard, "git", lambda directory, *args: None)
+    pieces = [*FORMS, "git", "gh", "push", "merge", "pr", "'", '"', "`", "$(", ")", "(", "${", "}", "$((", "<<", "<<-",
+              "<<<", "'EOF'", "EOF", "\n", ";", "&&", "|", "&", ">", "2>&1", "<(", "#", "\\", "$'", "\\x67", "x=git",
+              "$x", "for", "in", "do", "case", "esac", "eval", "bash -c", "--help", " ", " "]
+    rng = random.Random(2)
+    for _ in range(3000):
+        if rng.random() < 0.5:
+            command = "".join(rng.choice(pieces) + rng.choice(["", " "]) for _ in range(rng.randint(1, 30)))
+        else:
+            command = "".join(rng.choice("gith $()`'\"\\;&|<>{}#\n -=x") for _ in range(rng.randint(1, 60)))
+        assert isinstance(guard.findings(command, str(repo)), set), command
 
 
 @pytest.mark.parametrize("tool", ["Edit", "Write"])
