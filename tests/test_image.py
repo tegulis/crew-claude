@@ -68,7 +68,7 @@ def test_root_is_refused(docker, monkeypatch):
 def test_build_context_pins_every_tool():
     dockerfile = (image.CONTEXT / "Dockerfile").read_text()
     assert "FROM debian:trixie-slim" in dockerfile
-    for tool in ("CLAUDE_CODE", "TOKENSAVE", "GO", "TEMURIN"):
+    for tool in ("CLAUDE_CODE", "TOKENSAVE", "GO", "TEMURIN", "PLAYWRIGHT", "PLAYWRIGHT_PYTHON"):
         assert f"ARG {tool}_VERSION=" in dockerfile
     for tool in ("TOKENSAVE", "GO", "TEMURIN"):
         assert f"ARG {tool}_SHA256_AMD64=" in dockerfile and f"ARG {tool}_SHA256_ARM64=" in dockerfile
@@ -82,6 +82,10 @@ def test_build_context_pins_every_tool():
     assert {"fd-find", "ffmpeg", "imagemagick", "python3-pil", "sqlite3", "xauth", "xvfb"} <= set(installed)
     assert "ln -s /usr/bin/fdfind /usr/local/bin/fd" in dockerfile
     assert "ENV JAVA_HOME=/opt/java/temurin-25" in dockerfile and "/opt/java/temurin-25/bin:" in dockerfile
+    # Chromium starts only with its libraries, and draws CJK and emoji only with these fonts.
+    assert {"libnss3", "libgbm1", "libatk1.0-0t64", "fonts-noto-cjk", "fonts-noto-color-emoji"} <= set(installed)
+    assert "playwright install --with-deps chromium chromium-headless-shell" in dockerfile
+    assert "ENV PLAYWRIGHT_BROWSERS_PATH=" in dockerfile
     assert "USER crew" in dockerfile
     assert os.access(image.CONTEXT / "crew-enter", os.X_OK)
 
@@ -91,6 +95,8 @@ LAYERS = (
     "ARG TEMURIN_VERSION=",
     "ARG GO_VERSION=",
     "COPY --from=node",
+    "ARG PLAYWRIGHT_VERSION=",
+    "COPY --from=uv",
     "ARG TOKENSAVE_VERSION=",
     "ARG CLAUDE_CODE_VERSION=",
     "ARG UID=",

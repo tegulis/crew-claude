@@ -6,11 +6,17 @@ FROM ghcr.io/astral-sh/uv:0.13.12 AS uv
 
 FROM debian:trixie-slim
 
-# Debian names fd `fdfind`.
+# The fonts and libraries after ImageMagick are those that Playwright installs for Chromium on Debian 13, plus Noto
+# for CJK and emoji. Debian names fd `fdfind`.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential ca-certificates curl fd-find ffmpeg gh git imagemagick jq less openssh-client pkg-config \
         procps python3 python3-pil python3-pip python3-venv ripgrep sqlite3 unzip xauth xvfb xz-utils \
+        fonts-dejavu-core fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-cjk \
+        fonts-noto-color-emoji fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-scalable \
+        libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 \
+        libdrm2 libfontconfig1 libfreetype6 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 \
+        libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd
 
@@ -53,6 +59,26 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+# The Python package 1.65.3 carries the driver of the Node package 1.65.2, so both use the same browser builds.
+ARG PLAYWRIGHT_VERSION=1.65.2
+ARG PLAYWRIGHT_PYTHON_VERSION=1.65.3
+ARG GREENLET_VERSION=3.5.6
+# Playwright's own Chromium builds, headless shell and full browser, for the global Node package and for the Python
+# package of the system `python3`. `playwright` on the PATH is the Node one, and `python3 -m playwright` the other.
+# `NODE_PATH` lets a script outside a Node project `require("playwright")`. A project that pins another Playwright
+# version installs its browsers next to these, so the directory is writable for the jail user.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
+    NODE_PATH=/usr/local/lib/node_modules
+RUN pip install --break-system-packages --root-user-action=ignore --no-cache-dir \
+        "playwright==${PLAYWRIGHT_PYTHON_VERSION}" "greenlet==${GREENLET_VERSION}" \
+    && rm -f /usr/local/bin/playwright \
+    && npm install --global "playwright@${PLAYWRIGHT_VERSION}" \
+    && playwright install --with-deps chromium chromium-headless-shell \
+    && mkdir -p "$PLAYWRIGHT_BROWSERS_PATH/.links" \
+    && chmod a+rwx "$PLAYWRIGHT_BROWSERS_PATH" "$PLAYWRIGHT_BROWSERS_PATH/.links" \
+    && npm cache clean --force \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
