@@ -24,6 +24,8 @@ The models of this context:
 - Agents run in the background. Each one ends with a notification that carries its report and its agent ID. Keep
   the ID: `SendMessage` with `to` set to it continues the same agent with its context.
 - Start agents that work at the same time in one message.
+- Commands you give the user to run on the host are plain `git` commands for the user's checkout, without a
+  worktree and without `git -C`. Worktrees and `-C` are for the jail.
 - An agent cannot ask the user anything. Its open questions arrive in its report, and you ask the user.
 - An agent knows only what your prompt tells it. Give it the task in the user's words, the paths, and the habits
   from `preferences.md` and the notes that apply. Do not tell it what to conclude.
@@ -267,13 +269,15 @@ never a reason to guess.
 With `"signed-commits": true`, push only signed commits. The jail has no gpg, so commits made here are unsigned:
 tell each worker to commit with `git -c commit.gpgsign=false` and to change no Git configuration. After a delivery,
 give the user the commands that sign the delivered commits on the host and move their tags, with every value written
-out, `<n>` counted back from the branch's last commit:
+out, `<n>` counted back from the branch's last commit. The commands are plain `git` commands for the user's checkout,
+without a worktree and without `git -C`: they switch the checkout to the branch, sign, move the tags and switch back.
+Sign one commit with `git commit --amend --no-edit -S`, several with `git rebase --force-rebase --gpg-sign <base>`:
 
 ```bash
-git -C <project> worktree add <empty directory> <branch>
-git -C <empty directory> rebase --force-rebase --gpg-sign <base>
-git -C <project> worktree remove <empty directory>
-git -C <project> tag -f <tag> <branch>~<n>
+git switch <branch>
+git rebase --force-rebase --gpg-sign <base>
+git tag -f <tag> <branch>~<n>
+git switch <previous branch>
 ```
 
 Before you push such a branch, check that it holds the reviewed commits, signed. Both commands print nothing:

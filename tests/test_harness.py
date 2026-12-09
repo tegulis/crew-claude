@@ -149,8 +149,11 @@ def test_signed_projects_get_host_commands_and_only_signed_pushes():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# Signed commits\n")[1].split("\n# ")[0]
     assert "commit with `git -c commit.gpgsign=false`" in section
-    assert "git -C <empty directory> rebase --force-rebase --gpg-sign <base>" in section
-    assert "git -C <project> tag -f <tag> <branch>~<n>" in section
+    assert "git rebase --force-rebase --gpg-sign <base>" in section
+    assert "git commit --amend --no-edit -S" in section
+    assert "git tag -f <tag> <branch>~<n>" in section
+    assert "git switch <branch>" in section and "git switch <previous branch>" in section
+    assert "worktree" in section and "git -C <project>" not in section
     assert "grep -q '^gpgsig'" in section
 
 

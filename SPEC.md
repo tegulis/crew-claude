@@ -645,9 +645,10 @@ these actions.
   merge --no-ff feature` in a `crew-tmp/` worktree counts as no merge. It may also take a word of an unquoted argument,
   such as `echo git push`, for a command.
 - **Signed commits [D30].** With `signed-commits`, workers commit with `git -c commit.gpgsign=false`, and after the
-  delivery `crew-lead` gives you the commands that re-sign the delivered commits on the host in a temporary worktree
-  (`git rebase --force-rebase --gpg-sign`) and move their tags. Before a push it checks that the branch holds the
-  reviewed trees and messages, and that every commit to push has a signature.
+  delivery `crew-lead` gives you the commands that re-sign the delivered commits on the host and move their tags.
+  They are plain `git` commands in your checkout, without a worktree and without `git -C`: switch to the branch, sign
+  (`git commit --amend --no-edit -S` or `git rebase --force-rebase --gpg-sign`), move the tags, switch back.
+  Before a push it checks that the branch holds the reviewed trees and messages, and that every commit to push has a signature.
 
 ## 7. Memory
 
