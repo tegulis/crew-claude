@@ -13,6 +13,8 @@ project and follows its prompt for the files it works on.
   `~/.crew-claude/git/$CREW_REPO.json`, and a missing file or key means `ask`. `crew-lead`'s prompt lists the actions
   and the format of the file.
   - `deny`: no agent does it, also when the user asks. `crew-lead` names the setting, which the user can change.
+    The guard hook refuses the commands it recognises, and those of workers, reviewers and the judge whatever the
+    mode.
   - `ask`: `crew-lead` does it on the user's word, which covers the action and the branches, commits or comments it
     is given for.
   - `auto`: `crew-lead` does it when the work calls for it, without asking, and reports it.

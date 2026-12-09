@@ -35,7 +35,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|NotebookEdit|Agent",
+        "matcher": "Edit|Write|NotebookEdit|Agent|Bash",
         "hooks": [
           {
             "type": "command",

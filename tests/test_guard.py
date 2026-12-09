@@ -1,6 +1,9 @@
 """The PreToolUse hook, run the way Claude Code runs it: JSON on stdin, a decision on stdout."""
 
+import importlib.util
 import json
+import os
+import re
 import subprocess
 import sys
 
@@ -9,6 +12,9 @@ import pytest
 from crew_claude import harness
 
 GUARD = harness.PACKAGED / "hooks/guard.py"
+_spec = importlib.util.spec_from_file_location("guard", GUARD)
+guard = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(guard)
 
 
 @pytest.fixture
@@ -16,12 +22,11 @@ def run(tmp_path):
     home = tmp_path / "home"
     (home / ".crew-claude/notes").mkdir(parents=True)
 
-    def run(call) -> str | None:
+    def run(call, repo="tegulis/api") -> str | None:
         """The reason of a denial, or None when the call may proceed."""
         stdin = call if isinstance(call, str) else json.dumps(call)
-        result = subprocess.run(
-            [sys.executable, str(GUARD)], input=stdin, capture_output=True, text=True, env={"HOME": str(home)}
-        )
+        env = {"HOME": str(home), "PATH": os.environ["PATH"], "GIT_CONFIG_NOSYSTEM": "1", "CREW_REPO": repo}
+        result = subprocess.run([sys.executable, str(GUARD)], input=stdin, capture_output=True, text=True, env=env)
         if result.returncode == 2:
             return result.stderr
         assert result.returncode == 0, result.stderr
@@ -87,3 +92,230 @@ def test_agent_calls_keep_the_tier_model_and_crew_worktrees(run):
 
 def test_unreadable_input_blocks_the_call(run):
     assert "could not read the hook input" in run("not json")
+
+
+# Git and GitHub actions
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A checkout on `main` with a tag, a scratch branch, a branch of the user's, and `origin` fetched."""
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    env |= {"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com"}
+    env |= {"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com"}
+    checkout, remote = tmp_path / "api", tmp_path / "remote.git"
+
+    def git(*args, cwd=checkout):
+        subprocess.run(["git", "-C", str(cwd), *args], env=env, check=True, capture_output=True)
+
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], env=env, check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(checkout)], env=env, check=True)
+    git("commit", "-q", "--allow-empty", "-m", "first")
+    git("commit", "-q", "--allow-empty", "-m", "second")
+    git("tag", "v1")
+    git("branch", "feature")
+    git("branch", "crew-tmp/run/1")
+    git("remote", "add", "origin", str(remote))
+    git("push", "-q", "origin", "main")
+    git("fetch", "-q", "origin")
+    git("worktree", "add", "-q", str(tmp_path / "wt"), "crew-tmp/run/1")
+    return checkout
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    [
+        ("git status && git log --oneline -3", set()),
+        ("git branch delivery HEAD && git tag v2 HEAD", set()),
+        ("git push --no-follow-tags origin refs/heads/feature:refs/heads/feature", {"push-new"}),
+        ("git push origin main", {"push"}),
+        ("git push", {"push"}),
+        ("git push --force-with-lease=main:abc origin main", {"force-push", "push"}),
+        ("git push origin +feature", {"force-push", "push-new"}),
+        ("git push origin v1", {"push-tags"}),
+        ("git push --tags origin", {"push-tags"}),
+        ("git push origin --delete feature", {"delete-remote"}),
+        ("git push origin :feature", {"delete-remote"}),
+        ("git push --mirror origin", {"push", "push-new", "force-push", "push-tags", "delete-remote"}),
+        ("git push https://github.com/o/r feature", {"push", "push-new"}),
+        ("git push --dry-run origin feature", set()),
+        ("git commit --amend --no-edit", {"rewrite"}),
+        ("git rebase origin/main", {"rewrite"}),
+        ("git rebase --abort", set()),
+        ("git rebase main crew-tmp/run/1", set()),
+        ("git reset --hard HEAD~1", {"rewrite"}),
+        ("git reset HEAD", set()),
+        ("git reset README.md", set()),
+        ("git merge --ff-only feature", {"rewrite"}),
+        ("git branch -D feature", {"rewrite"}),
+        ("git branch -D crew-tmp/run/1", set()),
+        ("git branch -f feature HEAD~1", {"rewrite"}),
+        ("git branch -m feature renamed", {"rewrite"}),
+        ("git tag -d v1", {"rewrite"}),
+        ("git tag -f v1 HEAD~1", {"rewrite"}),
+        ("git checkout -B feature", {"rewrite"}),
+        ("git update-ref refs/heads/feature HEAD~1", {"rewrite"}),
+        ("git update-ref -d refs/heads/crew-tmp/run/1", set()),
+        ("git filter-branch --all", {"rewrite"}),
+        ("gh pr view 3 && gh pr list", set()),
+        ("gh pr create --title t --body-file - <<'EOF'\ngit push --force origin main\nEOF", {"pr-open"}),
+        ("gh pr edit 3 --add-label x", {"pr-edit"}),
+        ("gh pr ready 3", {"pr-edit"}),
+        ("gh pr close 3 --delete-branch", {"pr-close", "delete-remote"}),
+        ("gh pr reopen 3", {"pr-close"}),
+        ("gh pr -R o/r merge 3 --squash", {"pr-merge"}),
+        ("gh pr merge 3 --auto --merge", {"pr-merge"}),
+        ("gh pr comment 3 --body-file -", {"comment"}),
+        ("gh pr comment 3 --edit-last --body x", {"threads"}),
+        ("gh pr review 3 --approve", {"review"}),
+        ("gh pr update-branch 3 --rebase", {"push", "force-push"}),
+        ("gh issue create --title t", {"issue"}),
+        ("gh issue view 3", set()),
+        ("gh release create v2", {"other", "push-tags"}),
+        ("gh repo view", set()),
+        ("gh api repos/o/r/pulls/3 --jq .head.sha", set()),
+        ("gh api --method POST repos/o/r/pulls/3/comments/9/replies -F body=@-", {"comment"}),
+        ("gh api repos/o/r/pulls/3/comments -f commit_id=a -f path=f -F line=1 -f body=x", {"comment"}),
+        ("gh api -X PATCH repos/o/r/pulls/3 -f state=closed", {"pr-close"}),
+        ("gh api -X PUT repos/o/r/pulls/3/merge", {"pr-merge"}),
+        ("gh api -X DELETE repos/o/r/issues/comments/9", {"threads"}),
+        ("gh api repos/o/r/issues/3/comments -f body=x", {"comment", "issue"}),
+        ("gh api -X DELETE repos/o/r/git/refs/heads/feature", {"delete-remote"}),
+        ("gh api -X POST user/repos -f name=x", {"other"}),
+        ("gh api graphql -f query='query { viewer { login } }'", set()),
+        ("gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { x } }'", {"threads"}),
+        ("gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", {"pr-merge"}),
+        ("gh api graphql --input -", guard.GITHUB),
+        ("bash -c 'git push origin main'", {"push"}),
+        ("sh -lc \"gh pr merge 3\"", {"pr-merge"}),
+        ("eval git push origin main", {"push"}),
+        ('echo "$(gh pr merge 3)"', {"pr-merge"}),
+        ("cd /elsewhere; GIT_TRACE=1 /usr/bin/git push origin main", {"push", "push-new"}),
+        ("git log --grep 'git push origin main'", set()),
+        ("git commit -m 'unclosed", set(guard.ACTIONS)),
+        ("git push origin main 2>&1 | tail -5", {"push"}),
+        ("git push origin main >/tmp/log 2>/dev/null", {"push"}),
+        ("git push &>/dev/null origin main", {"push"}),
+        ("git status # what's left", set()),
+        ("echo done; git log --oneline | head -3 # don't care", set()),
+        ("# then git push\ngit status", set()),
+        ("gh pr comment 3 --body 'see issue #4'", {"comment"}),
+        ("git commit -m 'Deny `git push --force` in the hook'", set()),
+        ('git commit -m "Run $(gh pr merge 3)"', {"pr-merge"}),
+        ("diff <(git log) <(gh pr merge 3)", {"pr-merge"}),
+        ("gh -R o/r pr merge 3", {"pr-merge"}),
+        ("gh --repo o/r pr close 3", {"pr-close"}),
+        ("git branch -c", set()),
+    ],
+)
+def test_the_actions_of_a_command(repo, command, expected):
+    assert guard.actions(command, str(repo)) == expected
+
+
+def test_scratch_work_in_a_worktree_is_no_action(repo, tmp_path):
+    worktree = tmp_path / "wt"
+    assert guard.actions(f"git -C {worktree} commit --amend --no-edit", str(repo)) == set()
+    assert guard.actions(f"git -C {worktree} reset --hard HEAD~1", str(repo)) == set()
+    assert guard.actions(f"cd {worktree} && git rebase -i HEAD~2", str(repo)) == set()
+    assert guard.actions(f"git -C {worktree} push origin crew-tmp/run/1", str(repo)) == {"push-new"}
+    assert guard.actions(f"git -C {worktree} rebase main 2>&1 | tail -5", str(repo)) == set()
+    assert guard.actions(f"cd {worktree} && git rebase --onto main HEAD~1 2>/dev/null", str(repo)) == set()
+
+
+def test_variables_of_the_environment_name_the_directory(repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("CREW_WT_DIR", str(tmp_path))
+    assert guard.actions('git -C "$CREW_WT_DIR/wt" commit --amend --no-edit', str(repo)) == set()
+    assert guard.actions('cd "$CREW_WT_DIR/wt" && git commit --amend', str(repo)) == set()
+    assert guard.actions('cd "$CREW_WT_DIR" && git -C api commit --amend', str(repo)) == {"rewrite"}
+
+
+def bash(run, command, cwd, agent="crew-lead", **kwargs):
+    call = {"tool_name": "Bash", "tool_input": {"command": command}, "agent_type": agent, "cwd": str(cwd)}
+    return run(call, **kwargs)
+
+
+def modes(run, data, repo="tegulis/api"):
+    path = run.home / ".crew-claude/git" / f"{repo}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(data if isinstance(data, str) else json.dumps(data))
+
+
+def test_without_a_file_every_action_is_left_to_the_lead(run, repo):
+    assert bash(run, "git push --force origin main && gh pr merge 3", repo) is None
+
+
+def test_a_denied_action_is_refused_and_the_others_pass(run, repo):
+    modes(run, {"modes": {"pr-merge": "deny", "push-new": "auto", "push": "ask"}})
+    reason = bash(run, "gh pr merge 3 --squash", repo)
+    assert "sets `pr-merge` to `deny`" in reason and "tegulis/api.json" in reason
+    assert bash(run, "git push origin feature && gh pr create --fill", repo) is None
+    assert "`pr-merge`" in bash(run, "git status; gh pr merge 3", repo)
+
+
+def test_an_unknown_target_takes_the_strictest_mode(run, repo):
+    modes(run, {"modes": {"push": "deny", "push-new": "auto"}})
+    assert bash(run, "git push origin feature", repo) is None
+    assert "`push`" in bash(run, "git push https://github.com/o/r feature", repo)
+
+
+def test_the_modes_of_another_project_do_not_apply(run, repo):
+    modes(run, {"modes": {"push": "deny"}}, repo="tegulis/other")
+    assert bash(run, "git push origin main", repo) is None
+    modes(run, {"modes": {"push": "deny"}}, repo="api-12345678")
+    assert "`push`" in bash(run, "git push origin main", repo, repo="api-12345678")
+
+
+@pytest.mark.parametrize(
+    "data", ["{", "[]", {"modes": {"merge": "deny"}}, {"modes": {"push": "never"}}, {"mode": {}}, {"signed-commits": 1}]
+)
+def test_a_broken_file_denies_every_action(run, repo, data):
+    modes(run, data)
+    assert "Until it is fixed or removed" in bash(run, "git push origin feature", repo)
+    assert bash(run, "git status", repo) is None
+
+
+def test_a_project_jail_without_a_project_key_denies_every_action(run, repo, tmp_path):
+    call = {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}, "agent_type": "crew-lead"}
+    call["cwd"] = str(repo)
+    env = {"HOME": str(run.home), "PATH": os.environ["PATH"], "CREW_REPO": "", "CREW_SLUG": "api-12345678"}
+    found = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(call), capture_output=True, text=True, env=env)
+    assert "CREW_REPO is empty in a project jail" in found.stdout
+    # The maintain session has no project.
+    del env["CREW_SLUG"]
+    found = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(call), capture_output=True, text=True, env=env)
+    assert found.stdout == ""
+
+
+@pytest.mark.parametrize("tool", ["Edit", "Write"])
+def test_only_the_lead_changes_the_modes(run, tool):
+    path = str(run.home / ".crew-claude/git/tegulis/api.json")
+    assert "Only crew-lead changes the modes" in edit(run, "crew-worker-standard", path, tool)
+    assert "Only crew-lead changes the modes" in edit(run, "crew-reviewer-standard", path, tool)
+    assert edit(run, "crew-lead", path, tool) is None
+    assert edit(run, "crew-worker-standard", str(run.home / ".crew-claude/notes/n.md"), tool) is None
+
+
+def test_a_project_key_that_leaves_the_directory_is_refused(run, repo):
+    assert "names no project" in bash(run, "git push origin main", repo, repo="../../etc/passwd")
+    assert "names no project" in bash(run, "git push origin main", repo, repo="tegulis/..")
+
+
+@pytest.mark.parametrize("agent", ["crew-worker-standard", "crew-reviewer-frontier", "crew-judge-standard"])
+def test_subagents_take_no_action_whatever_the_modes(run, repo, tmp_path, agent):
+    modes(run, {"modes": {action: "auto" for action in guard.ACTIONS}})
+    assert "Only crew-lead" in bash(run, "git push origin crew-tmp/run/1", repo, agent)
+    assert "Only crew-lead" in bash(run, "gh pr comment 3 --body x", repo, agent)
+    assert "Only crew-lead" in bash(run, "git branch -D feature", repo, agent)
+    assert bash(run, f"git -C {tmp_path / 'wt'} commit --amend --no-edit", repo, agent) is None
+    assert bash(run, "git log && gh pr view 3", repo, agent) is None
+
+
+def test_the_actions_match_the_lead_prompt():
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    section = prompt.split("# Git and GitHub actions\n")[1].split("\n# ")[0]
+    assert re.findall(r"^\| `([a-z-]+)` \|", section, re.MULTILINE) == list(guard.ACTIONS)
+
+
+def test_bash_calls_reach_the_guard():
+    settings = json.loads(harness.packaged_files()["managed-settings.json"])
+    assert "Bash" in settings["hooks"]["PreToolUse"][0]["matcher"].split("|")

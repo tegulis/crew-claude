@@ -45,6 +45,9 @@ managed settings, skills and a guard hook.
   shared across containers (§3).
 - **[D30]** In a project whose file sets `signed-commits`, `crew-lead` pushes only signed commits. The jail has no
   gpg, so you sign the delivered commits on the host with the commands `crew-lead` gives you.
+- **[D31]** The guard hook refuses a Bash command whose Git or GitHub action is set to `deny`, and every such action
+  of a worker, reviewer or judge. It reads the command's words, so it catches the usual forms and misses others
+  (§6.6). `ask` and `auto` are prompted.
 
 ## 1. Goal
 
@@ -372,9 +375,10 @@ scope.
 - **Permissions [D6].** Sessions run in `bypassPermissions` mode. The jail is the boundary. Deny rules and hooks
   still apply in this mode [permission-modes]. Claude Code refuses this mode as root, and the jail user is not
   root.
-- **Guard hook.** `hooks/guard.py` runs before every Edit, Write, NotebookEdit and Agent call. It keeps the lead's
-  edits under `~/.crew-claude`, and it denies an Agent call that sets `model` or `isolation`, so an agent runs on
-  the model of its tier and in the worktree the lead made **[D7]**. §8 says how the jail home can disable it.
+- **Guard hook.** `hooks/guard.py` runs before every Edit, Write, NotebookEdit, Agent and Bash call. It keeps the
+  lead's edits under `~/.crew-claude`, it denies an Agent call that sets `model` or `isolation`, so an agent runs on
+  the model of its tier and in the worktree the lead made **[D7]**, and it refuses the Git and GitHub actions of
+  **[D31]**. §8 says how the jail home can disable it.
 - **Built-in agents** (`general-purpose`, `Explore`, `Plan`) are denied in managed settings, and the `Agent` tool of
   `crew-lead` names crew agents only. The `EnterWorktree` tool is denied too **[D7]**. Fork mode is off
   (`Agent(fork)` is denied), so the lead cannot clone itself instead of delegating.
@@ -568,6 +572,25 @@ these actions.
   once to set the action to `auto`, and writes the file only when you say so.
 - **Backups.** Before a destructive change outside a run's scratch work, the agent creates a branch
   `crew-backup/<name>/<time>` at the old commit, as the base rules say.
+- **What the hook catches [D31].** It splits the Bash command into words, without the bodies of its
+  here-documents, its `#` comments and its redirections (`2>&1` among them), and reads every `git` and `gh` word as
+  the start of a command, wherever it stands. It reads again the strings of `bash -c` and `eval`, and `$(...)` and
+  backquotes outside single quotes. It follows `cd`, `git -C` and `gh -R`, with the variables of its environment,
+  such as `$CREW_WT_DIR`, and asks Git in that directory what it cannot tell from the words: the current branch (or
+  the one being rebased), whether a ref exists, and whether a remote-tracking branch of the last fetch shows the
+  remote's branch. A push to a remote the checkout does not name, or whose branch it cannot tell, is `push` and
+  `push-new` together. For `gh api` it reads the method, the path under `repos/<owner>/<repo>/` and, for `graphql`,
+  the mutation names in the query, from a file too; a write to a path it does not know is `other`, and a query it
+  cannot read is every GitHub action. The conversation comments of an issue and of a pull request share a path, so
+  such a call is `comment` and `issue`. A command it cannot split counts as every action when it names `git` or
+  `gh`. An invalid file, a `CREW_REPO` that names no project, and an empty `CREW_REPO` in a project jail deny every
+  action. It also refuses an Edit or Write of a worker, reviewer or judge under `~/.crew-claude/git/`.
+- **What the hook misses.** Git and `gh` that run another way: from a script or a program, through an alias of Git or
+  `gh`, a shell variable or a function, by a tool other than Bash, or through `curl` to the API. A file that Bash
+  writes, so a subagent can still change a mode that way. `push.followTags` in Git's configuration. A fast-forward merge
+  of a pull request (`git push <remote> <sha>:refs/heads/<base branch>`), which it sees as `push` alone, so `pr-merge`
+  set to `deny` holds there by the prompt. It may also take a word of an unquoted argument, such as `echo git push`, for
+  a command.
 - **Signed commits [D30].** With `signed-commits`, workers commit with `git -c commit.gpgsign=false`, and after the
   delivery `crew-lead` gives you the commands that re-sign the delivered commits on the host in a temporary worktree
   (`git rebase --force-rebase --gpg-sign`) and move their tags. Before a push it checks that the branch holds the
@@ -583,7 +606,7 @@ these actions.
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
 | `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
 | `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push |
-| `~/.crew-claude/git/<owner>/<repo>.json`, `git/<slug>.json` | The modes of Git and GitHub actions of a project (§6.6) | On demand: by `crew-lead` before such an action |
+| `~/.crew-claude/git/<owner>/<repo>.json`, `git/<slug>.json` | The modes of Git and GitHub actions of a project (§6.6) | On demand: by `crew-lead` before such an action, and by the guard hook before each Bash call |
 
 - A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory]. The project's rules and your
   preferences come on top of the base rules and apply where they differ; the jail rules apply over all of them.
@@ -613,12 +636,12 @@ these actions.
   can read it from the jail's home, where it stays until you remove it, and can send it anywhere. It reaches what
   you gave it: a fine-grained token for one repository limits that, and the token `gh auth login` gets in a browser
   reaches your other repositories too.
-- **The modes of §6.6 are prompted, not enforced.** Any agent, or code in the jail, can do with the token
-  all that it permits. Write access to Contents includes pushing and force-pushing to branches and merging pull
-  requests, and write access to Pull requests includes commenting, editing and deleting comments, closing pull
-  requests and submitting reviews, approvals among them [pat]. Only GitHub limits that: a ruleset on the default
-  branch can refuse direct pushes and force pushes, and a required approval stops the merge of a pull request the
-  token opened, because its author cannot approve it.
+- **`ask` and `auto` are prompted, and `deny` is enforced only where the hook reads the command [D31].** Any agent, or
+  code in the jail, can do with the token all that it permits. Write access to Contents includes pushing and
+  force-pushing to branches and merging pull requests, and write access to Pull requests includes commenting, editing
+  and deleting comments, closing pull requests and submitting reviews, approvals among them [pat]. Only GitHub limits
+  that: a ruleset on the default branch can refuse direct pushes and force pushes, and a required approval stops the
+  merge of a pull request the token opened, because its author cannot approve it.
 - **A pushed branch runs the repository's workflows** that a push or a pull request starts, with the secrets GitHub
   gives them, before you have read the change.
 - **A comment acts under your name.** It notifies people, and it can start workflows: from the default branch for a
@@ -658,6 +681,8 @@ these actions.
 - **A repository's `env` settings apply [D21],** once you trust the folder. `ANTHROPIC_BASE_URL` in its
   `.claude/settings.json` sends the requests, with the login's token, to the server it names.
   `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` with `CLAUDE_CODE_SUBAGENT_MODEL` puts the subagents on the model it names.
+  `CREW_REPO` points `crew-lead` and the guard hook to the modes of another project; an empty one makes the hook
+  deny every action.
 - **Agents are offered tools that act outside the jail [D21].** `Artifact` publishes a page to claude.ai, and
   `RemoteTrigger` creates and runs scheduled cloud tasks. No permission prompt stands before them.
 - **The jail home can disable the guard hook [D21].** The home outlasts the session, agents write it, and its
@@ -671,8 +696,9 @@ these actions.
   installed under the cache (`_npx/`) without such a check, so a hostile repository can plant code that `npx` runs in
   another project's jail. Deleting `~/.crew-claude/cache/` while no jail runs empties it.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the
-  others. Every agent can write memory, so an agent that a repository misleads can also set a project's modes to
-  `auto` and have `crew-lead` push or post unasked.
+  others. Every agent can write memory with Bash, so an agent that a repository misleads can also set a project's
+  modes to `auto` and have `crew-lead` push or post unasked; the guard hook refuses only a subagent's Edit and Write
+  there.
 - **A repository can keep your habits from loading [D21].** `claudeMdExcludes` in its `.claude/settings.json` covers
   user-scope files such as the rule of **[D19]**.
 - **Quota is not watched [D5].** A level 5 or 6 run can use a large part of a 5-hour window. When the limit is

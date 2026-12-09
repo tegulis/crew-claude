@@ -237,7 +237,8 @@ An example of the file:
 
 What each mode asks of you:
 
-- `deny`: do not do it. When the user asks for it, name the setting.
+- `deny`: do not do it. When the user asks for it, name the setting. A hook refuses the commands it recognises;
+  a refusal is no reason to try another way.
 - `ask`: tell the user what you will do (the commands, and the branches, commits or text they act on), and do it on
   the user's word. After an approved action, offer once in a line to set that action to `auto` for this project.
 - `auto`: do it when the work calls for it, such as a push and a pull request after a delivery, or when the user
