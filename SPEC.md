@@ -272,10 +272,10 @@ needed on the host.
   container's writable layer, so every session downloads them again. `NODE_PATH` names the global Node packages, so a
   script outside a Node project can `require("playwright")`. A project that uses a global package without declaring
   it therefore passes in the jail and fails elsewhere.
-- **Layers.** The layers go from the one that changes least to the one that changes most: Debian packages, Temurin,
-  Go, Node, Playwright with its browsers, uv, Tokensave, Claude Code, then the jail user. A new Claude Code rebuilds
-  only its own layer and the user's. Running jails share the layers, so the image's size costs disk and build time
-  only.
+- **Layers.** The layers that change less come first: Debian packages, Temurin, Go, Node, Playwright with its
+  browsers, uv, Tokensave, Claude Code, `crew-enter`, then the jail user. A changed layer rebuilds every later one, so
+  a new Claude Code rebuilds its own layer, `crew-enter`'s and the user's. The user's layer is last, so another host
+  uid rebuilds only that one. Running jails share the layers, so the image's size costs disk and build time only.
 - **Pins.** The Dockerfile names a version of Claude Code, Tokensave, Go, Temurin and Playwright, and takes Node and
   uv from images tagged with their version. The Debian base has the moving tag `trixie-slim`, and its packages, `gh`
   and Git among them, come in the versions Debian serves at build time. No image is pinned by digest. The build checks
