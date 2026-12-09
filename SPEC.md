@@ -623,7 +623,8 @@ these actions.
   action. It also refuses an Edit or Write of a worker, reviewer or judge under `~/.crew-claude/git/`. A command with
   `--help` or `-h` as the first word after its subcommand (`git push --help`, `gh pr merge -h`) or before it
   (`git --help push`) shows help and takes no action. Elsewhere Git and gh can take the word as the value of an
-  option and run the command, so the hook reads it like any other word.
+  option and run the command, so the hook reads it like any other word. It takes an unambiguous prefix of a long
+  option of Git (`--no-f` for `--no-ff`) for that option, as Git does; gh takes no prefix.
 - **What the hook cannot read [D35].** A command that names `git` or `gh` is refused, for every agent, when it holds
   a quote, backquote, `$(` or `${` that is not closed; when it pipes commands into a shell (`... | bash`, while
   `bash -n` only checks them); when it keeps `git` or `gh` in a variable (`G="git -C x"`, `for g in git gh`) or runs
