@@ -22,7 +22,7 @@ wheels = [
 
 [[package]]
 name = "crew-claude"
-version = "2.8.19"
+version = "2.8.20"
 source = { editable = "." }
 dependencies = [
     { name = "click" },

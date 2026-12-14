@@ -357,10 +357,10 @@ scope.
 
 | Agent | Runs as | Model | Tools |
 |---|---|---|---|
-| `crew-lead` | main thread (`claude --agent crew-lead`) | `frontier` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
+| `crew-lead` | main thread (`claude --agent crew-lead`) | `frontier` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, AskUserQuestion, Monitor, TodoWrite, TaskCreate, TaskGet, TaskList, TaskUpdate, TaskStop; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
 | `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
-| `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, WebFetch, WebSearch; no Edit, Write or Agent |
-| `crew-judge-<tier>` (`standard`, `frontier`) | subagent | that tier | Read, Grep, Glob, Bash; no Edit, Write, web or Agent |
+| `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, Monitor, WebFetch, WebSearch; no Edit, Write or Agent |
+| `crew-judge-<tier>` (`standard`, `frontier`) | subagent | that tier | Read, Grep, Glob, Bash, Monitor; no Edit, Write, web or Agent |
 | `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
 
 - **Tokensave tools [D20].** Every agent of a project jail has Tokensave's tools, `tokensave_more` and what it

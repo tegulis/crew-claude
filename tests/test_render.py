@@ -68,7 +68,25 @@ def test_lead_starts_only_crew_subagents_and_has_no_web(home):
     allowlist = tools[tools.index("Agent(") + len("Agent(") : tools.index(")")]
     assert allowlist.split(", ") == [agent.name for agent in SUBAGENTS]
     rest = tools[tools.index(")") + 3 :].split(", ")
-    assert rest == ["Bash", "Read", "Grep", "Glob", "Edit", "Write", "SendMessage", "Skill", "mcp__tokensave__*"]
+    assert rest == [
+        "Bash",
+        "Read",
+        "Grep",
+        "Glob",
+        "Edit",
+        "Write",
+        "SendMessage",
+        "Skill",
+        "AskUserQuestion",
+        "Monitor",
+        "TodoWrite",
+        "TaskCreate",
+        "TaskGet",
+        "TaskList",
+        "TaskUpdate",
+        "TaskStop",
+        "mcp__tokensave__*",
+    ]
 
 
 def test_only_the_main_thread_of_a_project_declares_tokensave(home):
@@ -90,11 +108,11 @@ def test_workers_have_every_tool_but_agent(home):
 @pytest.mark.parametrize(
     "name, builtin",
     [
-        ("crew-reviewer-standard", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
-        ("crew-reviewer-frontier", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
-        ("crew-reviewer-top", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"]),
-        ("crew-judge-standard", ["Read", "Grep", "Glob", "Bash"]),
-        ("crew-judge-frontier", ["Read", "Grep", "Glob", "Bash"]),
+        ("crew-reviewer-standard", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch", "Monitor"]),
+        ("crew-reviewer-frontier", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch", "Monitor"]),
+        ("crew-reviewer-top", ["Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch", "Monitor"]),
+        ("crew-judge-standard", ["Read", "Grep", "Glob", "Bash", "Monitor"]),
+        ("crew-judge-frontier", ["Read", "Grep", "Glob", "Bash", "Monitor"]),
     ],
 )
 def test_reviewers_and_the_judge_cannot_edit_or_nest(home, name, builtin):

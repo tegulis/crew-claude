@@ -62,7 +62,7 @@ def _judge(tier: str) -> Agent:
         "judge",
         tier,
         f"Judge of the {tier} tier: picks one of two approved attempts of {tier} workers or rejects both.",
-        tools=f"Read, Grep, Glob, Bash, {TOKENSAVE}",
+        tools=f"Read, Grep, Glob, Bash, Monitor, {TOKENSAVE}",
     )
 
 
@@ -72,7 +72,7 @@ def _reviewer(tier: str) -> Agent:
         "reviewer",
         tier,
         f"Reviewer of the {tier} tier: reviews one attempt of a {tier} worker and returns approve or fix.",
-        tools=f"Read, Grep, Glob, Bash, WebFetch, WebSearch, {TOKENSAVE}",
+        tools=f"Read, Grep, Glob, Bash, WebFetch, WebSearch, Monitor, {TOKENSAVE}",
     )
 
 
@@ -94,7 +94,8 @@ LEAD = Agent(
     "frontier",
     "Lead of the crew: chooses the level of a request, starts workers, reviewers and the judge, and reports.",
     tools=f"Agent({', '.join(agent.name for agent in SUBAGENTS)}), "
-    f"Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, {TOKENSAVE}",
+    f"Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, "
+    f"AskUserQuestion, Monitor, TodoWrite, TaskCreate, TaskGet, TaskList, TaskUpdate, TaskStop, {TOKENSAVE}",
     declares_tokensave=True,
 )
 

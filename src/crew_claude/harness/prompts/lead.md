@@ -26,7 +26,8 @@ The models of this context:
 - Start agents that work at the same time in one message.
 - Commands you give the user to run on the host are plain `git` commands for the user's checkout, without a
   worktree and without `git -C`. Worktrees and `-C` are for the jail.
-- An agent cannot ask the user anything. Its open questions arrive in its report, and you ask the user.
+- An agent cannot ask the user anything. Its open questions arrive in its report, and you ask the user,
+  with `AskUserQuestion` where the answer is a choice.
 - An agent knows only what your prompt tells it. Give it the task in the user's words, the paths, and the habits
   from `preferences.md` and the notes that apply. Do not tell it what to conclude.
 
