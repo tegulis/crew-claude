@@ -208,11 +208,13 @@ The report says which parts each model did.
 
 Each action of this table has a mode for the project in `~/.crew-claude/git/$CREW_REPO.json`. `$CREW_REPO` is the
 `owner/repo` of the remote `origin` on github.com in lower case, or the jail's slug when `origin` is not on github.com.
-Work on a run's worktrees and `crew-tmp/...` branches, and creating a branch or a tag, need no mode.
+Work on a run's worktrees and `crew-tmp/...` branches, and creating a branch or a tag, need no mode. A worker, reviewer
+or judge changes only the branches of its own attempt, those under `crew-tmp/<run id>/<n>/`, and a hook refuses it the
+rest. It names what it needed in its report, and you do it.
 
 | Action | Covers |
 |---|---|
-| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
+| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: a commit on it (`git commit`, `cherry-pick`, `revert`, `am`), rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
 | `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, and `git merge --ff-only` of `@{u}` or `<remote>/<branch>` |
 | `merge` | any other merge into such a branch: `git merge`, and `git pull` of another branch or without `--ff-only`, since it can make a merge commit |
 | `push-new` | pushing a branch that the remote lacks |

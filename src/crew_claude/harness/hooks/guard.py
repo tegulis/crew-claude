@@ -4,8 +4,8 @@
 - an Edit, Write or NotebookEdit by `crew-lead` outside `~/.crew-claude`, so project changes go through a worker;
 - an Agent call that sets `model` or `isolation`, so an agent runs on the model of its tier and in the worktree
   that `crew-lead` made;
-- a Bash command with a Git or GitHub action (SPEC §6.6) that the project's modes set to `deny`, and every such
-  action of a worker, reviewer or judge;
+- a Bash command with a Git or GitHub action (SPEC §6.6) that the project's modes set to `deny`, every such action
+  of a worker, reviewer or judge, and their changes to branches outside their own attempt;
 - a merge by another method than the project's `merge-method`, or by one the hook cannot tell;
 - a Bash command that names `git` or `gh` and that the hook cannot read, whoever runs it.
 
@@ -28,6 +28,9 @@ SUBAGENTS = ("crew-worker-", "crew-reviewer-", "crew-judge-")
 MEMORY = os.path.realpath(os.path.expanduser("~/.crew-claude"))
 MODES_DIR = os.path.join(MEMORY, "git")
 SCRATCH = "crew-tmp/"
+# A word of `findings` that names a scratch branch outside the attempt of the directory the command runs in. Only
+# crew-lead changes such a branch.
+OUTSIDE = "outside:"
 
 ACTIONS = (
     "rewrite",
@@ -112,12 +115,13 @@ def git_reason(agent: str, command: str, cwd: str) -> str | None:
             "mode: " + "; ".join(WHY[key] for key in why) + ". Write the command again in a form it reads."
         )
     merges = {word.removeprefix(BY) for word in found if word.startswith(BY)}
+    outside = sorted(word.removeprefix(OUTSIDE) for word in found if word.startswith(OUTSIDE))
     found &= set(ACTIONS)
+    named = ", ".join(f"`{action}`" for action in sorted(found))
+    if agent.startswith(SUBAGENTS) and (found or outside):
+        return subagent_reason(named, outside)
     if not found:
         return None
-    named = ", ".join(f"`{action}`" for action in sorted(found))
-    if agent.startswith(SUBAGENTS):
-        return f"Only crew-lead acts on Git remotes, GitHub and branches outside crew-tmp/ ({named})."
     data, path, error = load_project()
     modes = data.get("modes", {})
     if error:
@@ -138,6 +142,20 @@ def git_reason(agent: str, command: str, cwd: str) -> str | None:
             "user's word changes the file."
         )
     return None
+
+
+def subagent_reason(named: str, outside: list[str]) -> str:
+    reason = f"Only crew-lead acts on Git remotes, GitHub and branches outside crew-tmp/ ({named})." if named else ""
+    if outside:
+        listed = ", ".join(f"`{name}`" for name in outside)
+        reason += (
+            " A worker, reviewer or judge changes only the branches of its own attempt, those under "
+            f"`crew-tmp/<run id>/<n>/`, in a worktree on one of them ({listed})."
+        )
+    return (
+        reason.strip() + " Write the worktree's path out in `git -C` or `cd`: the hook reads no variable that the "
+        "command sets. Name what only crew-lead may do in your report."
+    )
 
 
 def load_project() -> tuple[dict, str, str | None]:
@@ -727,7 +745,8 @@ def words(args: list[str], takes_value: set[str], command: str = "") -> list[tup
 
 
 GIT_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path"}
-OPTIONAL_VALUES = {"merge": {"-S"}, "pull": {"-r", "-S"}, "rebase": {"-S"}, "commit": {"-S", "-u"}}
+OPTIONAL_VALUES = {"merge": {"-S"}, "pull": {"-r", "-S"}, "rebase": {"-S"}, "commit": {"-S", "-u"},
+                   "cherry-pick": {"-S"}, "revert": {"-S"}, "am": {"-S", "-C", "-p"}}
 """The short options of a Git command that take the rest of their word as a value when it has one."""
 FALSE = {"", "false", "no", "off", "0"}
 """The values that Git reads as false, in any case."""
@@ -799,6 +818,21 @@ LONG_OPTIONS = {
               "porcelain post-rewrite quiet reedit-message reset-author reuse-message short signoff squash status "
               "template trailer untracked-files verbose verify",
     "replace": "convert-graft-file delete edit force format graft list no-force no-format no-raw raw",
+    "cherry-pick": "abort allow-empty allow-empty-message cleanup commit continue edit empty ff gpg-sign "
+                   "keep-redundant-commits mainline no-allow-empty no-allow-empty-message no-cleanup no-commit "
+                   "no-edit no-ff no-gpg-sign no-keep-redundant-commits no-mainline no-rerere-autoupdate no-signoff "
+                   "no-strategy no-strategy-option quit rerere-autoupdate signoff skip strategy strategy-option",
+    "revert": "abort cleanup commit continue edit gpg-sign mainline no-cleanup no-commit no-edit no-gpg-sign "
+              "no-mainline no-reference no-rerere-autoupdate no-signoff no-strategy no-strategy-option quit "
+              "reference rerere-autoupdate signoff skip strategy strategy-option",
+    "am": "3way abort allow-empty binary committer-date-is-author-date continue directory empty exclude gpg-sign "
+          "ignore-date ignore-space-change ignore-whitespace include interactive keep keep-cr keep-non-patch "
+          "message-id no-3way no-binary no-committer-date-is-author-date no-directory no-exclude no-gpg-sign "
+          "no-ignore-date no-ignore-space-change no-ignore-whitespace no-include no-interactive no-keep no-keep-cr "
+          "no-keep-non-patch no-message-id no-patch-format no-quiet no-rebasing no-reject no-rerere-autoupdate "
+          "no-resolvemsg no-scissors no-signoff no-utf8 no-verify no-whitespace patch-format quiet quit quoted-cr "
+          "rebasing reject rerere-autoupdate resolved resolvemsg retry scissors show-current-patch signoff skip utf8 "
+          "verify whitespace",
 }
 """The long options of the Git commands that the hook reads, without `--`, as Git 2.47 lists them with
 `git <command> --git-completion-helper-all`. Git takes an unambiguous prefix of one for the option."""
@@ -815,7 +849,7 @@ def git_actions(args: list[str], directory: str) -> set[str]:
     if index >= len(args):
         return set()
     command = args[index]
-    if command not in ("push", "merge", "pull", *REWRITE_VALUES, "commit", "filter-branch", "filter-repo", "replace"):
+    if command not in ("push", "merge", "pull", *REWRITE_VALUES, *COMMITS, "filter-branch", "filter-repo", "replace"):
         return set()
     rest = args[index + 1 :]
     if rest[:1] in (["--help"], ["-h"]):
@@ -825,10 +859,33 @@ def git_actions(args: list[str], directory: str) -> set[str]:
         return push_actions(rest, directory)
     if command in ("merge", "pull"):
         return merge_actions(command, rest, directory)
-    targets = rewritten(command, rest, directory)
-    if any(not target.removeprefix("refs/heads/").startswith(SCRATCH) for target in targets):
-        return {"rewrite"}
-    return set()
+    return changed(rewritten(command, rest, directory), directory)
+
+
+def changed(targets: list[str], directory: str) -> set[str]:
+    """`rewrite` when a branch or tag of `targets` is not a run's scratch, and `OUTSIDE` with each scratch branch
+    outside the attempt of `directory`."""
+    found, space = set(), None
+    for target in targets:
+        branch = target.removeprefix("refs/heads/")
+        if not branch.startswith(SCRATCH):
+            found.add("rewrite")
+            continue
+        space = namespace(directory) if space is None else space
+        if not owns(space, branch):
+            found.add(OUTSIDE + branch)
+    return found
+
+
+def namespace(directory: str) -> str:
+    """The namespace of the attempt whose branch is checked out in `directory`, `crew-tmp/<run id>/<n>`, or empty. The
+    attempt's branches lie under it, `crew-tmp/<run id>/<n>/main` among them."""
+    parts = current_branch(directory).split("/")
+    return "/".join(parts[:3]) if len(parts) >= 3 and parts[0] + "/" == SCRATCH and all(parts[1:3]) else ""
+
+
+def owns(space: str, branch: str) -> bool:
+    return bool(space) and (branch == space or branch.startswith(space + "/"))
 
 
 MERGE_VALUES = {
@@ -942,6 +999,18 @@ def remote_branch(directory: str, remote: str, branch: str) -> set[str]:
     return {"push"} if exists(directory, f"refs/remotes/{remote}/{branch}") else {"push-new"}
 
 
+# Commands that make commits on the current branch, with the options that take a value.
+COMMITS = {
+    "commit": {"-m", "--message", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message", "--fixup",
+               "--squash", "--author", "--date", "-t", "--template", "--cleanup", "--trailer", "--pathspec-from-file"},
+    "cherry-pick": {"-m", "--mainline", "--strategy", "-X", "--strategy-option", "--cleanup"},
+    "revert": {"-m", "--mainline", "--strategy", "-X", "--strategy-option", "--cleanup"},
+    "am": {"--patch-format", "--directory", "--exclude", "--include", "--whitespace", "--resolvemsg", "--quoted-cr",
+           "--empty"},
+}
+# The flags of a command of `COMMITS` with which it makes no commit and moves no branch.
+NO_COMMIT = {"--dry-run", "-n", "--no-commit", "--quit", "--show-current-patch"}
+
 REWRITE_VALUES = {
     "rebase": {"--onto", "-x", "--exec", "-s", "--strategy", "-X", "--strategy-option", "-C"},
     "branch": {"-u", "--set-upstream-to", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at",
@@ -958,13 +1027,18 @@ REWRITE_VALUES = {
 def rewritten(command: str, args: list[str], directory: str) -> list[str]:
     """The branches and tags (as `refs/tags/...`) that a Git command changes other than by creating them. An empty
     name stands for one the hook cannot tell."""
-    flags, positional, values = options(args, REWRITE_VALUES.get(command, set()), command)
+    flags, positional, values = options(args, {**REWRITE_VALUES, **COMMITS}.get(command, set()), command)
 
     def current() -> str:
         return current_branch(directory)
 
-    if command == "commit":
-        return [current()] if "--amend" in flags else []
+    if command in COMMITS:
+        # `-n` of `git commit` and `git am` is `--no-verify`, which still commits.
+        if flags & (NO_COMMIT - ({"-n"} if command in ("commit", "am") else set())):
+            return []
+        # A commit on a detached HEAD moves no branch. A directory that Git cannot read names one the hook cannot tell.
+        branch = current()
+        return [branch] if branch or git(directory, "rev-parse", "--verify", "--quiet", "HEAD") is None else []
     if command == "rebase":
         if flags & {"--abort", "--quit", "--show-current-patch"}:
             return []
@@ -972,7 +1046,9 @@ def rewritten(command: str, args: list[str], directory: str) -> list[str]:
             return [rebasing_branch(directory)]
         return [positional[1]] if len(positional) > 1 else [current()]
     if command == "reset":
-        if not positional:
+        # Paths after the commit, or after `--`, reset only the index.
+        paths = args[args.index("--") + 1 :] if "--" in args else []
+        if paths or len(positional) != 1 or flags & {"-p", "--patch", "--pathspec-from-file"}:
             return []
         target = git(directory, "rev-parse", "--verify", "--quiet", f"{positional[0]}^{{commit}}")
         return [current()] if target and target != git(directory, "rev-parse", "HEAD") else []

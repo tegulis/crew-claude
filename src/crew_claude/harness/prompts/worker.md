@@ -9,7 +9,8 @@ Your task is one of three kinds.
 You get the task, the path of a Git worktree, the base commit and what "done" means.
 
 - Work only inside your worktree. The project's main checkout and other worktrees are not yours to change.
-- `cd` does not last between Bash calls. Use absolute paths and `git -C <worktree>`.
+- `cd` does not last between Bash calls. Use absolute paths and `git -C <worktree>` with the path written out: the
+  guard hook reads no variable that the same command sets (`W=<path>; git -C $W`), and refuses such a command.
 - Follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`) and the habits the task names. Where a rule and a
   habit disagree and the task does not settle it, do only what both allow; when nothing does, stop before that
   step, commit what stands, and report the question.

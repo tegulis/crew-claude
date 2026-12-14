@@ -45,9 +45,9 @@ managed settings, skills and a guard hook.
   shared across containers (§3).
 - **[D30]** In a project whose file sets `signed-commits`, `crew-lead` pushes only signed commits. The jail has no
   gpg, so you sign the delivered commits on the host with the commands `crew-lead` gives you.
-- **[D31]** The guard hook refuses a Bash command whose Git or GitHub action is set to `deny`, and every such action
-  of a worker, reviewer or judge. It reads the command as Bash splits it, so it catches the usual forms and misses
-  others (§6.6). `ask` and `auto` are prompted.
+- **[D31]** The guard hook refuses a Bash command whose Git or GitHub action is set to `deny`, every such action of
+  a worker, reviewer or judge, and their changes to branches outside their own attempt. It reads the command as Bash
+  splits it, so it catches the usual forms and misses others (§6.6). `ask` and `auto` are prompted.
 - **[D32]** The project's own rules (`AGENTS.md`, `CLAUDE.md`) come before crew's jail rules and the base rules (§7).
   Where one disagrees with your settings (your preferences or the project's file of §6.6), `crew-lead` raises it and
   you settle it before the action it affects, since the answer depends on the project. No file moves what the jail
@@ -538,14 +538,15 @@ request approves nothing.
 
 ### 6.6 Git and GitHub actions **[D22]**
 
-Each action of the table has a mode for the project: `deny` (nobody does it), `ask` (`crew-lead` does it on your
-word) or `auto` (`crew-lead` does it when the work calls for it, and reports it). Work on a run's worktrees and
-`crew-tmp/...` branches, and creating a branch or a tag, need no mode. Workers, reviewers and the judge do none of
-these actions.
+Each action of the table has a mode for the project: `deny` (nobody does it), `ask` (`crew-lead` does it on your word)
+or `auto` (`crew-lead` does it when the work calls for it, and reports it). Work on a run's worktrees and `crew-tmp/...`
+branches, and creating a branch or a tag, need no mode. Workers, reviewers and the judge do none of these actions, and
+change only the branches of their own attempt: those under `crew-tmp/<run id>/<n>/`. The guard hook takes the attempt
+from the branch checked out where a command runs.
 
 | Action | Covers |
 |---|---|
-| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
+| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: a commit on it (`git commit`, `cherry-pick`, `revert`, `am`), rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
 | `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, and `git merge --ff-only` of `@{u}` or `<remote>/<branch>` |
 | `merge` | any other merge into such a branch: `git merge`, and `git pull` of another branch or without `--ff-only`, since it can make a merge commit |
 | `push-new` | pushing a branch that the remote lacks |
@@ -608,7 +609,10 @@ these actions.
   `<(...)`, `${...}` and `$((...))`, in double quotes and in a here-document with an unquoted delimiter too. It
   follows `cd`, `git -C` and `gh -R`, with the variables of its environment, such as `$CREW_WT_DIR`, and asks Git in
   that directory what it cannot tell from the words: the current branch (or the one being rebased), whether a ref
-  exists, and whether a remote-tracking branch of the last fetch shows the remote's branch. A push to a remote the
+  exists, and whether a remote-tracking branch of the last fetch shows the remote's branch. A variable that the
+  command sets itself (`W=<path>; git -C $W commit`) names a directory that Git cannot read there, and a change to
+  its branch counts as `rewrite`. `git commit`, `cherry-pick`, `revert` and `am` change the branch checked out
+  where they run, and none on a detached HEAD. `git reset` with paths changes only the index. A push to a remote the
   checkout does not name, or whose branch it cannot tell, is `push` and `push-new` together. For `gh api` it reads
   the method, the path under `repos/<owner>/<repo>/` and, for `graphql`, the mutation names in the query, from a file
   or a here-document too; a write to a path it does not know is `other`, and a query it cannot read is every GitHub

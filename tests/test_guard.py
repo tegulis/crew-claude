@@ -144,6 +144,16 @@ def repo(tmp_path):
         ("git reset --hard HEAD~1", {"rewrite"}),
         ("git reset HEAD", set()),
         ("git reset README.md", set()),
+        ("git reset HEAD~1 -- README.md && git reset HEAD~1 README.md && git reset -p HEAD~1", set()),
+        ("git reset HEAD~1 --", {"rewrite"}),
+        ("git commit -m x", {"rewrite"}),
+        ("git commit -n -m x && git commit --no-verify -m x", {"rewrite"}),
+        ("git commit --dry-run -m x && git commit --dry -m x", set()),
+        ("git cherry-pick feature", {"rewrite"}),
+        ("git revert HEAD && git revert --continue", {"rewrite"}),
+        ("git am fix.patch && git am -n fix.patch", {"rewrite"}),
+        ("git cherry-pick -n feature && git revert --no-commit HEAD && git cherry-pick --no-com feature", set()),
+        ("git cherry-pick --quit && git am --show-current-patch", set()),
         ("git commit -qm x --amend && git commit -Sam --amend", {"rewrite"}),
         ("git commit --amen && git branch --del feature", {"rewrite"}),
         ("git push --force-w origin main", {"force-push", "push"}),
@@ -232,8 +242,8 @@ def repo(tmp_path):
         ("echo done; git log --oneline | head -3 # don't care", set()),
         ("# then git push\ngit status", set()),
         ("gh pr comment 3 --body 'see issue #4'", {"comment"}),
-        ("git commit -m 'Deny `git push --force` in the hook'", set()),
-        ('git commit -m "Run $(gh pr merge 3)"', {"pr-merge"}),
+        ("git commit -m 'Deny `git push --force` in the hook'", {"rewrite"}),
+        ('git commit -m "Run $(gh pr merge 3)"', {"pr-merge", "rewrite"}),
         ("diff <(git log) <(gh pr merge 3)", {"pr-merge"}),
         ("gh -R o/r pr merge 3", {"pr-merge"}),
         ("gh --repo o/r pr close 3", {"pr-close"}),
@@ -363,7 +373,7 @@ def test_every_merge_outside_a_scratch_branch_has_a_method(repo, tmp_path):
         ("cat <<EOF\n$(git push origin main)\nEOF", {"push"}),
         ("cat <<'EOF'\n$(git push origin main)\nEOF\ngit status", set()),
         ("cat <<-EOF >/tmp/x\n\tgit push origin main\n\tEOF\ngh pr ready 3", {"pr-edit"}),
-        ("git commit -m \"$(cat <<'EOF'\nFix (it's) `x` and $y\n\nBody: git push --force\nEOF\n)\"", set()),
+        ("git commit -m \"$(cat <<'EOF'\nFix (it's) `x` and $y\n\nBody: git push --force\nEOF\n)\"", {"rewrite"}),
         ("$'\\x67it' push origin main", {"push"}),
         ("echo $((1 + $(gh pr close 3 | wc -l)))", {"pr-close"}),
         ("x=${y:-$(gh pr close 3)}", {"pr-close"}),
@@ -375,9 +385,9 @@ def test_every_merge_outside_a_scratch_branch_has_a_method(repo, tmp_path):
         ("cat x | bash -n && git log --oneline | while read -r h s; do echo \"$h\"; done", set()),
         ("git log --format='%H %s' -- 'src/*.py' > /tmp/log 2>&1 && git diff | head", set()),
         ("echo 'git push' # git push origin main\ngit status", set()),
-        ("git commit -m \"Log $$'s state, ${x:-$$} and $((1 + $$))\" && echo $${y $$'x'", set()),
+        ("git commit -m \"Log $$'s state, ${x:-$$} and $((1 + $$))\" && echo $${y $$'x'", {"rewrite"}),
         ("echo \"$${b}\" $${c && git push origin main", {"push"}),
-        ("git commit -m \"$$(gh pr merge 3)\"", set()),
+        ("git commit -m \"$$(gh pr merge 3)\"", {"rewrite"}),
         ("cat <<EOF\n$${\nEOF\ngit status", set()),
     ],
 )
@@ -424,6 +434,66 @@ def test_scratch_work_in_a_worktree_is_no_action(repo, tmp_path):
     assert guard.actions(f"cd {worktree} && git rebase --onto main HEAD~1 2>/dev/null", str(repo)) == set()
     assert guard.actions(f"git -C {worktree} merge --no-ff feature", str(repo)) == set()
     assert guard.actions(f"git -C {worktree} pull origin feature", str(repo)) == set()
+
+
+def test_a_commit_on_a_detached_head_moves_no_branch(repo, tmp_path):
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "--detach", str(tmp_path / "d")], env=env,
+                   check=True)
+    assert guard.actions(f"git -C {tmp_path / 'd'} commit -m x && git -C {tmp_path / 'd'} cherry-pick v1",
+                         str(repo)) == set()
+
+
+@pytest.fixture
+def attempt(repo, tmp_path):
+    """A worktree on `crew-tmp/run/3/main`, whose attempt also has `crew-tmp/run/3/b`, next to `crew-tmp/run/2/main`."""
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    for args in (["branch", "crew-tmp/run/2/main"], ["branch", "crew-tmp/run/3/b"],
+                 ["worktree", "add", "-q", "-b", "crew-tmp/run/3/main", str(tmp_path / "run/3")]):
+        subprocess.run(["git", "-C", str(repo), *args], env=env, check=True, capture_output=True)
+    return tmp_path / "run/3"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C {wt} commit -m x",
+        "git -C {wt} commit --amend --no-edit && git -C {wt} reset --hard HEAD~1",
+        "cd {wt} && git cherry-pick feature && git revert HEAD && git am x.patch",
+        "git -C {wt} rebase main crew-tmp/run/3/b && git -C {wt} branch -f crew-tmp/run/3/b HEAD",
+        "git -C {wt} branch -D crew-tmp/run/3/b && git -C {wt} update-ref -d refs/heads/crew-tmp/run/3/b",
+        "git -C {wt} merge --no-ff crew-tmp/run/3/b && git -C {wt} checkout -B crew-tmp/run/3/b",
+    ],
+)
+def test_an_agent_changes_the_branches_of_its_own_attempt(run, repo, attempt, command):
+    modes(run, {"modes": {action: "deny" for action in guard.ACTIONS}})
+    for agent in ("crew-worker-standard", "crew-reviewer-standard", "crew-lead"):
+        assert bash(run, command.format(wt=attempt), repo, agent) is None, agent
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C {wt} branch -D crew-tmp/run/2/main",
+        "git -C {wt} rebase main crew-tmp/run/2/main",
+        "git -C {wt} branch -f crew-tmp/run/2/main HEAD",
+        "git branch -D crew-tmp/run/3/b",
+    ],
+)
+def test_an_agent_leaves_the_branches_of_other_attempts_to_the_lead(run, repo, attempt, command):
+    command = command.format(wt=attempt)
+    reason = bash(run, command, repo, "crew-worker-frontier")
+    assert "changes only the branches of its own attempt" in reason and "Write the worktree's path out" in reason
+    assert bash(run, command, repo, "crew-lead") is None
+
+
+def test_an_agent_commits_on_no_branch_of_the_user(run, repo, attempt):
+    W = str(attempt)
+    for command in ("git commit -m x", f"W={W}; git -C $W commit -m x", "git cherry-pick feature", "git am x.patch"):
+        reason = bash(run, command, repo, "crew-worker-standard")
+        assert "Only crew-lead" in reason and "(`rewrite`)" in reason and "Write the worktree's path out" in reason
+    modes(run, {"modes": {"rewrite": "deny"}})
+    assert "sets `rewrite` to `deny`" in bash(run, "git revert HEAD", repo)
 
 
 def test_variables_of_the_environment_name_the_directory(repo, tmp_path, monkeypatch):
