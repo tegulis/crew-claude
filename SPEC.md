@@ -549,12 +549,12 @@ takes the attempt from the branch checked out where a command runs. An agent tha
 
 | Action | Covers |
 |---|---|
-| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: a commit on it (`git commit`, `cherry-pick`, `revert`, `am`), a fetch into it other than a pull (`+`, `--force`, another source or a URL, `--prune-tags`), `git worktree add -B` of it, rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
-| `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, `git merge --ff-only` of `@{u}` or `<remote>/<branch>`, and `git fetch <remote> <branch>:<branch>` |
+| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: a commit on it (`git commit`, `cherry-pick`, `revert`, `am`), a fetch into it other than a pull (`+`, `--force`, another source or a URL, `--prune-tags`), `git worktree add -B` of it, `gh repo sync` without a repository with `--force` or `--source`, rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
+| `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, `git merge --ff-only` of `@{u}` or `<remote>/<branch>`, `git fetch <remote> <branch>:<branch>`, and `gh repo sync` without a repository |
 | `merge` | any other merge into such a branch: `git merge`, and `git pull` of another branch or without `--ff-only`, since it can make a merge commit |
 | `push-new` | pushing a branch that the remote lacks |
-| `push` | adding commits to a branch that the remote has, without force, `gh pr update-branch` included |
-| `force-push` | replacing commits on the remote: `--force`, `--force-with-lease`, a `+` refspec, `gh pr update-branch --rebase` |
+| `push` | adding commits to a branch that the remote has, without force, `gh pr update-branch` and `gh repo sync <repository>` included |
+| `force-push` | replacing commits on the remote: `--force`, `--force-with-lease`, a `+` refspec, `gh pr update-branch --rebase`, `gh repo sync <repository> --force` |
 | `push-tags` | pushing tags |
 | `delete-remote` | deleting a branch or a tag on the remote, by `--delete-branch` of `gh pr merge` or `gh pr close` too |
 | `pr-open` | opening a pull request |

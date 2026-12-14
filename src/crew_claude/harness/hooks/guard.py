@@ -1325,10 +1325,24 @@ def gh_actions(args: list[str], directory: str, stdin: str | None = None) -> set
     if group == "issue":
         return {"issue"} if command in ISSUE else set()
     if group == "repo" and command == "sync":
-        return {"push"} | ({"force-push"} if "--force" in flags else set())
+        return sync_actions(rest, directory)
     if command in OTHER.get(group, set()):
         return {"other"} | ({"push-tags"} if (group, command) == ("release", "create") else set())
     return set()
+
+
+def sync_actions(args: list[str], directory: str) -> set[str]:
+    """`gh repo sync` updates a branch on GitHub when it names a repository, and a local branch otherwise: by a
+    fast-forward to its own remote branch, which is `pull`, or by a reset with `--force` or from another `--source`,
+    which is `rewrite`."""
+    flags, positional, values = options(args, {"-R", "--repo", "-b", "--branch", "-s", "--source"})
+    force = "--force" in flags
+    if positional[1:]:
+        return {"push"} | ({"force-push"} if force else set())
+    branch = (values.get("-b") or values.get("--branch") or [""])[-1]
+    if branch.startswith(SCRATCH):
+        return changed([branch], directory)
+    return {"rewrite"} if force or flags & {"-s", "--source"} else {"pull"}
 
 
 API_VALUES = {"-X", "--method", "-H", "--header", "-f", "--raw-field", "-F", "--field", "--input", "-q", "--jq",
