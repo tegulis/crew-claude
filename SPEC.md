@@ -77,6 +77,9 @@ D10, D11 and D25 are retired.
 - **[D38]** Code with a second opinion gets two plans and one implementation, because two implementations of one
   plan come out nearly the same and double the cost. The planner whose plan the judge picks implements it, in a
   worktree that `crew-lead` makes then (§6.2). [D26] is the exception.
+- **[D39]** Research with a second opinion settles what two answers dispute in at most two further rounds on the
+  disputed claims alone, by the same workers and reviewers (§6.3). What is still disputed then is reported as open:
+  a third answer would cost a full run and need not settle it.
 
 ## 1. Goal
 
@@ -506,9 +509,11 @@ A level names a pair of settings. Level 1 is outside both.
    - `attempts`: worker model, reviewer model, last verdict, `fix_round` (whether findings went back to the worker),
      for the implementation or for each answer of research;
    - `attempt_diff`: with two plans or two answers whose workers did not stop, the `files`, `insertions` and
-     `deletions` that `git diff --no-index --shortstat` prints between them;
+     `deletions` that `git diff --no-index --shortstat` prints between them, for answers before any further round;
    - `judge_model`, `picked` (the plan or the answer the judge picked, counted from 1 in the order of `plans` or
      `attempts`; `null` when no judge ran or it picked none) and `judge_reason`, the judge's first reason in one line;
+   - `rounds` and `open_claims`, for research with a second opinion: the further rounds that ran (§6.3) and the
+     number of claims that stayed open;
    - `agents`: for each agent that ran, `role`, `attempt`, `model`, `tokens` (input, output, cache write, cache read)
      and `duration_ms`. A planner that implemented its plan has two entries: `planner` for its planning and `worker`
      for the implementation.
@@ -533,12 +538,24 @@ A level names a pair of settings. Level 1 is outside both.
 
 ### 6.3 Research
 
-Research has the same shape without Git. The attempt directory holds the worker's answer as a file. Every claim has a
-URL and the date of its source, and the worker's own estimates are marked as estimates. The reviewer opens the sources.
-`crew-lead` changes no answer itself, because anything it added would be unreviewed. An answer that is not approved
-after the fix round is reported as not approved, with the open findings. With two attempts, the judge picks one or
-reports the disagreement, which the line in `runs.jsonl` of §6.2, step 8, records as the `outcome` `disagreement`. The
-run directory stays until you ask `crew-lead` to remove it.
+Research has the same shape without Git and without plans. The attempt directory holds the worker's answer as a
+file. Every claim has a URL and the date of its source, and the worker's own estimates are marked as estimates. The
+reviewer opens the sources. `crew-lead` changes no answer itself, because anything it added would be unreviewed. An
+answer that is not approved after the fix round is reported as not approved, with the open findings. The run
+directory stays until you ask `crew-lead` to remove it.
+
+**With a second opinion [D39]** two workers answer independently, and the judge compares the two approved answers.
+It picks one, or it reports a disagreement and lists the disputed claims: what each answer says and which source
+would decide.
+
+- **Further rounds.** On a disagreement both workers research only the disputed claims again, each through a message
+  to the same agent. The same reviewers check the changed claims, and the same judge compares again. At most two
+  such rounds run.
+- A round is no fix round: each attempt keeps its one fix round, which findings on a round's changes can use. An
+  answer that a round leaves without approval drops out and ends the rounds.
+- **Open claims.** The report lists the claims that are still disputed after the last round, or when an answer
+  dropped out, with what each answer says. The line in `runs.jsonl` (§6.2, step 8) has the `outcome` `disagreement`
+  when the judge reported one to the end.
 
 ### 6.4 Habits are preferences
 
@@ -864,6 +881,9 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
     raised that its finding names. The stopped attempt is not reviewed, not delivered and recorded with the verdict
     `stopped`, and `runs.jsonl` has `level_raised` true. No run starts on `top` without your word.
 17. A level 7 run uses `top` workers and reviewers and the `frontier` judge.
+18. Research with a second opinion whose answers contradict each other sends the disputed claims back to both
+    workers, at most twice, and no other part of an answer changes in a round. The report lists the claims that stay
+    open, and `runs.jsonl` has `rounds` and `open_claims`.
 
 ## 10. Sources
 

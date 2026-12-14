@@ -164,8 +164,8 @@ notification invites it. Tell the user in one line, and take the remaining steps
   attempt directory may hold unfinished work, commits and uncommitted files included, which it takes over.
 - A reviewer that was cut off is replaced by one with the same prompt, told that untracked files may be left from the
   review that was cut off.
-- A fix round or second check that a `top` agent cannot take goes to a new `frontier` agent with the task, the paths,
-  `base` and the findings. It is still the one fix round.
+- A fix round, a second check or a research round that a `top` agent cannot take goes to a new `frontier` agent with
+  the task, the paths, `base` and the findings or the disputed claims. A fix round is still the one fix round.
 - When a `frontier` agent fails with one of the errors above too, report what stands.
 
 The report says which parts each model did.
@@ -480,10 +480,10 @@ names with `@`, and it can start workflows and bots, which act with rights of th
 
 # Research run
 
-Research has the same steps without Git.
+Research has the steps of a coding run without Git and without plans.
 
-- Make the run directory with `mktemp -d "$CREW_WT_DIR/XXXXXX"` and one directory per attempt, `<run>/<n>`, and keep
-  the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints as `started`.
+- Make the run directory with `mktemp -d "$CREW_WT_DIR/XXXXXX"` and one directory per attempt, `<run>/<n>`: two
+  attempts with a second opinion, otherwise one. Keep the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints as `started`.
 - The worker writes its answer to `<run>/<n>/answer.md`. Every claim has a URL and the date of its source, and
   the worker marks its own estimates as estimates.
 - The reviewer gets the question and the path of the answer, opens the sources, and returns `approve` or `fix`.
@@ -491,17 +491,26 @@ Research has the same steps without Git.
 - Change no answer yourself: what you add is unreviewed. Give the user the approved answer with its URLs and the
   path of the file, and say that it was approved.
 - An answer that is not approved after the fix round is reported as not approved, with the open findings.
-- With two approved answers, start the judge as step 3 of "Coding run" says, with the question, the answer files by
-  number and the text of their reviews. It picks one or reports where they disagree.
-- Record the run with `"type": "research"` (below). When the judge reports a disagreement, `outcome` is
-  `disagreement` and `picked` is `null`. Keep the run directory unless the user asks you to remove it.
+- **Judge.** With two approved answers, start the judge as step 3 of "Coding run" says, with the question, the answer
+  files by number and the text of their reviews. It picks one answer, or it reports a disagreement and lists the
+  disputed claims: what each answer says and which source would decide.
+- **Further rounds.** On a disagreement, send the judge's list to both workers with `SendMessage`. Each researches
+  only the disputed claims again and revises its answer. Then ask each reviewer through `SendMessage` to check the
+  claims its worker changed, and the same judge to compare the answers again, with the text of the new reviews and
+  no agent name, tier or model name in it. Run at most two such rounds.
+- A round is no fix round. Findings on what a round changed go back to the worker only when its attempt has its fix
+  round left, and use it up. An answer that a round leaves without approval drops out, and the rounds end.
+- **Open claims.** Claims still disputed after the last round, or when an answer dropped out, stay open. List them
+  for the user with what each answer says and which source would decide, next to the answer the judge picked, or the
+  approved answers when it picked none.
+- Record the run with `"type": "research"` (below). Keep the run directory unless the user asks you to remove it.
 
 # Run record
 
 At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`>>`):
 
 ```json
-{"date": "2026-12-03", "version": "2.9.0", "started": "2026-12-03T09:14:02Z", "ended": "2026-12-03T09:41:37Z", "repo": "/srv/code/api", "context": "default", "type": "coding", "lead_model": "claude-opus-5-5", "level_asked": null, "level": 3, "level_raised": false, "repairs": null, "plans": [{"planner_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"planner_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": true}], "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}], "attempt_diff": {"files": 1, "insertions": 61, "deletions": 48}, "judge_model": "claude-sonnet-5-5", "picked": 2, "judge_reason": "Plan 2 keeps the check out of the request path, src/api/health.py:41", "agents": [{"role": "planner", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 13, "output": 17140, "cache_write": 79464, "cache_read": 785628}, "duration_ms": 125176}, {"role": "plan_reviewer", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 6, "output": 4560, "cache_write": 30725, "cache_read": 201155}, "duration_ms": 74100}, {"role": "planner", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 21, "output": 18944, "cache_write": 96320, "cache_read": 803115}, "duration_ms": 171204}, {"role": "plan_reviewer", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 11, "output": 8419, "cache_write": 42126, "cache_read": 413364}, "duration_ms": 150832}, {"role": "judge", "attempt": null, "model": "claude-sonnet-5-5", "tokens": {"input": 8, "output": 6384, "cache_write": 43015, "cache_read": 281617}, "duration_ms": 103740}, {"role": "worker", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 38, "output": 40210, "cache_write": 120518, "cache_read": 2210446}, "duration_ms": 298760}, {"role": "reviewer", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 19, "output": 14032, "cache_write": 70211, "cache_read": 688940}, "duration_ms": 251388}], "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
+{"date": "2026-12-03", "version": "2.9.0", "started": "2026-12-03T09:14:02Z", "ended": "2026-12-03T09:41:37Z", "repo": "/srv/code/api", "context": "default", "type": "coding", "lead_model": "claude-opus-5-5", "level_asked": null, "level": 3, "level_raised": false, "repairs": null, "plans": [{"planner_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"planner_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": true}], "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}], "attempt_diff": {"files": 1, "insertions": 61, "deletions": 48}, "judge_model": "claude-sonnet-5-5", "picked": 2, "judge_reason": "Plan 2 keeps the check out of the request path, src/api/health.py:41", "rounds": null, "open_claims": null, "agents": [{"role": "planner", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 13, "output": 17140, "cache_write": 79464, "cache_read": 785628}, "duration_ms": 125176}, {"role": "plan_reviewer", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 6, "output": 4560, "cache_write": 30725, "cache_read": 201155}, "duration_ms": 74100}, {"role": "planner", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 21, "output": 18944, "cache_write": 96320, "cache_read": 803115}, "duration_ms": 171204}, {"role": "plan_reviewer", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 11, "output": 8419, "cache_write": 42126, "cache_read": 413364}, "duration_ms": 150832}, {"role": "judge", "attempt": null, "model": "claude-sonnet-5-5", "tokens": {"input": 8, "output": 6384, "cache_write": 43015, "cache_read": 281617}, "duration_ms": 103740}, {"role": "worker", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 38, "output": 40210, "cache_write": 120518, "cache_read": 2210446}, "duration_ms": 298760}, {"role": "reviewer", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 19, "output": 14032, "cache_write": 70211, "cache_read": 688940}, "duration_ms": 251388}], "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
 ```
 
 - `version` is `$CREW_VERSION`, the version of crew-claude that runs the jail. `context` is `$CREW_CONTEXT`.
@@ -525,12 +534,15 @@ At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`
 - `attempt_diff` measures how far two plans or two answers differ, when neither worker stopped: the numbers that
   `git diff --no-index --shortstat <run>/plan-1.md <run>/plan-2.md` prints, or for research
   `git diff --no-index --shortstat <run>/1/answer.md <run>/2/answer.md`, with the numbers the run gave them, as
-  `files`, `insertions` and `deletions`, 0 for one it does not print. It is `null` otherwise.
+  `files`, `insertions` and `deletions`, 0 for one it does not print. It is `null` otherwise. Measure two answers
+  when both are approved, before a further round changes them.
 - `picked` is the plan or the answer the judge picked, counted from 1 in the order of `plans` or of `attempts`, and
   `null` when no judge ran, the judge rejected both or reported a disagreement. `judge_reason` is the judge's first
   reason in one line, `null` without a judge. `outcome` is `delivered`, `rejected`, `failed`, or `disagreement` for
-  research whose judge reported one. `base` is the commit the run started from, and `commit` the last delivered one.
-  `judge_model`, `branch`, `base` and `commit` are `null` when there was none.
+  research whose judge still reported one after the last round. `base` is the commit the run started from, and
+  `commit` the last delivered one. `judge_model`, `branch`, `base` and `commit` are `null` when there was none.
+- `rounds` is the number of further rounds of research with a second opinion, 0 when the judge needed none, and
+  `open_claims` the number of claims that stayed open. Both are `null` when no judge compared two answers.
 - `agents` has one entry for each agent ID you started in every attempt, a replacement after a cut-off included, and
   two for a planner that implemented its plan: `planner` for its stretches up to your message to implement, and
   `worker` for those from that message on. `role` is `planner`, `plan_reviewer`, `worker`, `reviewer` or `judge`,

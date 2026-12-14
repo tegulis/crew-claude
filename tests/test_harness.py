@@ -368,6 +368,27 @@ def test_code_with_a_second_opinion_is_planned_twice_and_implemented_once():
     assert not mentions(worker, "a plan another worker wrote", "no reason to stop a planning task")
 
 
+def test_research_with_a_second_opinion_goes_back_to_the_disputed_claims_at_most_twice():
+    files = harness.packaged_files()
+    research = lead_section("Research run")
+    assert not mentions(research, "two attempts with a second opinion", "lists the disputed claims", "`SendMessage`")
+    assert not mentions(research, "only the disputed claims", "the same judge", "at most two such rounds")
+    assert not mentions(research, "A round is no fix round", "drops out", "stay open")
+    record = recorded_run(files["prompts/lead.md"].decode())
+    assert record["rounds"] is None and record["open_claims"] is None
+    assert not mentions(lead_section("Run record"), "`rounds`", "`open_claims`", "after the last round")
+    assert "before a further round changes them" in lead_section("Run record")
+    assert "the text of the new reviews and no agent name, tier or model name" in research
+    assert "research round that a `top` agent cannot take" in lead_section("When the top model runs out")
+    worker = " ".join(files["prompts/worker.md"].decode().split())
+    assert not mentions(worker, "Research only those claims again", "kept or changed")
+    reviewer = files["prompts/reviewer.md"].decode()
+    assert "# Research round" in reviewer and "none of the two rounds above" in " ".join(reviewer.split())
+    judge = " ".join(files["prompts/judge.md"].decode().split())
+    assert not mentions(judge, "Disputed claims:", "only the claims that are still disputed", "| disagreement")
+    assert not mentions(files["prompts/maintain.md"].decode(), "`rounds`", "`open_claims`")
+
+
 def test_the_lead_asks_for_a_better_model_once_when_it_runs_below_frontier():
     assert not mentions(lead_section("Your model"), "`/model`", "`/model opus`", "`frontier`", "`top`", "once")
 

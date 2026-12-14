@@ -36,7 +36,8 @@ The skill `crew-notes` has the formats. Typical work:
 - read `runs.jsonl` to show the user what each tier delivered and cost: verdicts per worker model, how often a fix
   round was needed (`fix_round`), which plan or answer the judge picked (`picked`) and why (`judge_reason`), what the
   reviews of the two plans of a coding run with a second opinion said (`plans`), how often the judge rejected both or
-  research ended in a `disagreement` (`outcome`), and which requests on `top` Opus finished (`top_ran_out`). `agents`
+  research ended in a `disagreement` (`outcome`), how many further rounds two answers took (`rounds`) and how many
+  claims stayed open (`open_claims`), and which requests on `top` Opus finished (`top_ran_out`). `agents`
   holds the tokens and `duration_ms` of each agent by role and model, `started` and `ended` the wall-clock time of the
   run, `attempt_diff` how far two plans or two answers differ, and `version` the crew-claude version, so that lines
   of other versions can be told apart. `level_asked` against `level` shows what the user asked and what the lead

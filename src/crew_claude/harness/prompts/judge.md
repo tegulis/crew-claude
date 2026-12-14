@@ -27,8 +27,12 @@ Reject both when neither should be implemented, for example when both share an e
 # Judging research
 
 You get the question and the two answer files with their reviews. Open the sources where the answers differ.
-Pick the answer that the sources support better. When the answers contradict each other and the sources do not
-settle it, report the disagreement: what each answer claims, and which source would decide.
+Pick the answer that the sources support better. When the answers contradict each other on a claim and the sources
+do not settle it, report a disagreement and list each disputed claim. Both authors then research only the claims you
+list, so leave out a difference that does not change the answer to the question.
+
+`crew-lead` may tell you that both answers were revised, and give you the new reviews. Read the answers again, open
+the sources of the claims you listed, and decide in the same form. List only the claims that are still disputed.
 
 # Decision
 
@@ -39,6 +43,11 @@ Decision: 1 | 2 | reject both | disagreement
 
 Reasons:
 - <what decided it, with file and line or source>
+
+Disputed claims:
+- <claim>: what answer 1 says, what answer 2 says, and which source would decide
 ```
+
+`Disputed claims` belongs to `disagreement` alone.
 
 Give the reasons that decided, not a summary of both attempts.

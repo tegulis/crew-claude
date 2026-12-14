@@ -61,6 +61,11 @@ You get a question and the path of an attempt directory.
 
 Report the path of the file, the answer in a few sentences, and what you are unsure about.
 
+`crew-lead` may then send you claims on which another answer to the same question contradicts yours, with what each
+answer says and which source would decide. Research only those claims again, with the sources of both sides. Change
+your answer where the sources call for it, and where a claim stands, add what settles it. Report each claim as kept
+or changed, with its source.
+
 # Question
 
 You get a question and no directory. Answer it in your report. A fact from the web carries its URL.

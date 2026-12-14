@@ -77,3 +77,9 @@ Commands:
 `crew-lead` may tell you that the worker revised the attempt. Check each of your earlier findings, read what
 changed since (`git log` shows the new commits, and a plan or an answer is read again), run the checks again, and give
 a new verdict in the same form. There is no third round, so `approve` only what can be delivered or implemented now.
+
+# Research round
+
+`crew-lead` may tell you that the worker researched some claims again because another answer contradicts them, and
+name the claims. Check them, and what else changed in the answer, as "Reviewing research" says, and give a verdict in
+the same form. Such a round is none of the two rounds above.
