@@ -639,7 +639,7 @@ def test_pull_and_merge_have_modes_of_their_own(run, repo):
 def test_an_unknown_target_takes_the_strictest_mode(run, repo):
     modes(run, {"modes": {"push": "deny", "push-new": "auto"}})
     assert bash(run, "git push origin feature", repo) is None
-    assert "`push`" in bash(run, "git push https://github.com/o/r feature", repo)
+    assert "`push`" in bash(run, "git push https://example.com/o/r feature", repo)
 
 
 def test_the_modes_of_another_project_do_not_apply(run, repo):
@@ -647,6 +647,68 @@ def test_the_modes_of_another_project_do_not_apply(run, repo):
     assert bash(run, "git push origin main", repo) is None
     modes(run, {"modes": {"push": "deny"}}, repo="api-12345678")
     assert "`push`" in bash(run, "git push origin main", repo, repo="api-12345678")
+
+
+@pytest.fixture
+def project(tmp_path):
+    """A checkout of tegulis/api that holds a repository of tegulis/lib, one too deep for the hook, and one without a
+    remote on GitHub."""
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    checkout = tmp_path / "project"
+    for path, url in (("", "https://github.com/tegulis/api.git"), ("libs/lib", "git@github.com:Tegulis/Lib.git"),
+                      ("a/b/c/deep", "https://github.com/tegulis/deep"), ("tools", "https://example.com/tools.git")):
+        subprocess.run(["git", "init", "-q", "-b", "main", str(checkout / path)], env=env, check=True)
+        subprocess.run(["git", "-C", str(checkout / path), "remote", "add", "origin", url], env=env, check=True)
+    subprocess.run(["git", "-C", str(checkout), "remote", "add", "upstream", "https://github.com/up/api"], env=env,
+                   check=True)
+    return checkout
+
+
+def test_each_repository_of_the_project_has_its_own_modes(run, project):
+    modes(run, {"modes": {"pr-merge": "deny"}}, repo="tegulis/lib")
+    lead = {"repo": "tegulis/api", "CREW_PROJECT": str(project)}
+    for command in ("gh pr merge 3 --squash -R tegulis/lib", "gh -R https://github.com/tegulis/lib pr merge 3 -s",
+                    "gh api -X PUT repos/Tegulis/Lib/pulls/3/merge", f"cd {project}/libs/lib && gh pr merge 3 --merge",
+                    'cd libs/lib && gh pr merge 3 --repo "$(git remote get-url --push origin)"'):
+        assert "tegulis/lib.json sets `pr-merge` to `deny`" in bash(run, command, project, **lead), command
+    for command in ("gh pr merge 3 -R tegulis/api", "gh pr merge 3", "gh pr merge 3 -R up/api",
+                    'gh pr merge 3 --repo "$(git remote get-url --push origin)"', "gh api -X PUT repos/{owner}/{repo}/pulls/3/merge",
+                    f"git -C {project}/libs/lib push origin main", f"git -C {project}/tools push origin main"):
+        assert bash(run, command, project, **lead) is None, command
+    modes(run, {"modes": {"push-new": "deny"}}, repo="tegulis/lib")
+    assert "tegulis/lib.json sets `push-new`" in bash(run, f"git -C {project}/libs/lib push origin main", project, **lead)
+    modes(run, {"modes": {"rewrite": "deny"}}, repo="tegulis/lib")
+    assert "tegulis/lib.json sets `rewrite`" in bash(run, f"git -C {project}/libs/lib commit -m x", project, **lead)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr merge 3 -R other/repo",
+        "gh api -X POST repos/other/repo/issues -f title=x",
+        "gh repo sync other/fork",
+        "git push https://github.com/other/repo main",
+        "gh pr close 3 -R tegulis/deep",
+    ],
+)
+def test_the_lead_acts_on_no_repository_outside_the_project(run, project, command):
+    lead = {"repo": "tegulis/api", "CREW_PROJECT": str(project)}
+    assert "crew-lead acts only on the repositories that a remote" in bash(run, command, project, **lead)
+    assert bash(run, "gh pr view 3 -R other/repo && gh api repos/other/repo/pulls", project, **lead) is None
+
+
+def test_a_repository_the_hook_cannot_tell_is_refused(run, project):
+    lead = {"repo": "tegulis/api", "CREW_PROJECT": str(project)}
+    for command in ('gh pr merge 3 -R "$REPO"', "gh pr close 3 -R ghe.example.com/o/r", "gh issue close 3 -R ''"):
+        assert "cannot tell which GitHub repository" in bash(run, command, project, **lead), command
+    assert bash(run, 'gh pr view 3 -R "$REPO"', project, **lead) is None
+
+
+def test_the_repositories_a_command_acts_on(repo, monkeypatch):
+    monkeypatch.setenv("CREW_REPO", "tegulis/api")
+    assert guard.repositories("gh pr merge 3 -R O/R && gh pr view -R x/y && gh -R a/b issue close 1", str(repo)) == {
+        "o/r", "a/b"
+    }
 
 
 def test_a_file_with_an_identity_is_valid(run, repo):
@@ -672,11 +734,11 @@ def test_a_broken_file_denies_every_action(run, repo, data):
          ["gh pr merge 3 --rebase", "git merge --no-ff feature", "git pull --rebase origin feature",
           "git merge --ff-only --no-ff feature", "git pull --ff-only --no-ff",
           "git merge --ff-only --no-f feature"]),
-        ("merge", ["gh pr merge 3 --merge", "gh api -X PUT repos/o/r/pulls/3/merge", "git merge --no-ff feature"],
+        ("merge", ["gh pr merge 3 --merge", "gh api -X PUT repos/tegulis/api/pulls/3/merge", "git merge --no-ff feature"],
          ["gh pr merge 3 --squash", "git merge --ff-only feature", "git merge feature"]),
         ("squash", ["gh pr merge 3 --squash --auto", "git merge --squash feature", "gh pr merge 3 --disable-auto",
                     "git merge --ff-only origin/main", "git pull --rebase", "gh pr merge --help"],
-         ["gh pr merge 3 --merge", "gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=rebase",
+         ["gh pr merge 3 --merge", "gh api -X PUT repos/tegulis/api/pulls/3/merge -f merge_method=rebase",
           "git merge --squash --no-sq feature"]),
         ("rebase", ["gh pr merge 3 --rebase", "git merge --ff-only feature", "git pull --rebase"],
          ["gh pr merge 3", "git merge --no-ff feature", "git pull --rebase=False origin feature",

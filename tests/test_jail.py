@@ -91,6 +91,7 @@ def test_project_jail_environment(home, project):
         "TOKENSAVE_TELEMETRY": "off",
         "TOKENSAVE_UPDATE_CHECK": "disable",
         "CREW_SLUG": slug,
+        "CREW_PROJECT": str(project),
         "CREW_REPO": slug,
         "CREW_WT_DIR": str(home.worktrees(slug)),
         "TOKENSAVE_STATE_DIR": "/home/crew/.tokensave-state",

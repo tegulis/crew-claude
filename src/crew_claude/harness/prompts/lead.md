@@ -208,6 +208,10 @@ The report says which parts each model did.
 
 Each action of this table has a mode for the project in `~/.crew-claude/git/$CREW_REPO.json`. `$CREW_REPO` is the
 `owner/repo` of the remote `origin` on github.com in lower case, or the jail's slug when `origin` is not on github.com.
+Another repository on GitHub that a remote of the project's checkout, or of a Git repository in the project, names
+has its own file, `~/.crew-claude/git/<owner>/<repo>.json`. Act on no other repository: a hook refuses it, and one
+whose name it cannot tell. Name the repository as `<owner>/<repo>`, as its URL or as
+`"$(git remote get-url --push <remote>)"`.
 Work on a run's worktrees and `crew-tmp/...` branches, and creating a branch or a tag, need no mode. A worker, reviewer
 or judge changes only the branches of its own attempt, those under `crew-tmp/<run id>/<n>/`, and fetches only into those
 or into remote-tracking branches (`git fetch <remote>`), and adds and removes worktrees only below `<run>/<n>`. A hook

@@ -7,6 +7,8 @@
 - a Bash command with a Git or GitHub action (SPEC §6.6) that the project's modes set to `deny`, every such action
   of a worker, reviewer or judge, and their changes to branches outside their own attempt;
 - a merge by another method than the project's `merge-method`, or by one the hook cannot tell;
+- an action on a GitHub repository that no remote of the project names, or on one the hook cannot tell, each other
+  repository of the project having modes of its own;
 - a Bash command that names `git` or `gh` and that the hook cannot read, whoever runs it.
 
 A subagent's hook input carries the subagent's own `agent_type`, so the first rule binds the main thread only.
@@ -72,7 +74,15 @@ HOW = {
 # A word of `findings` that names how a command merges, `by:unknown` when the hook cannot tell.
 BY = "by:"
 GITHUB = frozenset(ACTIONS) - {"rewrite", "pull", "merge"}
-KEY = re.compile(r"[a-z0-9-]+/[a-z0-9._-]+|[A-Za-z0-9_.-]+-[0-9a-f]{8}")
+OWNER_REPO = re.compile(r"[a-z0-9-]+/[a-z0-9._-]+")
+KEY = re.compile(rf"{OWNER_REPO.pattern}|[A-Za-z0-9_.-]+-[0-9a-f]{{8}}")
+GITHUB_REMOTE = re.compile(
+    r"(?:(?:https?|git|ssh)://(?:[^@/]+@)?|[^@/:]+@)github\.com(?::\d+)?[:/]"
+    r"([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?"
+)
+# Between an action or a merge way (`BY`) of `findings` and the repository on GitHub it acts on, when that is not
+# the project's own: `push@owner/repo`. What follows it can also be a value that names no repository the hook can tell.
+AT = "@"
 
 
 def reason_to_deny(call: dict) -> str | None:
@@ -114,15 +124,38 @@ def git_reason(agent: str, command: str, cwd: str) -> str | None:
             "The guard hook cannot read this command, which names `git` or `gh`, and refuses it for every agent and "
             "mode: " + "; ".join(WHY[key] for key in why) + ". Write the command again in a form it reads."
         )
-    merges = {word.removeprefix(BY) for word in found if word.startswith(BY)}
     outside = sorted(word.removeprefix(OUTSIDE) for word in found if word.startswith(OUTSIDE))
-    found &= set(ACTIONS)
+    repositories: dict[str, tuple[set[str], set[str]]] = {}
+    for word in found:
+        merge = word.startswith(BY)
+        name, _, key = word.removeprefix(BY).partition(AT) if merge else word.partition(AT)
+        if merge or name in ACTIONS:
+            repositories.setdefault(key, (set(), set()))[merge].add(name)
+    if agent.startswith(SUBAGENTS) and (repositories or outside):
+        actions = set().union(*(done for done, _ in repositories.values()))
+        return subagent_reason(", ".join(f"`{action}`" for action in sorted(actions)), outside)
+    for key, (done, merges) in sorted(repositories.items()):
+        reason = repository_reason(key, done, merges)
+        if reason:
+            return reason
+    return None
+
+
+def repository_reason(key: str, found: set[str], merges: set[str]) -> str | None:
+    """Why the modes of the repository `key` refuse the actions `found` and the merges by `merges`. An empty `key` is
+    the project's own repository."""
     named = ", ".join(f"`{action}`" for action in sorted(found))
-    if agent.startswith(SUBAGENTS) and (found or outside):
-        return subagent_reason(named, outside)
-    if not found:
-        return None
-    data, path, error = load_project()
+    if key and not OWNER_REPO.fullmatch(key):
+        return (
+            f"The guard hook cannot tell which GitHub repository `{key}` names ({named}). Name it as `<owner>/<repo>`, "
+            "as its URL, or as `$(git remote get-url --push <remote>)`."
+        )
+    if key and key not in project_repositories():
+        return (
+            f"This command acts on the GitHub repository `{key}` ({named}). crew-lead acts only on the repositories "
+            "that a remote of the project's checkout, or of a Git repository in the project, names."
+        )
+    data, path, error = load_project() if not key else load_modes(key)
     modes = data.get("modes", {})
     if error:
         return f"{error} Until it is fixed or removed, every Git and GitHub action it covers is denied ({named})."
@@ -142,6 +175,62 @@ def git_reason(agent: str, command: str, cwd: str) -> str | None:
             "user's word changes the file."
         )
     return None
+
+
+def project_repositories() -> set[str]:
+    """The repositories on GitHub that a remote of the project's checkout, or of a Git repository up to three
+    directories below it, names."""
+    project = os.environ.get("CREW_PROJECT", "")
+    found = set()
+    for top in nested(project) if project else []:
+        for line in (git(top, "remote", "-v") or "").splitlines():
+            found.add(repository_key(line.split()[1] if len(line.split()) > 1 else ""))
+    return found - {""}
+
+
+def nested(project: str, depth: int = 3) -> list[str]:
+    """`project` and the Git repositories in it, up to `depth` directories below it."""
+    found = [project]
+    for root, directories, files in os.walk(project):
+        if root != project and (".git" in directories or ".git" in files):
+            found.append(root)
+        below = os.path.relpath(root, project).count(os.sep) + (root != project)
+        directories[:] = [name for name in directories if name not in (".git", "node_modules") and below < depth]
+    return found
+
+
+def repository_key(url: str) -> str:
+    """The `owner/repo` of a github.com remote URL, in lower case as GitHub compares names, or empty. It names the
+    project's Git and GitHub settings in memory (SPEC §6.6)."""
+    found = GITHUB_REMOTE.fullmatch(url.strip())
+    if not found or found.group(2) in (".", ".."):
+        return ""
+    return f"{found.group(1)}/{found.group(2)}".lower()
+
+
+def named_repository(value: str, directory: str) -> str:
+    """The `owner/repo` of a repository that a command names as `[github.com/]owner/repo`, as a URL, or as
+    `$(git remote get-url [--push] <remote>)`. Another value stands for itself, `?` for an empty one."""
+    remote = re.fullmatch(r"\$\(git remote get-url( --push)? ([A-Za-z0-9._/-]+)\)", value)
+    if remote:
+        value = git(directory, "remote", "get-url", *(["--push"] if remote.group(1) else []), remote.group(2)) or value
+    short = re.fullmatch(r"(?:github\.com/)?([A-Za-z0-9-]+/[A-Za-z0-9._-]+)", value)
+    key = repository_key(value) or (short.group(1).lower() if short else "")
+    return key if key and key.split("/")[1] not in (".", "..") else value or "?"
+
+
+def directory_repository(directory: str) -> str:
+    """The `owner/repo` of the remote `origin` of the repository at `directory`, or empty."""
+    return repository_key(git(directory, "remote", "get-url", "--push", "origin") or "")
+
+
+def tagged(found: set[str], key: str) -> set[str]:
+    """`found` with its actions and merge ways marked as those of the repository `key` when it is not the
+    project's own. A maintain session has no project, and marks none."""
+    project = os.environ.get("CREW_REPO", "")
+    if not key or not project or key == project:
+        return found
+    return {word + AT + key if word in ACTIONS or word.startswith(BY) else word for word in found}
 
 
 def subagent_reason(named: str, outside: list[str]) -> str:
@@ -169,6 +258,11 @@ def load_project() -> tuple[dict, str, str | None]:
         return {}, "", "CREW_REPO is empty in a project jail." if project else None
     if not KEY.fullmatch(key) or ".." in key.split("/") or "." in key.split("/"):
         return {}, "", f"CREW_REPO={key!r} names no project."
+    return load_modes(key)
+
+
+def load_modes(key: str) -> tuple[dict, str, str | None]:
+    """The content of the file of modes of the repository `key`, its path, and what is wrong with it."""
     path = os.path.join(MODES_DIR, f"{key}.json")
     try:
         with open(path) as file:
@@ -531,13 +625,18 @@ def parse(command: str) -> tuple[list[Command], list[str]]:
 
 
 def actions(command: str, cwd: str) -> set[str]:
-    """The actions of SPEC §6.6 that a shell command takes."""
-    return findings(command, cwd) & set(ACTIONS)
+    """The actions of SPEC §6.6 that a shell command takes, in any repository."""
+    return {word.partition(AT)[0] for word in findings(command, cwd)} & set(ACTIONS)
+
+
+def repositories(command: str, cwd: str) -> set[str]:
+    """The repositories on GitHub other than the project's that a shell command acts on."""
+    return {word.partition(AT)[2] for word in findings(command, cwd) if AT in word and not word.startswith(UNREADABLE)}
 
 
 def merge_ways(command: str, cwd: str) -> set[str]:
     """How a shell command merges: the names of `METHODS` and `unknown`."""
-    return {word.removeprefix(BY) for word in findings(command, cwd) if word.startswith(BY)}
+    return {word.removeprefix(BY).partition(AT)[0] for word in findings(command, cwd) if word.startswith(BY)}
 
 
 def unreadable(command: str, cwd: str) -> list[str]:
@@ -623,7 +722,11 @@ def simple_findings(simple: Command, start: int, directory: str, depth: int, rea
         if name in ("git", "gh"):
             end = next((at for at in following if os.path.basename(words[at]) in ("git", "gh")), len(words))
             rest = words[index + 1 : end]
-            found |= git_actions(rest, directory) if name == "git" else gh_actions(rest, directory, simple.stdin)
+            if name == "git":
+                found |= git_actions(rest, directory)
+            else:
+                done = gh_actions(rest, directory, simple.stdin)
+                found |= tagged(done, gh_repository(rest, directory)) if done else done
         elif name in SHELLS:
             how, script = shell_input(words[index + 1 : following[0] if following else len(words)])
             if how == "c":
@@ -870,14 +973,17 @@ def git_actions(args: list[str], directory: str) -> set[str]:
         # Git shows the help or the usage for either as the first word after the command, and only there.
         return set()
     if command == "push":
-        return push_actions(rest, directory)
+        found = push_actions(rest, directory)
+        return tagged(found, push_repository(rest, directory)) if found else found
     if command in ("merge", "pull"):
-        return merge_actions(command, rest, directory)
-    if command == "fetch":
-        return fetch_actions(rest, directory)
-    if command == "worktree":
-        return worktree_actions(rest, directory)
-    return changed(rewritten(command, rest, directory), directory)
+        found = merge_actions(command, rest, directory)
+    elif command == "fetch":
+        found = fetch_actions(rest, directory)
+    elif command == "worktree":
+        found = worktree_actions(rest, directory)
+    else:
+        found = changed(rewritten(command, rest, directory), directory)
+    return tagged(found, directory_repository(directory)) if found & set(ACTIONS) else found
 
 
 def changed(targets: list[str], directory: str) -> set[str]:
@@ -1106,6 +1212,15 @@ def push_actions(args: list[str], directory: str) -> set[str]:
         else:
             found |= remote_branch(directory, remote, destination.removeprefix("refs/heads/"))
     return found
+
+
+def push_repository(args: list[str], directory: str) -> str:
+    """The `owner/repo` of the repository on GitHub that `git push` pushes to, or empty."""
+    _, positional, values = options(args, PUSH_VALUES, "push")
+    remote = (values.get("--repo") or [""])[-1] or (positional[0] if positional else "") or "origin"
+    if remote in remotes(directory):
+        return repository_key(git(directory, "remote", "get-url", "--push", remote) or "")
+    return repository_key(remote)
 
 
 def tag(directory: str, source: str, destination: str) -> bool:
@@ -1343,6 +1458,32 @@ def sync_actions(args: list[str], directory: str) -> set[str]:
     if branch.startswith(SCRATCH):
         return changed([branch], directory)
     return {"rewrite"} if force or flags & {"-s", "--source"} else {"pull"}
+
+
+def gh_repository(args: list[str], directory: str) -> str:
+    """The repository that a `gh` command acts on: the one `-R`, the path of `gh api` or the destination of
+    `gh repo sync` names, otherwise that of the directory."""
+    named = None
+    while args and args[0].startswith("-"):
+        if args[0] in ("-R", "--repo") and len(args) > 1:
+            named = args[1]
+        elif args[0].startswith("--repo="):
+            named = args[0].partition("=")[2]
+        args = args[2:] if args[0] in ("-R", "--repo") else args[1:]
+    group, rest = (args[0], args[1:]) if args else ("", [])
+    if group == "api":
+        _, positional, _ = options(rest, API_VALUES)
+        path = re.sub(r"^(https://api\.github\.com)?/+", "", positional[0] if positional else "")
+        found = re.match(r"repos/([^/]+)/([^/]+)/", path)
+        if not found or found.groups() == ("{owner}", "{repo}"):
+            return directory_repository(directory)
+        return named_repository(f"{found.group(1)}/{found.group(2)}", directory)
+    takes_value = {"repo": {"-b", "--branch", "-s", "--source"}, "pr": PR_MERGE_VALUES, "issue": PR_MERGE_VALUES}
+    _, positional, values = options(rest, {"-R", "--repo"} | takes_value.get(group, set()))
+    named = (values.get("-R") or values.get("--repo") or [named])[-1]
+    if group == "repo" and positional[:1] == ["sync"] and positional[1:]:
+        named = positional[1]
+    return directory_repository(directory) if named is None else named_repository(named, directory)
 
 
 API_VALUES = {"-X", "--method", "-H", "--header", "-f", "--raw-field", "-F", "--field", "--input", "-q", "--jq",

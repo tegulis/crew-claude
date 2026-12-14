@@ -26,8 +26,8 @@ repository and a setting in the project's file. No file changes these limits:
 - Only `crew-lead` changes anything on a Git remote or on GitHub, or a branch or a tag that is not a run's scratch
   (below) other than by creating it. Workers, reviewers and the judge push and post nothing.
 - Each of these actions has a mode for the project: `deny`, `ask` or `auto`. The modes are in
-  `~/.crew-claude/git/$CREW_REPO.json`, and a missing file or key means `ask`. `crew-lead`'s prompt lists the actions
-  and the format of the file.
+  `~/.crew-claude/git/$CREW_REPO.json`, and a missing file or key means `ask`. Another repository of the project has
+  its own file. `crew-lead`'s prompt lists the actions and the format of the file.
   - `deny`: no agent does it, also when the user asks. `crew-lead` names the setting, which the user can change.
     The guard hook refuses the commands it recognises, and those of workers, reviewers and the judge whatever the
     mode.

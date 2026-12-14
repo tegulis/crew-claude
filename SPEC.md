@@ -32,7 +32,9 @@ managed settings, skills and a guard hook.
   pull request included. Only `crew-lead` acts, and workers, reviewers and the judge push and post nothing.
 - **[D23]** The modes are a JSON file in the context's memory, named by the GitHub `owner/repo` of the remote
   `origin`, so every checkout of a repository in the context shares them. A project without such a remote uses its
-  slug. `crew-lead` writes a mode only on your word, and offers `auto` after you approve an `ask` action.
+  slug. Another repository of the project on GitHub has a file of its own, and the hook refuses an action on a
+  repository outside the project (§6.6). `crew-lead` writes a mode only on your word, and offers `auto` after you
+  approve an `ask` action.
 - **[D24]** Every reviewer and judge is on the tier of the workers whose attempts it reads, so a model reviews and
   judges work of its own tier. [D26] is the exception.
 - **[D26]** A level 6 request uses the `top` tier until Anthropic serves no more of its model, and the `frontier`
@@ -132,7 +134,7 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount)
   /home/crew/.crew-claude         ← memory/<context>              rw
   /var/cache/crew-claude          ← cache                         rw
-  env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG, CREW_REPO,
+  env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG, CREW_PROJECT, CREW_REPO,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
        CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, NPM_CONFIG_CACHE, TOKENSAVE_STATE_DIR, TOKENSAVE_TELEMETRY=off,
        TOKENSAVE_UPDATE_CHECK=disable, TERM and COLORTERM of your terminal,
@@ -582,6 +584,13 @@ takes the attempt from the branch checked out where a command runs. An agent tha
 
   A missing file or action means `ask`, a missing `signed-commits` means `false`, and a missing `merge-method` names
   no method.
+- **Repositories of the project.** `crew-lead` acts on GitHub only on the repositories that a remote of the project's
+  checkout, or of a Git repository up to three directories below it, names. Each has its file,
+  `git/<owner>/<repo>.json`, and the project's own is that of `CREW_REPO`. The guard hook refuses an action on any
+  other repository, so a project of one repository allows only its own, and an action whose repository it cannot
+  tell. It takes the repository from `gh -R`, the path of `gh api`, the destination of `gh repo sync` and the remote
+  of `git push`, a value of `$(git remote get-url [--push] <remote>)` included, and otherwise from the remote `origin`
+  of the directory where the command runs. `CREW_PROJECT` names the project's checkout.
 - **Identity [D36].** `"identity": {"name": "...", "email": "..."}` is the author and committer of every commit in the
   project. Agents set it with `GIT_AUTHOR_*` and `GIT_COMMITTER_*` on each command that commits, and `crew-lead`
   passes it to workers and reviewers; nobody writes it into Git's configuration in the jail. Without it the jail's
@@ -647,7 +656,8 @@ takes the attempt from the branch checked out where a command runs. An agent tha
 - **What the hook misses.** Git and `gh` that run another way: from a script or a program, through an alias of Git or
   `gh`, a variable that the command does not set or a function, by a tool other than Bash, or through `curl` to the API.
   A file that Bash writes, so a subagent can still change a mode that way. `push.followTags` in Git's configuration,
-  and a fetch refspec there that writes local branches, as a mirror's does: the hook reads only those of the command. A
+  and a fetch refspec there that writes local branches, as a mirror's does: the hook reads only those of the command.
+  The repository of a GraphQL mutation, which names it by ID: the hook takes that of the directory. A
   fast-forward merge of a pull request (`git push <remote> <sha>:refs/heads/<base branch>`), which it sees as `push`
   alone, so `pr-merge` set to `deny` and a `merge-method` other than `fast-forward` hold there by the prompt. A squash
   or rebase made by hand (`git cherry-pick`, `git rebase`, `git commit`) and pushed to the base branch. A branch that
@@ -670,7 +680,7 @@ takes the attempt from the branch checked out where a command runs. An agent tha
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
 | `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
 | `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push |
-| `~/.crew-claude/git/<owner>/<repo>.json`, `git/<slug>.json` | The modes of Git and GitHub actions of a project (§6.6) | On demand: by `crew-lead` before such an action, and by the guard hook before each Bash call |
+| `~/.crew-claude/git/<owner>/<repo>.json`, `git/<slug>.json` | The modes of Git and GitHub actions of a repository of a project (§6.6) | On demand: by `crew-lead` before such an action, and by the guard hook before each Bash call |
 
 - A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory]. The rules apply in this order
   **[D32]**: the project's rules, the jail rules, your preferences, the base rules. Your settings are your
