@@ -185,6 +185,20 @@ def repo(tmp_path):
         ("git merge --ff-only --no-ff origin/main", {"merge"}),
         ("git merge --no-ff --ff-only origin/main", {"pull"}),
         ("git log --merges --oneline && git merge-base main feature", set()),
+        ("git fetch && git fetch -q origin && git fetch --all --prune && git fetch --multiple origin other", set()),
+        ("git fetch origin main && git fetch origin main:refs/remotes/origin/x && git fetch origin ^main", set()),
+        ("git fetch origin main:refs/heads/new && git fetch origin main:crew-tmp/run/1/main && git fetch --tags", set()),
+        ("git fetch https://example.com/r main && git fetch --dry-run origin +main:main", set()),
+        ("git fetch origin main:main && git fetch origin refs/heads/main:refs/heads/main", {"pull"}),
+        ("git fetch origin +main:main", {"rewrite"}),
+        ("git fetch -f origin main:main && git fetch --for origin main:main", {"rewrite"}),
+        ("git fetch origin feature:main && git fetch origin main:feature", {"rewrite"}),
+        ("git fetch https://example.com/r main:main", {"rewrite"}),
+        ("git fetch --prune-tags origin && git fetch -P origin", {"rewrite"}),
+        ("git fetch --tags --force origin", {"rewrite"}),
+        ("git fetch origin tag v1 && git fetch origin v1:v1 && git fetch origin v1:refs/tags/v1", {"rewrite"}),
+        ("git fetch origin 'refs/heads/*:refs/heads/*'", {"rewrite"}),
+        ("git fetch --stdin origin", {"rewrite"}),
         ("git branch -D feature", {"rewrite"}),
         ("git branch -D crew-tmp/run/1/main", set()),
         ("git branch -f feature HEAD~1", {"rewrite"}),
@@ -485,6 +499,41 @@ def test_an_agent_leaves_the_branches_of_other_attempts_to_the_lead(run, repo, a
     reason = bash(run, command, repo, "crew-worker-frontier")
     assert "changes only the branches of its own attempt" in reason and "Write the worktree's path out" in reason
     assert bash(run, command, repo, "crew-lead") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git fetch origin && git fetch -q --prune origin main && git fetch --all",
+        "git -C {wt} fetch origin main:crew-tmp/run/3/b && git -C {wt} fetch origin +main:refs/heads/crew-tmp/run/3/c",
+        "git fetch origin main:refs/remotes/origin/main && git fetch https://example.com/r main",
+    ],
+)
+def test_an_agent_fetches_into_remote_tracking_branches_and_its_own(run, repo, attempt, command):
+    modes(run, {"modes": {action: "deny" for action in guard.ACTIONS}})
+    assert bash(run, command.format(wt=attempt), repo, "crew-worker-standard") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git fetch origin main:new",
+        "git fetch --tags origin",
+        "git -C {wt} fetch origin main:crew-tmp/run/2/main",
+        "git fetch origin tag v2",
+    ],
+)
+def test_an_agent_leaves_other_fetches_to_the_lead(run, repo, attempt, command):
+    command = command.format(wt=attempt)
+    assert "fetches only into them or into remote-tracking branches" in bash(run, command, repo, "crew-judge-standard")
+    assert bash(run, command, repo, "crew-lead") is None
+
+
+def test_a_fetch_into_a_branch_of_the_user_is_refused_to_an_agent(run, repo):
+    assert "Only crew-lead" in bash(run, "git fetch origin main:main", repo, "crew-worker-standard")
+    modes(run, {"modes": {"pull": "deny", "rewrite": "auto"}})
+    assert "sets `pull` to `deny`" in bash(run, "git fetch origin main:main", repo)
+    assert bash(run, "git fetch origin +main:main", repo) is None
 
 
 def test_an_agent_commits_on_no_branch_of_the_user(run, repo, attempt):

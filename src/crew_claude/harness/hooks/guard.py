@@ -150,7 +150,8 @@ def subagent_reason(named: str, outside: list[str]) -> str:
         listed = ", ".join(f"`{name}`" for name in outside)
         reason += (
             " A worker, reviewer or judge changes only the branches of its own attempt, those under "
-            f"`crew-tmp/<run id>/<n>/`, in a worktree on one of them ({listed})."
+            "`crew-tmp/<run id>/<n>/`, in a worktree on one of them, and fetches only into them or into remote-tracking "
+            f"branches, as `git fetch <remote>` does ({listed})."
         )
     return (
         reason.strip() + " Write the worktree's path out in `git -C` or `cd`: the hook reads no variable that the "
@@ -825,6 +826,17 @@ LONG_OPTIONS = {
     "revert": "abort cleanup commit continue edit gpg-sign mainline no-cleanup no-commit no-edit no-gpg-sign "
               "no-mainline no-reference no-rerere-autoupdate no-signoff no-strategy no-strategy-option quit "
               "reference rerere-autoupdate signoff skip strategy strategy-option",
+    "fetch": "all append atomic auto-gc auto-maintenance deepen depth dry-run filter force ipv4 ipv6 jobs keep "
+             "multiple negotiate-only negotiation-tip no-all no-append no-atomic no-auto-gc no-auto-maintenance "
+             "no-deepen no-depth no-dry-run no-filter no-force no-jobs no-keep no-multiple no-negotiate-only "
+             "no-negotiation-tip no-porcelain no-prefetch no-progress no-prune no-prune-tags no-quiet "
+             "no-recurse-submodules no-recurse-submodules-default no-server-option no-set-upstream "
+             "no-shallow-exclude no-shallow-since no-show-forced-updates no-stdin no-submodule-prefix no-tags "
+             "no-update-head-ok no-update-shallow no-upload-pack no-verbose no-write-commit-graph "
+             "no-write-fetch-head porcelain prefetch progress prune prune-tags quiet recurse-submodules "
+             "recurse-submodules-default refetch refmap server-option set-upstream shallow-exclude shallow-since "
+             "show-forced-updates stdin submodule-prefix tags unshallow update-head-ok update-shallow upload-pack "
+             "verbose write-commit-graph write-fetch-head",
     "am": "3way abort allow-empty binary committer-date-is-author-date continue directory empty exclude gpg-sign "
           "ignore-date ignore-space-change ignore-whitespace include interactive keep keep-cr keep-non-patch "
           "message-id no-3way no-binary no-committer-date-is-author-date no-directory no-exclude no-gpg-sign "
@@ -849,7 +861,8 @@ def git_actions(args: list[str], directory: str) -> set[str]:
     if index >= len(args):
         return set()
     command = args[index]
-    if command not in ("push", "merge", "pull", *REWRITE_VALUES, *COMMITS, "filter-branch", "filter-repo", "replace"):
+    if command not in ("push", "merge", "pull", "fetch", *REWRITE_VALUES, *COMMITS, "filter-branch", "filter-repo",
+                       "replace"):
         return set()
     rest = args[index + 1 :]
     if rest[:1] in (["--help"], ["-h"]):
@@ -859,6 +872,8 @@ def git_actions(args: list[str], directory: str) -> set[str]:
         return push_actions(rest, directory)
     if command in ("merge", "pull"):
         return merge_actions(command, rest, directory)
+    if command == "fetch":
+        return fetch_actions(rest, directory)
     return changed(rewritten(command, rest, directory), directory)
 
 
@@ -935,7 +950,65 @@ def upstream(directory: str, name: str, branch: str) -> bool:
     if name.removeprefix(branch) in ("@{u}", "@{upstream}"):
         return True
     remote, slash, rest = name.removeprefix("refs/remotes/").partition("/")
-    return bool(slash) and rest == branch and remote in (git(directory, "remote") or "").split()
+    return bool(slash) and rest == branch and remote in remotes(directory)
+
+
+FETCH_VALUES = {"--depth", "--deepen", "--shallow-since", "--shallow-exclude", "-j", "--jobs", "--upload-pack", "-o",
+                "--server-option", "--negotiation-tip", "--refmap", "--submodule-prefix", "--filter"}
+
+
+def fetch_actions(args: list[str], directory: str) -> set[str]:
+    """`pull` for a fetch into a branch from the branch of that name on a remote of the checkout, without force.
+    `rewrite` for another fetch that changes a branch or tag outside crew-tmp/, and `OUTSIDE` for one that writes
+    any local branch or tag that the attempt of `directory` does not own. A fetch without a destination, or into
+    remote-tracking branches, writes none."""
+    flags, positional, _ = options(args, FETCH_VALUES, "fetch")
+    if flags & {"--dry-run", "--negotiate-only"}:
+        return set()
+    force = bool(flags & {"-f", "--force"})
+    found = set()
+    if flags & {"-P", "--prune-tags"}:
+        found.add("rewrite")
+    if flags & {"-t", "--tags"}:
+        found.add("rewrite" if force else OUTSIDE + "refs/tags/*")
+    if "--stdin" in flags:
+        found.add("rewrite")
+    if flags & {"--all", "--multiple"} or not positional:
+        return found
+    remote, refspecs = positional[0], positional[1:]
+    while refspecs:
+        refspec, refspecs = refspecs[0], refspecs[1:]
+        if refspec == "tag" and refspecs:
+            refspec, refspecs = f"refs/tags/{refspecs[0]}:refs/tags/{refspecs[0]}", refspecs[1:]
+        if refspec.startswith("^"):
+            continue
+        forced = force or refspec.startswith("+")
+        source, _, destination = refspec.lstrip("+").partition(":")
+        if not destination or destination.startswith("refs/remotes/"):
+            continue
+        if destination.startswith("refs/") and not destination.startswith(("refs/heads/", "refs/tags/")):
+            continue
+        if "*" in destination:
+            found.add("rewrite")
+            continue
+        if destination.startswith("refs/tags/") or tag(directory, destination, destination):
+            name = "refs/tags/" + destination.removeprefix("refs/tags/")
+            found.add("rewrite" if exists(directory, name) else OUTSIDE + name)
+            continue
+        branch = destination.removeprefix("refs/heads/")
+        if branch.startswith(SCRATCH):
+            found |= changed([branch], directory)
+        elif not exists(directory, f"refs/heads/{branch}"):
+            found.add(OUTSIDE + branch)
+        elif forced or source.removeprefix("refs/heads/") != branch or remote not in remotes(directory):
+            found.add("rewrite")
+        else:
+            found.add("pull")
+    return found
+
+
+def remotes(directory: str) -> list[str]:
+    return (git(directory, "remote") or "").split()
 
 
 PUSH_VALUES = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
@@ -994,7 +1067,7 @@ def remote_branch(directory: str, remote: str, branch: str) -> set[str]:
     """`push` for a branch that the remote has, `push-new` for one it lacks, both when the hook cannot tell. It
     takes the remote-tracking branch of the last fetch as what the remote has."""
     remote = remote or "origin"
-    if remote not in (git(directory, "remote") or "").split():
+    if remote not in remotes(directory):
         return {"push", "push-new"}
     return {"push"} if exists(directory, f"refs/remotes/{remote}/{branch}") else {"push-new"}
 

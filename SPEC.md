@@ -540,14 +540,15 @@ request approves nothing.
 
 Each action of the table has a mode for the project: `deny` (nobody does it), `ask` (`crew-lead` does it on your word)
 or `auto` (`crew-lead` does it when the work calls for it, and reports it). Work on a run's worktrees and `crew-tmp/...`
-branches, and creating a branch or a tag, need no mode. Workers, reviewers and the judge do none of these actions, and
-change only the branches of their own attempt: those under `crew-tmp/<run id>/<n>/`. The guard hook takes the attempt
-from the branch checked out where a command runs.
+branches, and creating a branch or a tag, need no mode. Workers, reviewers and the judge do none of these actions. They
+change only the branches of their own attempt, those under `crew-tmp/<run id>/<n>/`, and fetch only into those or into
+remote-tracking branches, as `git fetch <remote>` does. The guard hook takes the attempt from the branch checked out
+where a command runs. An agent that needs another fetch names it in its report, and `crew-lead` fetches and tells it.
 
 | Action | Covers |
 |---|---|
-| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: a commit on it (`git commit`, `cherry-pick`, `revert`, `am`), rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
-| `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, and `git merge --ff-only` of `@{u}` or `<remote>/<branch>` |
+| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: a commit on it (`git commit`, `cherry-pick`, `revert`, `am`), a fetch into it other than a pull (`+`, `--force`, another source or a URL, `--prune-tags`), rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
+| `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, `git merge --ff-only` of `@{u}` or `<remote>/<branch>`, and `git fetch <remote> <branch>:<branch>` |
 | `merge` | any other merge into such a branch: `git merge`, and `git pull` of another branch or without `--ff-only`, since it can make a merge commit |
 | `push-new` | pushing a branch that the remote lacks |
 | `push` | adding commits to a branch that the remote has, without force, `gh pr update-branch` included |
@@ -643,7 +644,8 @@ from the branch checked out where a command runs.
   A REST `POST .../merges` and the GraphQL `mergeBranch` merge by `merge`, into any branch, as a local merge does.
 - **What the hook misses.** Git and `gh` that run another way: from a script or a program, through an alias of Git or
   `gh`, a variable that the command does not set or a function, by a tool other than Bash, or through `curl` to the API.
-  A file that Bash writes, so a subagent can still change a mode that way. `push.followTags` in Git's configuration. A
+  A file that Bash writes, so a subagent can still change a mode that way. `push.followTags` in Git's configuration,
+  and a fetch refspec there that writes local branches, as a mirror's does: the hook reads only those of the command. A
   fast-forward merge of a pull request (`git push <remote> <sha>:refs/heads/<base branch>`), which it sees as `push`
   alone, so `pr-merge` set to `deny` and a `merge-method` other than `fast-forward` hold there by the prompt. A squash
   or rebase made by hand (`git cherry-pick`, `git rebase`, `git commit`) and pushed to the base branch. A branch that
