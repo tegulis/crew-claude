@@ -51,9 +51,9 @@ repository and a setting in the project's file. No file changes these limits:
 - In the project's `.git`, `config`, `hooks/`, `modules/`, the records of the user's own worktrees, and
   `commondir` and `config.worktree` when they exist are read-only. Worktrees, commits, branches and tags work. A
   submodule cannot be initialized in the main checkout, and `git gc` can fail on those records.
-- A worker commits only on the `crew-tmp/...` branch of its worktree and creates no tag. It may reorder and squash
-  its own commits there until it reports. `crew-lead` creates the delivery branch and the tags that the project's
-  rules ask for.
+- A worker commits only on the branches of its attempt and creates no tag. Its result is on the branch of its worktree,
+  `crew-tmp/<run id>/<n>/main`, and it may reorder and squash its own commits until it reports. `crew-lead` creates the
+  delivery branch and the tags that the project's rules ask for.
 - `crew-lead` makes worktrees with `git worktree add` under `$CREW_WT_DIR`. Nobody uses Claude Code's worktree
   isolation or `EnterWorktree`.
 - The worktrees of a run and its `crew-tmp/...` branches are crew's scratch space. `crew-lead` removes them at

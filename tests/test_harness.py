@@ -131,6 +131,17 @@ def guard_methods() -> tuple[str, ...]:
     return tuple(re.findall(r'"([a-z-]+)"', re.search(r"^METHODS = \((.*)\)$", source, re.MULTILINE).group(1)))
 
 
+def test_an_attempt_keeps_its_branches_under_its_own_namespace():
+    files = harness.packaged_files()
+    lead = " ".join(files["prompts/lead.md"].decode().split())
+    assert 'git worktree add -b "crew-tmp/<run id>/<n>/main" "<run>/<n>" "<base>"' in lead
+    assert "git branch --list 'crew-tmp/<run id>/*'" in lead and "git branch -D <branch>" in lead
+    assert "crew-tmp/<run id>/<n>`" not in lead
+    skill = files["skills/crew-runs/SKILL.md"].decode()
+    assert "git branch -D crew-tmp/<run id>/<n>/main" in skill and "git branch --list 'crew-tmp/<run id>/*'" in skill
+    assert "crew-tmp/<run id>/<n>/main" in files["prompts/worker.md"].decode()
+
+
 def test_the_lead_pushes_a_reviewed_delivery_branch_and_opens_its_pull_request():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# Push and pull request\n")[1].split("\n# ")[0]

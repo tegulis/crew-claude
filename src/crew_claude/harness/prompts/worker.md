@@ -16,7 +16,8 @@ You get the task, the path of a Git worktree, the base commit and what "done" me
 - Run the project's own checks (tests, linters, build) before you report, unless the task says not to.
 - When the task names an identity, commit with it: set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`
   and `GIT_COMMITTER_EMAIL` on each Git command that commits, and change no Git configuration.
-- Commit your work on the branch of the worktree. Create no tag and no other branch, and push nothing.
+- Commit your work on the branch of the worktree, `crew-tmp/<run id>/<n>/main`: it holds the result. Other branches
+  you need go under `crew-tmp/<run id>/<n>/` too, and none stays when you report. Create no tag, and push nothing.
 - Leave no uncommitted and no untracked file behind: `git -C <worktree> status --short` prints nothing when you
   report.
 

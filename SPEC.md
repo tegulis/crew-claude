@@ -448,11 +448,12 @@ level and the agents.
 
 1. **Plan.** Read the relevant notes; `preferences.md` is already loaded (§7). Choose the level. Ask only for what is
    missing and needed, and remember the answer.
-2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, a note of the branch the
-   checkout is on, and for each attempt
-   `git worktree add -b crew-tmp/<run>/<n> "$run/<n>" "$base"`. If this fails (no repository, no commit), say why
-   and stop. Crew does not use Claude Code's `isolation: worktree` **[D7]**, which creates worktrees inside the
-   repository under `.claude/worktrees/`, branches from the default branch and takes no branch name [worktrees].
+2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, a note of the branch the checkout
+   is on, and for each attempt `git worktree add -b crew-tmp/<run>/<n>/main "$run/<n>" "$base"`. The attempt's branches
+   are those under `crew-tmp/<run>/<n>/`, so its agents can hold several, and the result is on `…/main`. If this fails
+   (no repository, no commit), say why and stop. Crew does not use Claude Code's `isolation: worktree` **[D7]**, which
+   creates worktrees inside the repository under `.claude/worktrees/`, branches from the default branch and takes no
+   branch name [worktrees].
 3. **Implement.** Launch one worker for each attempt, in parallel. Give each the task, its worktree path and what
    "done" means. A worker works only inside its worktree, runs the project's own checks, commits, and reports what
    changed and what it is unsure about.
@@ -466,8 +467,8 @@ level and the agents.
    number and their reviews, but never agent or model names. It picks one or rejects both, with reasons.
 7. **Deliver.**
    - Run `git branch <name> <commit>`, never with `-f`. If the name exists, ask for another one.
-   - Run `git worktree remove` on each attempt, never with `--force`, and delete this run's `crew-tmp` branches.
-     Whatever Git refuses to remove stays and is reported.
+   - Run `git worktree remove` on each attempt, never with `--force`, and delete this run's branches, those under
+     `crew-tmp/<run>/`. Whatever Git refuses to remove stays and is reported.
    - Workers create no tags. `crew-lead` creates the tags that the project's rules ask for.
    - With nothing deliverable, create no branch, leave every worktree and branch in place, and report where they
      are.

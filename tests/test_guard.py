@@ -112,11 +112,11 @@ def repo(tmp_path):
     git("commit", "-q", "--allow-empty", "-m", "second")
     git("tag", "v1")
     git("branch", "feature")
-    git("branch", "crew-tmp/run/1")
+    git("branch", "crew-tmp/run/1/main")
     git("remote", "add", "origin", str(remote))
     git("push", "-q", "origin", "main")
     git("fetch", "-q", "origin")
-    git("worktree", "add", "-q", str(tmp_path / "wt"), "crew-tmp/run/1")
+    git("worktree", "add", "-q", str(tmp_path / "wt"), "crew-tmp/run/1/main")
     return checkout
 
 
@@ -140,7 +140,7 @@ def repo(tmp_path):
         ("git commit --amend --no-edit", {"rewrite"}),
         ("git rebase origin/main", {"rewrite"}),
         ("git rebase --abort", set()),
-        ("git rebase main crew-tmp/run/1", set()),
+        ("git rebase main crew-tmp/run/1/main", set()),
         ("git reset --hard HEAD~1", {"rewrite"}),
         ("git reset HEAD", set()),
         ("git reset README.md", set()),
@@ -176,14 +176,14 @@ def repo(tmp_path):
         ("git merge --no-ff --ff-only origin/main", {"pull"}),
         ("git log --merges --oneline && git merge-base main feature", set()),
         ("git branch -D feature", {"rewrite"}),
-        ("git branch -D crew-tmp/run/1", set()),
+        ("git branch -D crew-tmp/run/1/main", set()),
         ("git branch -f feature HEAD~1", {"rewrite"}),
         ("git branch -m feature renamed", {"rewrite"}),
         ("git tag -d v1", {"rewrite"}),
         ("git tag -f v1 HEAD~1", {"rewrite"}),
         ("git checkout -B feature", {"rewrite"}),
         ("git update-ref refs/heads/feature HEAD~1", {"rewrite"}),
-        ("git update-ref -d refs/heads/crew-tmp/run/1", set()),
+        ("git update-ref -d refs/heads/crew-tmp/run/1/main", set()),
         ("git filter-branch --all", {"rewrite"}),
         ("gh pr view 3 && gh pr list", set()),
         ("gh pr create --title t --body-file - <<'EOF'\ngit push --force origin main\nEOF", {"pr-open"}),
@@ -419,7 +419,7 @@ def test_scratch_work_in_a_worktree_is_no_action(repo, tmp_path):
     assert guard.actions(f"git -C {worktree} commit --amend --no-edit", str(repo)) == set()
     assert guard.actions(f"git -C {worktree} reset --hard HEAD~1", str(repo)) == set()
     assert guard.actions(f"cd {worktree} && git rebase -i HEAD~2", str(repo)) == set()
-    assert guard.actions(f"git -C {worktree} push origin crew-tmp/run/1", str(repo)) == {"push-new"}
+    assert guard.actions(f"git -C {worktree} push origin crew-tmp/run/1/main", str(repo)) == {"push-new"}
     assert guard.actions(f"git -C {worktree} rebase main 2>&1 | tail -5", str(repo)) == set()
     assert guard.actions(f"cd {worktree} && git rebase --onto main HEAD~1 2>/dev/null", str(repo)) == set()
     assert guard.actions(f"git -C {worktree} merge --no-ff feature", str(repo)) == set()
@@ -651,7 +651,7 @@ def test_a_project_key_that_leaves_the_directory_is_refused(run, repo):
 @pytest.mark.parametrize("agent", ["crew-worker-standard", "crew-reviewer-frontier", "crew-judge-standard"])
 def test_subagents_take_no_action_whatever_the_modes(run, repo, tmp_path, agent):
     modes(run, {"modes": {action: "auto" for action in guard.ACTIONS}})
-    assert "Only crew-lead" in bash(run, "git push origin crew-tmp/run/1", repo, agent)
+    assert "Only crew-lead" in bash(run, "git push origin crew-tmp/run/1/main", repo, agent)
     assert "Only crew-lead" in bash(run, "gh pr comment 3 --body x", repo, agent)
     assert "Only crew-lead" in bash(run, "git branch -D feature", repo, agent)
     assert "Only crew-lead" in bash(run, "git pull --ff-only", repo, agent)

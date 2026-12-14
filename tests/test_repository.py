@@ -60,7 +60,7 @@ def test_commondir_and_config_worktree_are_read_only_when_they_exist(project, cr
 
 def test_records_of_the_users_worktrees_are_read_only_and_crews_are_not(project, crew_worktrees, tmp_path):
     git("worktree", "add", "-q", str(tmp_path / "feature"), cwd=project)
-    git("worktree", "add", "-q", "-b", "crew-tmp/run/1", str(crew_worktrees / "run" / "1"), cwd=project)
+    git("worktree", "add", "-q", "-b", "crew-tmp/run/1/main", str(crew_worktrees / "run" / "1"), cwd=project)
     found = as_dict(repository.mounts(project, crew_worktrees))
     records = project / ".git" / "worktrees"
     assert found[str(records / "feature")] is True
@@ -138,17 +138,17 @@ def test_crews_git_work_runs_beside_the_read_only_parts(project, crew_worktrees,
     try:
         base = git("rev-parse", "HEAD", cwd=project).stdout.strip()
         attempt = crew_worktrees / "run" / "1"
-        git("worktree", "add", "-q", "-b", "crew-tmp/run/1", str(attempt), base, cwd=project)
+        git("worktree", "add", "-q", "-b", "crew-tmp/run/1/main", str(attempt), base, cwd=project)
         for name in ("b", "c"):
             (attempt / name).write_text(name)
             git("add", ".", cwd=attempt)
             git("commit", "-qm", name, cwd=attempt)
         rebase = git("rebase", "-q", "-i", base, cwd=attempt, check=False)
         assert rebase.returncode == 0, rebase.stderr
-        git("branch", "feat/b", "crew-tmp/run/1", cwd=project)
+        git("branch", "feat/b", "crew-tmp/run/1/main", cwd=project)
         git("tag", "v1.0.0", "feat/b", cwd=project)
         git("worktree", "remove", str(attempt), cwd=project)
-        git("branch", "-D", "crew-tmp/run/1", cwd=project)
+        git("branch", "-D", "crew-tmp/run/1/main", cwd=project)
         (tmp_path / "feature").rename(tmp_path / "feature.away")
         assert git("worktree", "prune", cwd=project, check=False).returncode == 0
         assert (project / ".git" / "worktrees" / "feature").is_dir()

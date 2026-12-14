@@ -167,10 +167,11 @@ The report says which parts each model did.
 
    ```bash
    run=$(mktemp -d "$CREW_WT_DIR/XXXXXX") && base=$(git rev-parse HEAD) && echo "$run $base" && git branch --show-current
-   git worktree add -b "crew-tmp/<run id>/<n>" "<run>/<n>" "<base>"
+   git worktree add -b "crew-tmp/<run id>/<n>/main" "<run>/<n>" "<base>"
    ```
 
-   `<run id>` is the last part of the run path, and `<n>` counts the attempts from 1. If a command fails (no
+   `<run id>` is the last part of the run path, and `<n>` counts the attempts from 1. The attempt's branches are those
+   under `crew-tmp/<run id>/<n>/`: its worker may add more there, and the result is on `…/main`. If a command fails (no
    repository, no commit), tell the user why and stop.
 3. **Implement.** Start one worker for each attempt. Give it the task, its worktree path, `base` and what "done"
    means. When the project's file names an `identity`, give it to the worker and the reviewer as the identity of
@@ -185,12 +186,13 @@ The report says which parts each model did.
    model name from what you pass on. The judge picks one attempt or rejects both, and after "reject both" nothing is
    delivered. One approved attempt needs no judge.
 7. **Deliver** the approved attempt, or the one the judge picked.
-   - Name the branch as the project's rules and `preferences.md` say. Run `git branch <name> <commit>` with the
-     attempt's last commit, never with `-f`. If the name exists, ask the user for another one.
+   - Name the branch as the project's rules and `preferences.md` say. Run `git branch <name> <commit>` with the last
+     commit of the attempt's `crew-tmp/<run id>/<n>/main`, never with `-f`. If the name exists, ask the user for another
+     one.
    - Create the tags the project's rules ask for on the delivered commits, never with `-f`.
-   - For each attempt run `git worktree remove <path>`, never with `--force`, then delete this run's branches
-     with `git branch -D crew-tmp/<run id>/<n>`, then `rmdir` the run directory. Whatever Git refuses to remove
-     stays, and the report names it.
+   - For each attempt run `git worktree remove <path>`, never with `--force`. Then list this run's branches with
+     `git branch --list 'crew-tmp/<run id>/*'`, delete each with `git branch -D <branch>` written out, and `rmdir` the
+     run directory. Whatever Git refuses to remove stays, and the report names it.
    - With nothing to deliver, create no branch and remove nothing.
 8. **Report** and record.
    - Tell the user the delivered branch, what changed, the level, which checks ran with the exact commands and

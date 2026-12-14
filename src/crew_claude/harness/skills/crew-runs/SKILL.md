@@ -26,14 +26,17 @@ Remove only what the user confirmed, one run at a time:
 
 ```bash
 git worktree remove <run>/<n>
-git branch -D crew-tmp/<run id>/<n>
+git branch --list 'crew-tmp/<run id>/*'
+git branch -D crew-tmp/<run id>/<n>/main
 rmdir <run>
 git worktree prune
 ```
 
 - `git worktree remove` refuses a worktree with uncommitted or untracked files. Show the files and ask before
   `--force`.
-- `git branch -D` deletes commits that no other branch holds. Name them before deleting.
+- An attempt's branches are those under `crew-tmp/<run id>/<n>/`: `…/main` and any its agent added. Delete each one
+  that the list shows, written out. `git branch -D` deletes commits that no other branch holds. Name them before
+  deleting.
 - `git worktree prune` reports an error for each of the user's own worktrees whose directory is outside the jail.
   Their records are read-only and stay; that is expected.
 - A research run directory is removed with `rm -r <run>` after the user confirmed it.
