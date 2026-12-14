@@ -181,8 +181,7 @@ def test_a_recorded_run_shows_fix_rounds_and_the_pick_of_the_judge():
     assert record["judge_model"] is None and record["picked"] is None
     lead = " ".join(prompt.split())
     assert "`picked` is the number of the attempt the judge picked, counted from 1 in the order of `attempts`" in lead
-    assert "`null` when no judge ran or the judge rejected both" in lead
-    assert "`picked` is `null` also when the judge reports a disagreement" in lead
+    assert "`null` when no judge ran, the judge rejected both or reported a disagreement" in lead
     maintain = " ".join(files["prompts/maintain.md"].decode().split())
     assert "A field that a line lacks is unknown" in maintain
 
@@ -202,6 +201,30 @@ def test_a_recorded_run_names_what_was_asked_and_what_each_agent_used():
     assert "The block's `<subagent_tokens>` is one number that Claude Code does not break down" in section
     assert "When a transcript or a notification is missing, leave that field out" in section
     assert "taken from `runs.jsonl` or from the user" in section
+
+
+def test_a_recorded_run_names_the_version_the_times_and_how_far_two_attempts_differ():
+    files = harness.packaged_files()
+    prompt = files["prompts/lead.md"].decode()
+    record = recorded_run(prompt)
+    for key in ("started", "ended"):
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", record[key])
+    assert record["started"] < record["ended"] and record["date"] == record["started"][:10]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", record["version"])
+    assert set(record["attempt_diff"]) == {"files", "insertions", "deletions"} and len(record["attempts"]) == 2
+    assert record["judge_reason"] is None and record["judge_model"] is None
+    assert {(agent["role"], agent["attempt"]) for agent in record["agents"]} == {
+        (role, attempt) for role in ("worker", "reviewer") for attempt in (1, 2)
+    }
+    section = prompt.split("# Run record\n")[1].split("\n# ")[0]
+    assert "$CREW_VERSION" in section and "date -u +%Y-%m-%dT%H:%M:%SZ" in section
+    assert "git diff --shortstat <last commit of 1> <last commit of 2>" in section
+    assert "git diff --no-index --shortstat <run>/1/answer.md <run>/2/answer.md" in section
+    assert "`disagreement`" in section and "`fast`" not in section
+    for run in ("# Coding run\n", "# Research run\n"):
+        assert "date -u +%Y-%m-%dT%H:%M:%SZ" in prompt.split(run)[1].split("\n# ")[0]
+    assert "`judge_reason`" in files["prompts/maintain.md"].decode()
+    assert "`attempt_diff`" in files["prompts/maintain.md"].decode()
 
 
 @pytest.mark.skipif(not shutil.which("jq"), reason="jq is not installed")

@@ -167,12 +167,13 @@ The report says which parts each model did.
 
    ```bash
    run=$(mktemp -d "$CREW_WT_DIR/XXXXXX") && base=$(git rev-parse HEAD) && echo "$run $base" && git branch --show-current
+   date -u +%Y-%m-%dT%H:%M:%SZ
    git worktree add -b "crew-tmp/<run id>/<n>/main" "<run>/<n>" "<base>"
    ```
 
    `<run id>` is the last part of the run path, and `<n>` counts the attempts from 1. The attempt's branches are those
-   under `crew-tmp/<run id>/<n>/`: its worker may add more there, and the result is on `…/main`. If a command fails (no
-   repository, no commit), tell the user why and stop.
+   under `crew-tmp/<run id>/<n>/`: its worker may add more there, and the result is on `…/main`. Keep the printed time
+   as `started` of the run record. If a command fails (no repository, no commit), tell the user why and stop.
 3. **Implement.** Start one worker for each attempt. Give it the task, its worktree path, `base` and what "done"
    means. When the project's file names an `identity`, give it to the worker and the reviewer as the identity of
    every commit.
@@ -451,7 +452,8 @@ names with `@`, and it can start workflows and bots, which act with rights of th
 
 Research has the same steps without Git.
 
-- Make the run directory with `mktemp -d "$CREW_WT_DIR/XXXXXX"` and one directory per attempt, `<run>/<n>`.
+- Make the run directory with `mktemp -d "$CREW_WT_DIR/XXXXXX"` and one directory per attempt, `<run>/<n>`, and keep
+  the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints as `started`.
 - The worker writes its answer to `<run>/<n>/answer.md`. Every claim has a URL and the date of its source, and
   the worker marks its own estimates as estimates.
 - The reviewer gets the question and the path of the answer, opens the sources, and returns `approve` or `fix`.
@@ -460,18 +462,21 @@ Research has the same steps without Git.
   path of the file, and say that it was approved.
 - An answer that is not approved after the fix round is reported as not approved, with the open findings.
 - With two attempts, the judge picks one or reports where they disagree.
-- Record the run with `"type": "research"` (below). `picked` is `null` also when the judge reports a disagreement.
-  Keep the run directory unless the user asks you to remove it.
+- Record the run with `"type": "research"` (below). When the judge reports a disagreement, `outcome` is
+  `disagreement` and `picked` is `null`. Keep the run directory unless the user asks you to remove it.
 
 # Run record
 
 At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`>>`):
 
 ```json
-{"date": "2026-12-03", "repo": "/srv/code/api", "context": "default", "type": "coding", "lead_model": "claude-opus-5-5", "level_asked": null, "level": 3, "level_raised": false, "repairs": null, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "fix", "fix_round": true}], "judge_model": null, "picked": null, "agents": [{"role": "worker", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 34, "output": 42850, "cache_write": 198660, "cache_read": 1964072}, "duration_ms": 312941}, {"role": "reviewer", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 12, "output": 9120, "cache_write": 61450, "cache_read": 402310}, "duration_ms": 148200}], "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
+{"date": "2026-12-03", "version": "2.9.0", "started": "2026-12-03T09:14:02Z", "ended": "2026-12-03T09:41:37Z", "repo": "/srv/code/api", "context": "default", "type": "coding", "lead_model": "claude-opus-5-5", "level_asked": null, "level": 3, "level_raised": false, "repairs": null, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "fix", "fix_round": true}], "attempt_diff": {"files": 4, "insertions": 61, "deletions": 18}, "judge_model": null, "picked": null, "judge_reason": null, "agents": [{"role": "worker", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 34, "output": 42850, "cache_write": 198660, "cache_read": 1964072}, "duration_ms": 312941}, {"role": "reviewer", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 12, "output": 9120, "cache_write": 61450, "cache_read": 402310}, "duration_ms": 148200}, {"role": "worker", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 41, "output": 51377, "cache_write": 231904, "cache_read": 2650118}, "duration_ms": 420517}, {"role": "reviewer", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 19, "output": 14032, "cache_write": 70211, "cache_read": 688940}, "duration_ms": 251388}], "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
 ```
 
-- `context` is `$CREW_CONTEXT`. `lead_model` is the model your system prompt names.
+- `version` is `$CREW_VERSION`, the version of crew-claude that runs the jail. `context` is `$CREW_CONTEXT`.
+  `lead_model` is the model your system prompt names.
+- `started` is the time the set-up printed, and `ended` the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints when you write
+  the line.
 - `level_asked` is the level the user named, 6 for a request for Fable, and `null` when the user named none. `level` is
   the level the run ended at. `level_raised` is `true` when you raised the level after the run had started.
 - `repairs` is the `commit` of the earlier delivery that this run repairs, taken from `runs.jsonl` or from the user,
@@ -480,13 +485,18 @@ At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`
   model of `top` ran out during the request. `attempts` is in the order of the attempt numbers. `verdict` is the last
   verdict of the attempt, `stopped` when its worker stopped for a higher level, and `fix_round` is `true` when
   findings on it went back to the worker, otherwise `false`.
+- `attempt_diff` measures how far two attempts differ, when neither stopped: the numbers that
+  `git diff --shortstat <last commit of 1> <last commit of 2>` prints, or for research
+  `git diff --no-index --shortstat <run>/1/answer.md <run>/2/answer.md`, as `files`, `insertions` and `deletions`,
+  0 for one it does not print. It is `null` otherwise.
 - `picked` is the number of the attempt the judge picked, counted from 1 in the order of `attempts`, and `null` when
-  no judge ran or the judge rejected both. `outcome` is `delivered`, `rejected` or `failed`. `base` is the commit the
-  run started from, and `commit` the last delivered one. `judge_model`, `branch`, `base` and `commit` are `null` when
-  there was none.
-- `agents` has one entry for each agent ID you started, a replacement after a cut-off included. `role` is `worker`,
-  `reviewer`, `judge` or `fast`, `attempt` the attempt number and `null` for a judge, and `model` the model that
-  answered last.
+  no judge ran, the judge rejected both or reported a disagreement. `judge_reason` is the judge's first reason in one
+  line, `null` without a judge. `outcome` is `delivered`, `rejected`, `failed`, or `disagreement` for research whose
+  judge reported one. `base` is the commit the run started from, and `commit` the last delivered one. `judge_model`,
+  `branch`, `base` and `commit` are `null` when there was none.
+- `agents` has one entry for each agent ID you started in every attempt, a replacement after a cut-off included.
+  `role` is `worker`, `reviewer` or `judge`, `attempt` the attempt number and `null` for a judge, and `model` the
+  model that answered last.
 - Take `tokens` from the agent's transcript. Claude Code writes a response again for each of its content blocks, so
   count each response once, by `message.id`:
 

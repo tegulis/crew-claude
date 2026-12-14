@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import crew_claude
 from crew_claude import CrewError, jail, repository
 from crew_claude.paths import MAINTAIN_CONFIG, Home, slug_for
 
@@ -88,6 +89,7 @@ def test_project_jail_environment(home, project):
         "DISABLE_AUTOUPDATER": "1",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "CREW_CONTEXT": "company",
+        "CREW_VERSION": crew_claude.__version__,
         "TOKENSAVE_TELEMETRY": "off",
         "TOKENSAVE_UPDATE_CHECK": "disable",
         "CREW_SLUG": slug,

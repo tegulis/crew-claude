@@ -134,8 +134,8 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount)
   /home/crew/.crew-claude         ← memory/<context>              rw
   /var/cache/crew-claude          ← cache                         rw
-  env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_SLUG, CREW_PROJECT, CREW_REPO,
-       GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
+  env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_VERSION, CREW_SLUG, CREW_PROJECT,
+       CREW_REPO, GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, DISABLE_AUTOUPDATER=1,
        CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, NPM_CONFIG_CACHE, TOKENSAVE_STATE_DIR, TOKENSAVE_TELEMETRY=off,
        TOKENSAVE_UPDATE_CHECK=disable, TERM and COLORTERM of your terminal,
        GIT_CONFIG_* setting gc.auto=0, maintenance.auto=false and the access to GitHub (below)
@@ -477,13 +477,17 @@ level and the agents.
 8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and anything
    left behind. Append one line to `~/.crew-claude/runs.jsonl`:
    - `date`, `repo`, `context`, `type`, `lead_model`, `outcome`, `branch`, `base`, `commit`, `top_ran_out`;
+   - `version`, the crew-claude version that ran, which the launcher passes as `CREW_VERSION`, and `started` and
+     `ended`, the wall-clock time of the run's set-up and of the record;
    - `level_asked` (the level you named, `null` when none), `level` (where the run ended) and `level_raised` (whether
      the lead raised it after the start);
    - `repairs`: the `commit` of the earlier delivery that this run repairs, so that failures after a delivery can be
      counted;
    - `attempts`: worker model, reviewer model, last verdict, `fix_round` (whether findings went back to the worker);
-   - `judge_model` and `picked` (the number of the attempt the judge picked, counted from 1 in the order of
-     `attempts`; `null` when no judge ran or it picked none);
+   - `attempt_diff`: with two attempts that did not stop, the `files`, `insertions` and `deletions` that
+     `git diff --shortstat` prints between their last commits, or between the answers of research;
+   - `judge_model`, `picked` (the number of the attempt the judge picked, counted from 1 in the order of
+     `attempts`; `null` when no judge ran or it picked none) and `judge_reason`, the judge's first reason in one line;
    - `agents`: for each agent that ran, `role`, `attempt`, `model`, `tokens` (input, output, cache write, cache read)
      and `duration_ms`.
 
@@ -492,8 +496,8 @@ level and the agents.
    not break down, and `tool_uses` and `duration_ms` count one stretch of the agent, so the lead adds the durations
    of an agent that it continued. The agent's transcript, `projects/*/*/subagents/agent-<id>.jsonl` under the jail's
    Claude config directory, has `message.model` and `message.usage` on each response, written again for each content
-   block, so the lead counts each `message.id` once. The tokens and the model come from there. The lead's own use is
-   not recorded. A figure that neither source gives is left out.
+   block, so the lead counts each `message.id` once. The tokens and the model come from there. The lead's own tokens
+   are not recorded. A figure that neither source gives is left out.
 
    A reader takes a field that a line lacks as unknown. If something reusable came up, write
    one note.
@@ -506,12 +510,12 @@ level and the agents.
 
 ### 6.3 Research
 
-Research has the same shape without Git. The attempt directory holds the worker's answer as a file. Every claim has
-a URL and the date of its source, and the worker's own estimates are marked as estimates. The reviewer opens the
-sources. `crew-lead` changes no answer itself, because anything it added would be unreviewed. An answer that is not
-approved after the fix round is reported as not approved, with the open findings. With two attempts, the judge picks
-one or reports the disagreement. The line in `runs.jsonl` is that of §6.2, step 8. The run directory stays until you
-ask `crew-lead` to remove it.
+Research has the same shape without Git. The attempt directory holds the worker's answer as a file. Every claim has a
+URL and the date of its source, and the worker's own estimates are marked as estimates. The reviewer opens the sources.
+`crew-lead` changes no answer itself, because anything it added would be unreviewed. An answer that is not approved
+after the fix round is reported as not approved, with the open findings. With two attempts, the judge picks one or
+reports the disagreement, which the line in `runs.jsonl` of §6.2, step 8, records as the `outcome` `disagreement`. The
+run directory stays until you ask `crew-lead` to remove it.
 
 ### 6.4 Habits are preferences
 
@@ -680,7 +684,7 @@ temporary directory, is the agent's own: changing its branches takes no mode.
 | `~/.claude/rules/crew-preferences.md` | The import of `preferences.md`, a user-scope rule that `crew-enter` writes at each start of a project jail | Every project session, including subagents |
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
 | `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
-| `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push |
+| `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push and for `repairs` |
 | `~/.crew-claude/git/<owner>/<repo>.json`, `git/<slug>.json` | The modes of Git and GitHub actions of a repository of a project (§6.6) | On demand: by `crew-lead` before such an action, and by the guard hook before each Bash call |
 
 - A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory]. The rules apply in this order

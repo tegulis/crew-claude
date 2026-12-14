@@ -11,7 +11,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import CrewError, harness, repository
+from . import CrewError, __version__, harness, repository
 from .paths import MAINTAIN_CONFIG, Home
 
 JAIL_HOME = "/home/crew"
@@ -136,6 +136,7 @@ def _base_env(context: str, host: Host) -> dict[str, str]:
         "DISABLE_AUTOUPDATER": "1",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "CREW_CONTEXT": context,
+        "CREW_VERSION": __version__,
         **TOKENSAVE_LOCAL,
         **dict(host.terminal),
     }

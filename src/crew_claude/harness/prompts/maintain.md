@@ -34,11 +34,14 @@ The skill `crew-notes` has the formats. Typical work:
 - merge notes that say the same, and delete notes that no longer hold;
 - turn a lesson that keeps applying into one line of `preferences.md`, and keep that file under 50 lines;
 - read `runs.jsonl` to show the user what each tier delivered and cost: verdicts per worker model, how often a fix
-  round was needed (`fix_round`), which attempt the judge picked (`picked`), how often the judge rejected both, and
-  which level 6 requests Opus finished (`top_ran_out`). `agents` holds the tokens and `duration_ms` of each agent
-  by role and model, `level_asked` against `level` shows what the user asked and what the lead chose,
-  `level_raised` the runs that rose midway, and a `repairs` that names the `commit` of an earlier line counts that
-  delivery as one that needed a repair. A field that a line lacks is unknown: count that line neither way.
+  round was needed (`fix_round`), which attempt the judge picked (`picked`) and why (`judge_reason`), how often the
+  judge rejected both or research ended in a `disagreement` (`outcome`), and which level 6 requests Opus finished
+  (`top_ran_out`). `agents` holds the tokens and `duration_ms` of each agent by role and model, `started` and
+  `ended` the wall-clock time of the run, `attempt_diff` how far two attempts differ, and `version` the crew-claude
+  version, so that lines of other versions can be told apart. `level_asked` against `level` shows what the user asked
+  and what the lead chose, `level_raised` the runs that rose midway, and a `repairs` that names the `commit` of an
+  earlier line counts that delivery as one that needed a repair. A field that a line lacks is unknown: count that
+  line neither way.
 
 # Rules
 
