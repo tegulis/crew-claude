@@ -5,6 +5,8 @@ managed settings, skills and a guard hook.
 
 ## Decisions
 
+D10, D11 and D25 are retired.
+
 - **[D1]** One Docker jail per project.
 - **[D2]** One Claude config directory, and so one login, per project.
 - **[D3]** A ladder of effort levels on Claude models (§6.1). The level is the higher of what you ask for and what
@@ -96,8 +98,8 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 - No quota tracking **[D5]**. `crew-lead` ignores the Max quota and runs stop when Claude Code reaches the limit
   [plan]. `runs.jsonl` records tokens and durations (§6.2), no prices.
 - No issue queue and no multi-user features.
-- No guarantees enforced by code inside the jail. Flow rules are prompts. The hard boundaries are mounts, which
-  login is present, and tool lists.
+- No guarantees of the flow enforced by code inside the jail: flow rules are prompts. The hard boundaries are mounts,
+  which login is present, tool lists, the deny rules of the managed settings and the guard hook (§5.2).
 
 ## 3. Architecture
 
@@ -270,13 +272,13 @@ needed on the host.
   without a question; if you chose to be asked, the agent fails [safety-fallback]. A `fallbackModel` chain in settings
   takes over when a model is overloaded or unavailable, and the agent's report then opens with a line that says it
   switched [api-errors].
-- **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
-  ripgrep, fd, jq, sqlite3, PostgreSQL 17 with pgvector, ImageMagick, Pillow, ffmpeg, Xvfb (`xvfb-run`), build tools, Python, uv, Node, Claude Code
-  of at least 2.1.321 (the first with Fable 5.2 [fable]), Tokensave, Go **[D16]**, Temurin 25 as `JAVA_HOME` and on
-  the `PATH`, and Playwright (below). It has no Gradle: projects bring their wrapper. The Docker daemon builds it,
-  whichever buildx builder is selected, so the image is in the daemon's store. Auto-update is off. The image creates
-  the user `crew` with your uid and gid and records them in a label, so it is built on your machine, and built again
-  for another user.
+- **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`, ripgrep,
+  fd, jq, sqlite3, PostgreSQL 17 with pgvector, ImageMagick, Pillow, ffmpeg, Xvfb (`xvfb-run`), build tools, Python, uv,
+  Node, Claude Code of at least 2.1.321 (the first with Fable 5.2 [fable]), Tokensave, Go **[D16]**, Temurin 25 as
+  `JAVA_HOME` and on the `PATH`, and Playwright (below). It has no Gradle: projects bring their wrapper. The Docker
+  daemon builds it, whichever buildx builder is selected, so the image is in the daemon's store. Auto-update is off. The
+  image creates the user `crew` with your uid and gid and records them in a label, so it is built on your machine, and
+  built again for another user.
 - **Playwright.** Playwright's Chromium builds, the headless shell and the full browser, are in
   `PLAYWRIGHT_BROWSERS_PATH` with the libraries and fonts they need (Noto CJK and emoji among them). The global Node
   package `playwright` and the Python package of the system `python3` both use them. `PLAYWRIGHT_BROWSERS_PATH` holds
@@ -656,7 +658,8 @@ temporary directory, is the agent's own: changing its branches takes no mode.
   delivery `crew-lead` gives you the commands that re-sign the delivered commits on the host and move their tags.
   They are plain `git` commands in your checkout, without a worktree and without `git -C`: switch to the branch, sign
   (`git commit --amend --no-edit -S` or `git rebase --force-rebase --gpg-sign`), move the tags, switch back.
-  Before a push it checks that the branch holds the reviewed trees and messages, and that every commit to push has a signature.
+  Before a push `crew-lead` checks that the branch holds the reviewed trees and messages, and that every commit to
+  push has a signature.
 
 ## 7. Memory
 
