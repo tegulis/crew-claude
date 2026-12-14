@@ -50,25 +50,11 @@ limit, usage credits included, and how to take a running session off Fable.
 
 ## Git and GitHub
 
-Each Git and GitHub action outside a run's own scratch work, such as a push, opening or merging a pull request, a
-comment, a pull, a merge or a rewrite of your branches, has a mode for the project: `deny`, `ask` (the default) or
-`auto`. `crew-lead` does `ask` actions on your word and offers to save your approval as `auto`. The modes are in
-`~/.crew-claude/memory/<context>/git/<owner>/<repo>.json`, shared by the checkouts of a GitHub repository:
-
-```json
-{"modes": {"push-new": "auto", "pr-open": "auto", "pr-merge": "deny"},
- "signed-commits": true, "merge-method": "fast-forward"}
-```
-
-`merge-method` (`fast-forward`, `merge`, `squash` or `rebase`) names how pull requests and local branches are merged,
-and the guard hook refuses the other methods. It also refuses any command that names `git` or `gh` and that it cannot
-read, such as one with an unclosed quote or one that pipes commands into a shell. `identity` (a `name` and an
-`email`) is the author and committer of the project's commits, which agents set on each command.
-
-A repository's own `AGENTS.md` or `CLAUDE.md` comes before crew's rules. Where it disagrees with your preferences or
-this file, `crew-lead` asks you to settle it first; a repository's rule never stands for your word or changes the
-file (SPEC §7). SPEC §6.6 lists the actions and the file's format. GitHub works for repositories on github.com, and
-each project needs a `gh` login:
+Each Git and GitHub action outside a run's own scratch work, such as a push, a pull request, a comment or a change
+to your branches, has a mode for the project: `deny`, `ask` (the default) or `auto`. The modes are in
+`~/.crew-claude/memory/<context>/git/<owner>/<repo>.json`. Only `crew-lead` acts, and the guard hook refuses what a
+mode denies. SPEC §6.6 has the actions, the file and what the hook reads. GitHub works for repositories on
+github.com, and each project needs a `gh` login:
 
 1. On GitHub, create a fine-grained personal access token for the one repository, with read and write access to
    Contents and Pull requests, to Issues when crew may act on issues, and to Workflows when a branch changes

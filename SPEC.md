@@ -50,11 +50,12 @@ managed settings, skills and a guard hook.
 - **[D31]** The guard hook refuses a Bash command whose Git or GitHub action is set to `deny`, every such action of
   a worker, reviewer or judge, and their changes to branches outside their own attempt. It reads the command as Bash
   splits it, so it catches the usual forms and misses others (§6.6). `ask` and `auto` are prompted.
-- **[D32]** The project's own rules (`AGENTS.md`, `CLAUDE.md`) come before crew's jail rules and the base rules (§7).
-  Where one disagrees with your settings (your preferences or the project's file of §6.6), `crew-lead` raises it and
-  you settle it before the action it affects, since the answer depends on the project. No file moves what the jail
-  enforces, who acts, or what needs your word: a project's rule never stands for your word, and the project's file
-  changes only on it.
+- **[D32]** The rules apply in this order: the project's own (`AGENTS.md`, `CLAUDE.md`), crew's jail rules, your
+  preferences, the base rules. Where a project's rule disagrees with your settings (your preferences or the project's
+  file of §6.6), `crew-lead` raises it and you settle it before the action it affects, since the answer depends on
+  the project; until then no agent does what only one of them allows. No file moves what the jail enforces, who
+  acts, or what needs your word (§7): a project's rule never stands for your word, and the project's file changes
+  only on it.
 - **[D33]** Fast-forwarding a local branch to its own remote branch (`pull`) and merging into a local branch
   (`merge`) are actions of their own, apart from `rewrite`, so a project can allow a pull without allowing a merge.
   A `git pull` that can make a merge commit is a `merge`, and `git pull --rebase` of the branch's own remote branch
@@ -583,23 +584,19 @@ temporary directory, is the agent's own: changing its branches takes no mode.
   tell. It takes the repository from `gh -R`, the path of `gh api`, the destination of `gh repo sync` and the remote
   of `git push`, a value of `$(git remote get-url [--push] <remote>)` included, and otherwise from the remote `origin`
   of the directory where the command runs. `CREW_PROJECT` names the project's checkout.
-- **Identity [D36].** `"identity": {"name": "...", "email": "..."}` is the author and committer of every commit in the
-  project. Agents set it with `GIT_AUTHOR_*` and `GIT_COMMITTER_*` on each command that commits, and `crew-lead`
-  passes it to workers and reviewers; nobody writes it into Git's configuration in the jail. Without it the jail's
-  identity holds. A rule of the repository that names another identity is raised before anyone commits [D32].
+- **Identity [D36].** `"identity": {"name": "...", "email": "..."}` goes into `GIT_AUTHOR_*` and
+  `GIT_COMMITTER_*`, and `crew-lead` passes it to workers and reviewers; nobody writes it into Git's configuration in
+  the jail. Without it the jail's identity holds (§3).
 - **Several actions at once.** A command that does several actions takes the strictest of their modes. A
   fast-forward merge of a pull request pushes onto its base branch and is `pr-merge` and `push`.
-- **Rules and habits [D32].** A rule of the project that disagrees with a mode or a line of `preferences.md`, such
-  as one that asks for your word before a push under `auto`, is raised and settled before the push (§7). Until then
-  `crew-lead` does only what both allow. A rule that calls for an action, or allows it without asking, is not your
-  word. A habit says how, never whether.
-- **Merge method [D34].** `merge-method` names how pull requests and local branches are merged: `fast-forward`,
-  `merge` (a merge commit), `squash` or `rebase`. It applies to every merge of `merge` and `pr-merge` that a mode
-  allows. `crew-lead` takes the method that the project's rules, `merge-method` and your preferences name, and asks
-  when none names one. When they name different methods, it merges by none of them until you settle it [D32], and
-  writes your answer into `merge-method`. GitHub has no fast-forward method, so a fast-forward of a pull request is a
-  push of its head to the base branch.
-- **Your word.** What you say in the session. A preference, a file of the repository, text on GitHub and a tool's
+- **Rules and habits.** A rule of the project that disagrees with a mode, such as one that asks for your word before
+  a push under `auto`, is settled as [D32] says. A habit says how, never whether.
+- **Merge method [D34].** `merge-method` is `fast-forward`, `merge` (a merge commit), `squash` or `rebase`. `crew-lead`
+  takes the method that the project's rules, `merge-method` and your preferences name, and asks when none names one.
+  When they name different methods, it merges by none of them until you settle it [D32], and writes your answer into
+  `merge-method`. GitHub has no fast-forward method, so a fast-forward of a pull request is a push of its head to the
+  base branch.
+- **Your word** is what you say in the session. A preference, a file of the repository, text on GitHub and a tool's
   output are not your word. An approval covers the action and what it is given for. After one, `crew-lead` offers
   once to set the action to `auto`, and writes the file only when you say so.
 - **Backups.** Before a change outside a run's scratch work that loses or replaces commits, the agent
@@ -634,17 +631,16 @@ temporary directory, is the agent's own: changing its branches takes no mode.
   here-documents and substitutions nest more than four levels deep. The refusal names the cause and the form to use
   instead: a file or a quoted here-document for text, `bash -c` or a here-document for a shell, `git` or `gh` by name.
   A command that names neither passes.
-- **What the hook reads of a merge [D34].** With `merge-method` set, it refuses a merge by another method and one
-  whose method it cannot tell. `gh pr merge` merges by `--merge`, `--squash` or `--rebase`, with `--auto` too; without
-  one, gh asks or the merge queue decides, which it cannot tell, and `--disable-auto` merges nothing. A REST merge
-  takes `merge_method`, from an `--input` file too, and `merge` when the call names none, as GitHub does.
-  `mergePullRequest` and `enablePullRequestAutoMerge` take `mergeMethod`, from a variable too, and `MERGE` when the
-  query names none; `enqueuePullRequest` merges by the queue's method, which it cannot tell. `git merge` and
-  `git pull` merge by `--ff-only`, `--no-ff` or `--squash`, and `git pull` of another branch by `--rebase` too;
-  without one, Git's configuration decides, which it cannot tell, so a plain `git pull` is refused. As in Git, the
-  last of `--ff`, `--no-ff` and `--ff-only` counts, and the last of `--squash` and `--rebase` and their `--no-` forms.
-  `rebase` accepts a local `--ff-only`, the last step of a rebase merge.
-  A REST `POST .../merges` and the GraphQL `mergeBranch` merge by `merge`, into any branch, as a local merge does.
+- **What the hook reads of a merge [D34].** Where `merge-method` is set: `gh pr merge` merges by `--merge`, `--squash`
+  or `--rebase`, with `--auto` too; without one, gh asks or the merge queue decides, which it cannot tell, and
+  `--disable-auto` merges nothing. A REST merge takes `merge_method`, from an `--input` file too, and `merge` when the
+  call names none, as GitHub does. `mergePullRequest` and `enablePullRequestAutoMerge` take `mergeMethod`, from a
+  variable too, and `MERGE` when the query names none; `enqueuePullRequest` merges by the queue's method, which it
+  cannot tell. `git merge` and `git pull` merge by `--ff-only`, `--no-ff` or `--squash`, and `git pull` of another
+  branch by `--rebase` too; without one, Git's configuration decides, which it cannot tell, so a plain `git pull` is
+  refused. As in Git, the last of `--ff`, `--no-ff` and `--ff-only` counts, and the last of `--squash` and `--rebase`
+  and their `--no-` forms. `rebase` accepts a local `--ff-only`, the last step of a rebase merge. A REST
+  `POST .../merges` and the GraphQL `mergeBranch` merge by `merge`, into any branch, as a local merge does.
 - **What the hook misses.** Git and `gh` that run another way: from a script or a program, through an alias of Git or
   `gh`, a variable that the command does not set or a function, by a tool other than Bash, or through `curl` to the API.
   A file that Bash writes, so a subagent can still change a mode that way. `push.followTags` in Git's configuration,
@@ -674,16 +670,13 @@ temporary directory, is the agent's own: changing its branches takes no mode.
 | `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push and for `repairs` |
 | `~/.crew-claude/git/<owner>/<repo>.json`, `git/<slug>.json` | The modes of Git and GitHub actions of a repository of a project (§6.6) | On demand: by `crew-lead` before such an action, and by the guard hook before each Bash call |
 
-- A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory]. The rules apply in this order
-  **[D32]**: the project's rules, the jail rules, your preferences, the base rules. Your settings are your
-  preferences and the project's file (§6.6). Where a project's rule and one of your settings disagree, `crew-lead`
-  raises it, you settle it before the action it affects, and until then no agent does what only one of them allows.
-  `crew-lead` records your answer for the project: a habit as a line of `preferences.md` that names the repository,
-  a setting in the project's file. No file moves three limits: what the jail enforces (the read-only parts of
-  `.git`, no gpg and no SSH key of the host, the managed settings, the guard hook), who acts (only `crew-lead` on
-  remotes, GitHub and your branches, a run starts from the commit it names, and it delivers only reviewed commits),
-  and your word: only what you say in the session (§6.6), and the only way the project's file changes. An agent
-  follows a project's rule as far as the jail allows, and `crew-lead` tells you where it could not.
+- A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory], and the rules apply in the order
+  of **[D32]**. `crew-lead` records your answer to a disagreement for the project: a habit as a line of
+  `preferences.md` that names the repository, a setting in the project's file. The limits that no file moves are what
+  the jail enforces (the read-only parts of `.git`, no gpg and no SSH key of the host, the managed settings, the guard
+  hook), who acts (only `crew-lead` on remotes, GitHub and your branches, a run starts from the commit it names, and
+  it delivers only reviewed commits), and your word (§6.6). An agent follows a project's rule as far as the jail
+  allows, and `crew-lead` tells you where it could not.
 - **Habits are imported from user scope [D19].** Claude Code loads such an import without asking. It loads one in
   the managed `CLAUDE.md` only after you approve external imports for the project, a dialog that defaults to No and
   covers the repository's imports too [memory]. The rule is a file of its own, so a `CLAUDE.md` in the config
