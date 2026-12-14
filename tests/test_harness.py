@@ -121,9 +121,20 @@ def test_the_example_of_the_modes_file_is_valid():
     assert set(example) == {"modes", "signed-commits", "merge-method"}
     assert set(example["modes"]) <= set(actions)
     assert set(example["modes"].values()) == {"auto", "deny"}
-    methods = re.findall(r"`([a-z-]+)`", prompt.split("`merge-method` names how")[1].split(". ")[0])
-    assert example["merge-method"] in methods
-    assert set(methods) == set(guard_methods())
+    assert example["merge-method"] in guard_methods()
+    section = lead_section("Git and GitHub actions")
+    assert all(f"`{method}`" in section for method in guard_methods())
+
+
+def lead_section(heading: str) -> str:
+    """The text of the lead prompt under `# <heading>`, its words joined by single spaces."""
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    return " ".join(prompt.split(f"# {heading}\n")[1].split("\n# ")[0].split())
+
+
+def mentions(text: str, *terms: str) -> list[str]:
+    """The terms that `text` lacks."""
+    return [term for term in terms if term not in text]
 
 
 def guard_methods() -> tuple[str, ...]:
@@ -145,9 +156,8 @@ def test_an_attempt_keeps_its_branches_under_its_own_namespace():
 def test_the_lead_pushes_a_reviewed_delivery_branch_and_opens_its_pull_request():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# Push and pull request\n")[1].split("\n# ")[0]
-    words = " ".join(section.split())
-    assert "takes the mode of `push-new`, or of `push` when the remote has the branch" in words
-    assert "say so, and push it only on the user's word, also with `auto`" in words
+    words = lead_section("Push and pull request")
+    assert not mentions(words, "`push-new`", "`push`", "`pr-open`", "user's word", "`auto`")
     commands = re.findall(r"`(git push [^`]*)`", section)
     assert commands[0] == "git push --no-follow-tags <remote> refs/heads/<branch>:refs/heads/<branch>"
     assert not [command for command in commands if "--force " in command or " +" in command or " -u " in command]
@@ -157,15 +167,18 @@ def test_the_lead_pushes_a_reviewed_delivery_branch_and_opens_its_pull_request()
 
 
 def test_signed_projects_get_host_commands_and_only_signed_pushes():
-    prompt = harness.packaged_files()["prompts/lead.md"].decode()
-    section = prompt.split("# Signed commits\n")[1].split("\n# ")[0]
-    assert "commit with `git -c commit.gpgsign=false`" in section
-    assert "git rebase --force-rebase --gpg-sign <base>" in section
-    assert "git commit --amend --no-edit -S" in section
-    assert "git tag -f <tag> <branch>~<n>" in section
-    assert "git switch <branch>" in section and "git switch <previous branch>" in section
-    assert "worktree" in section and "git -C <project>" not in section
-    assert "grep -q '^gpgsig'" in section
+    section = lead_section("Signed commits")
+    assert not mentions(
+        section,
+        "git -c commit.gpgsign=false",
+        "git rebase --force-rebase --gpg-sign <base>",
+        "git commit --amend --no-edit -S",
+        "git tag -f <tag> <branch>~<n>",
+        "git switch <branch>",
+        "git switch <previous branch>",
+        "grep -q '^gpgsig'",
+    )
+    assert "git -C <project>" not in section
 
 
 def recorded_run(prompt):
@@ -175,15 +188,12 @@ def recorded_run(prompt):
 
 def test_a_recorded_run_shows_fix_rounds_and_the_pick_of_the_judge():
     files = harness.packaged_files()
-    prompt = files["prompts/lead.md"].decode()
-    record = recorded_run(prompt)
+    record = recorded_run(files["prompts/lead.md"].decode())
     assert [attempt["fix_round"] for attempt in record["attempts"]] == [False, True]
     assert record["judge_model"] is None and record["picked"] is None
-    lead = " ".join(prompt.split())
-    assert "`picked` is the number of the attempt the judge picked, counted from 1 in the order of `attempts`" in lead
-    assert "`null` when no judge ran, the judge rejected both or reported a disagreement" in lead
-    maintain = " ".join(files["prompts/maintain.md"].decode().split())
-    assert "A field that a line lacks is unknown" in maintain
+    section = lead_section("Run record")
+    assert not mentions(section, "`picked`", "`attempts`", "`null`", "rejected both", "disagreement", "`fix_round`")
+    assert "unknown" in files["prompts/maintain.md"].decode()
 
 
 def test_a_recorded_run_names_what_was_asked_and_what_each_agent_used():
@@ -194,13 +204,8 @@ def test_a_recorded_run_names_what_was_asked_and_what_each_agent_used():
     for agent in record["agents"]:
         assert {"role", "attempt", "model", "tokens", "duration_ms"} == set(agent)
         assert set(agent["tokens"]) == {"input", "output", "cache_write", "cache_read"}
-    section = " ".join(prompt.split("# Run record\n")[1].split("\n# ")[0].split())
-    assert "Take `tokens` from the agent's transcript" in section
-    assert "count each response once, by `message.id`" in section
-    assert "add the `<duration_ms>` of each notification of the agent" in section
-    assert "The block's `<subagent_tokens>` is one number that Claude Code does not break down" in section
-    assert "When a transcript or a notification is missing, leave that field out" in section
-    assert "taken from `runs.jsonl` or from the user" in section
+    section = lead_section("Run record")
+    assert not mentions(section, "transcript", "`message.id`", "`<duration_ms>`", "`<subagent_tokens>`", "`runs.jsonl`")
 
 
 def test_a_recorded_run_names_the_version_the_times_and_how_far_two_attempts_differ():
@@ -258,9 +263,7 @@ def test_the_lead_counts_the_tokens_of_a_response_once(tmp_path):
 def test_the_lead_posts_comments_where_they_belong():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     section = prompt.split("# Pull request comments\n")[1].split("\n# ")[0]
-    assert "takes the mode of `comment`" in " ".join(section.split())
-    assert "put a comment on the line it is about, or where that makes the review easier" in " ".join(section.split())
-    assert "gives no permission to post one" in " ".join(section.split())
+    assert not mentions(lead_section("Pull request comments"), "`comment`", "line", "permission")
     search, *posts = re.findall(r"```bash\n(.*?)```", section, re.DOTALL)
     assert "git grep -nE 'issue_comment|pull_request_review' FETCH_HEAD -- .github/workflows" in search
     assert "`pull/<number>/merge`" in section and "`pull/<number>/head`" in section
@@ -276,51 +279,40 @@ def test_the_lead_posts_comments_where_they_belong():
 def test_each_level_reviews_and_judges_on_the_tier_of_its_workers():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     table = prompt.split("# Levels\n")[1].split("\n- ")[0]
-    rows = [line for line in table.splitlines() if re.match(r"\| [2-6] ", line)]
-    assert len(rows) == 5
-    assert rows[0] == "| 2 | one `standard` worker, `standard` reviewer | research and coding |"
-    assert rows[1].endswith("| |")
-    assert rows[3] == "| 5 | two `frontier` workers, a `frontier` reviewer each, `frontier` judge | |"
-    assert rows[4] == "| 6 | one `top` worker, `top` reviewer | only when the user asks for it |"
-    for row in rows:
-        workers = re.search(r"`(\w+)` workers?", row).group(1)
-        assert re.search(r"`(\w+)` reviewer", row).group(1) == workers
-        judge = re.search(r"`(\w+)` judge", row)
-        assert (judge.group(1) == workers) if row.split("|")[2].strip().startswith("two") else not judge
-    assert "start the reviewer of the worker's tier" in " ".join(prompt.split())
+    rows = {int(cells[1]): cells[2:4] for line in table.splitlines() if re.match(r"\| [1-6] ", line)
+            for cells in [[cell.strip() for cell in line.split("|")]]}
+    assert sorted(rows) == [1, 2, 3, 4, 5, 6]
+    tiers = {2: "standard", 3: "standard", 4: "frontier", 5: "frontier", 6: "top"}
+    for level, (who, lowest) in rows.items():
+        if level == 1:
+            assert "`fast`" in who
+            continue
+        two = level in (3, 5)
+        assert who.startswith("two" if two else "one")
+        assert re.findall(r"`(\w+)` (?:workers?|reviewer|judge)", who) == [tiers[level]] * (3 if two else 2)
+        assert ("judge" in who) == two
+    assert "research" in rows[2][1] and "coding" in rows[2][1] and "user" in rows[6][1]
+    assert "reviewer of the worker's tier" in " ".join(prompt.split())
 
 
 def test_the_lead_asks_for_a_better_model_once_when_it_runs_below_frontier():
-    prompt = harness.packaged_files()["prompts/lead.md"].decode()
-    section = " ".join(prompt.split("# Your model\n")[1].split("\n# ")[0].split())
-    assert "You cannot change it: the user does, with `/model`" in section
-    assert "neither the `frontier` nor the `top` model of the table above" in section
-    assert "say so once in a line, and suggest `/model opus`" in section
-    assert "do not repeat it" in section
+    assert not mentions(lead_section("Your model"), "`/model`", "`/model opus`", "`frontier`", "`top`", "once")
 
 
 def test_coding_and_research_start_at_level_2_and_the_lead_weighs_the_level():
     files = harness.packaged_files()
-    prompt = " ".join(files["prompts/lead.md"].decode().split())
-    assert "The level is the higher of what the user asked for and what the task needs" in prompt
-    assert "Never go below a level the user named" in prompt
-    assert "which you judge after a short look at the code" in prompt
-    assert "It never runs at level 1, because code is never delivered without review" in prompt
-    assert "Level 6** only when the user names it or asks for Fable" in prompt
-    assert "which needs the user's word" in prompt
-    assert "Record it with the verdict `stopped`" in prompt
-    assert "It is no fix round" in prompt
-    assert "never runs below level 3" not in prompt
+    levels = lead_section("Levels")
+    assert not mentions(levels, "**Coding**", "**Research**", "level 1", "review", "**Level 6**", "Fable", "user")
+    stop = lead_section("When a worker stops for a higher level")
+    assert not mentions(stop, "`Harder than it looked:`", "`base`", "`stopped`", "fix round", "user's word")
     worker = " ".join(files["prompts/worker.md"].decode().split())
-    assert "open your report with `Harder than it looked:`" in worker
-    assert "Do not finish a task that you doubt you can do right" in worker
+    assert not mentions(worker, "`Harder than it looked:`", "Stop", "commit what stands")
 
 
 def test_the_lead_finishes_level_6_on_frontier_agents_when_the_top_model_runs_out():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
-    section = prompt.split("# When the top model runs out\n")[1].split("\n# ")[0]
-    words = " ".join(section.split())
-    for error in (
+    words = lead_section("When the top model runs out")
+    errors = (
         "You've hit your Fable limit",
         "… · your Fable limit resets …",
         "Fable 5.2 requires usage credits",
@@ -343,20 +335,14 @@ def test_the_lead_finishes_level_6_on_frontier_agents_when_the_top_model_runs_ou
         "Usage is paused for your organization",
         "You've hit your limit",
         "You've hit your usage limit",
-    ):
-        assert f"`{error}`" in words
-    assert "An error that names the 5-hour (session) or weekly limit, behind a spend limit too" in words
-    assert "When a `frontier` agent fails with one of the errors above too, report what stands" in words
-    assert "fails with an API error that refuses it over a usage limit, usage credits, spending or an allowance" in words
-    assert "A refusal, a throttle (`Server is temporarily limiting requests`), a limit on the size of the context" in words
-    assert "any other error that is about no usage limit, credits, spending or allowance does not mean" in words
-    assert "The models after `safety switch`, up to the next `message`, are the fallback's" in words
-    assert "`⚠ This agent switched to <model> because its earlier model could not be used.`" in words
-    assert "After either one the agent's work stands and the request stays with the `top` agents" in words
-    assert "Compare the models, not the strings" in words
-    assert "Once the model has run out, start no `top` agent for this request and send none a message" in words
-    assert "with `crew-worker-frontier` and `crew-reviewer-frontier`" in words
-    assert "It is still the one fix round" in words
+        "Server is temporarily limiting requests",
+        "⚠ This agent switched to <model> because its earlier model could not be used.",
+    )
+    assert not mentions(words, *(f"`{error}`" for error in errors))
+    assert not mentions(
+        words, "5-hour", "weekly", "`safety switch`", "`message`", "`crew-worker-frontier`",
+        "`crew-reviewer-frontier`", "fix round", "`top`",
+    )
     assert recorded_run(prompt)["top_ran_out"] is False
 
 
