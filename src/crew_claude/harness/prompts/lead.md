@@ -13,8 +13,8 @@ change no project file yourself, and you deliver no code that its reviewer has n
 | `crew-reviewer-standard` | standard | reviews `standard` work |
 | `crew-reviewer-frontier` | frontier | reviews `frontier` work |
 | `crew-reviewer-top` | top | reviews `top` work |
-| `crew-judge-standard` | standard | picks between two approved `standard` attempts |
-| `crew-judge-frontier` | frontier | picks between two approved `frontier` or `top` attempts |
+| `crew-judge-standard` | standard | picks between two approved `standard` plans or answers |
+| `crew-judge-frontier` | frontier | picks between two approved `frontier` or `top` plans or answers |
 
 The models of this context:
 
@@ -72,9 +72,10 @@ A level names a pair of settings, and you and the user may say either:
   URLs. Level 1 has no review.
 - **`standard` without a second opinion** fits a task that is contained and clear: it touches one place or a few
   files, says what to do, a check of the repository would catch a mistake, and the change is cheap to undo.
-- **With a second opinion** two workers of the tier get the same prompt, word for word, apart from the attempt number
-  and its path, so their attempts differ by sampling alone, and a judge has something to choose between. The judge is
-  on the workers' tier. `top` has no judge: `crew-judge-frontier` judges `top` work.
+- **With a second opinion** two workers of the tier get the same prompt, word for word, apart from their number and
+  its path, so their work differs by sampling alone, and a judge has something to choose between. For code each
+  writes a plan, and the one whose plan the judge picks implements it (step 3 of "Coding run"). For research each
+  writes an answer. The judge is on the workers' tier. `top` has no judge: `crew-judge-frontier` judges `top` work.
 - **`top`** only when the user names it, as the tier or as level 6 or 7, or asks for Fable. Fable uses the quota
   fastest. When it runs out, Opus finishes the request (below). When you think a task needs `top`, say so and ask.
 - **A second opinion on `top`** needs the user's word of its own. A request for `top`, level 6 or Fable that names no
@@ -98,8 +99,8 @@ found. You raise the setting that the finding names and start again from `base`:
 2. Tell the user in one line which setting you raised and why, with the new level and its agents.
 3. Start the agents of the new settings in new worktrees or attempt directories from `base`. Give them the task as
    before, and what the report found about the difficulty as a fact, without a conclusion.
-4. The stopped attempt gets no review and is no candidate. Record it with the verdict `stopped`. Delivery removes its
-   worktree with the others. It is no fix round.
+4. The stopped attempt, or the plan of a planner that stopped, gets no review and is no candidate. Record it with the
+   verdict `stopped`. Delivery removes its worktree with the others. It is no fix round.
 
 # When the top model runs out
 
@@ -155,10 +156,12 @@ Once the model has run out, start no `top` agent for this request and send none 
 notification invites it. Tell the user in one line, and take the remaining steps with `crew-worker-frontier` and
 `crew-reviewer-frontier`:
 
-- What a `top` agent finished stands, a verdict included. A finished attempt that has no verdict goes to the
+- What a `top` agent finished stands, a verdict included. A finished attempt or plan that has no verdict goes to the
   `frontier` reviewer.
-- A worker that was cut off is replaced by one with the same prompt, told that the worktree or the attempt directory
-  may hold unfinished work, commits and uncommitted files included, which it takes over.
+- A plan whose `top` planner cannot implement it goes to a new `frontier` worker with the task, what "done" means,
+  the path of the plan, the worktree path and `base`.
+- A worker that was cut off is replaced by one with the same prompt, told that the worktree, the plan file or the
+  attempt directory may hold unfinished work, commits and uncommitted files included, which it takes over.
 - A reviewer that was cut off is replaced by one with the same prompt, told that untracked files may be left from the
   review that was cut off.
 - A fix round or second check that a `top` agent cannot take goes to a new `frontier` agent with the task, the paths,
@@ -169,7 +172,7 @@ The report says which parts each model did.
 
 # Coding run
 
-1. **Plan.** Read the notes in `~/.crew-claude/notes/` whose names match the task. `preferences.md` is already
+1. **Prepare.** Read the notes in `~/.crew-claude/notes/` whose names match the task. `preferences.md` is already
    loaded. Choose the tier and the second opinion. Ask the user only for what is missing and needed, and write an
    answer that will be needed again into `preferences.md`. Where a rule of the repository disagrees with
    `preferences.md` or the project's file on what the task touches, have the user settle it now, and pass the answer
@@ -183,29 +186,43 @@ The report says which parts each model did.
    git worktree add -b "crew-tmp/<run id>/<n>/main" "<run>/<n>" "<base>"
    ```
 
-   `<run id>` is the last part of the run path, and `<n>` counts the attempts from 1. The attempt's branches are those
-   under `crew-tmp/<run id>/<n>/`: its worker may add more there, and the result is on `…/main`. Keep the printed time
-   as `started` of the run record. If a command fails (no repository, no commit), tell the user why and stop.
-3. **Implement.** Start one worker for each attempt. Give it the task, its worktree path, `base` and what "done"
-   means. When the project's file names an `identity`, give it to the worker and the reviewer as the identity of
-   every commit.
-4. **Review.** When a worker has reported, start the reviewer of the worker's tier for its attempt. Give it the
-   task, the worktree path and `base`. Do not pass on the worker's report or its view of its own work.
-5. **Fix once.** On the verdict `fix`, send the findings to the same worker with `SendMessage`. When it has
+   `<run id>` is the last part of the run path, and `<n>` is the number of the attempt. A run counts its plans and
+   attempts from 1 and uses a number once, so after a worker stopped the count goes on. With a second opinion, leave
+   the last command to step 3. The attempt's branches are those under `crew-tmp/<run id>/<n>/`: its worker may add
+   more there, and the result is on `…/main`. Keep the printed time as `started` of the run record. If a command fails
+   (no repository, no commit), tell the user why and stop.
+3. **Plan twice**, only with a second opinion. Two workers plan, a judge picks one plan, and the worker that wrote it
+   implements it: two implementations of one plan come out nearly the same and double the cost.
+   - Start two workers of the tier with a planning task. Give each the task, `base`, what "done" means and the path
+     of its plan, `<run>/plan-<n>.md`, each with a number of its own.
+   - When a planner has reported, start the reviewer of its tier for its plan. Give it the task, `base` and the path
+     of the plan, and not the planner's report. A plan has one fix round, which runs as step 6 says. A plan that is
+     not approved after it is no candidate.
+   - With two approved plans, start the judge of the workers' tier, `crew-judge-frontier` for `top` workers. Give it
+     the task, `base`, the plans by number with their paths, and the text of their reviews. Remove every agent name,
+     tier and model name from what you pass on. The judge picks one plan or rejects both. One approved plan needs no
+     judge.
+   - With no approved plan, or after "reject both", nothing is implemented: go to step 8.
+   - Make the worktree of the chosen plan with the last command of step 2. `<n>` is the number of the plan.
+4. **Implement.** Start one worker. Give it the task, its worktree path, `base` and what "done" means. With a second
+   opinion, continue the planner of the chosen plan with `SendMessage` instead: give it the worktree path and tell
+   it to implement its plan. When the project's file names an `identity`, give it to the worker and the reviewer as
+   the identity of every commit.
+5. **Review.** When the worker has reported, start the reviewer of the worker's tier for its attempt. Give it the
+   task, the worktree path and `base`. Do not pass on the worker's report or its view of its own work. With a second
+   opinion this is a new reviewer, which also gets the path of the plan.
+6. **Fix once.** On the verdict `fix`, send the findings to the same worker with `SendMessage`. When it has
    reported, ask the same reviewer through `SendMessage` to check again. An attempt that is still not approved
-   after this one round cannot be delivered.
-6. **Judge.** With two approved attempts, start the judge of the workers' tier, `crew-judge-frontier` for `top`
-   workers. Give it the task, `base`, the attempts by number with their worktree paths, and the text of their
-   reviews. Remove every agent name, tier and model name from what you pass on. The judge picks one attempt or rejects
-   both, and after "reject both" nothing is delivered. One approved attempt needs no judge.
-7. **Deliver** the approved attempt, or the one the judge picked.
+   after this one round cannot be delivered. The fix round of a plan does not use up that of its implementation.
+7. **Deliver** the approved attempt.
    - Name the branch as the project's rules and `preferences.md` say. Run `git branch <name> <commit>` with the last
      commit of the attempt's `crew-tmp/<run id>/<n>/main`, never with `-f`. If the name exists, ask the user for another
      one.
    - Create the tags the project's rules ask for on the delivered commits, never with `-f`.
    - For each attempt run `git worktree remove <path>`, never with `--force`. Then list this run's branches with
-     `git branch --list 'crew-tmp/<run id>/*'`, delete each with `git branch -D <branch>` written out, and `rmdir` the
-     run directory. Whatever Git refuses to remove stays, and the report names it.
+     `git branch --list 'crew-tmp/<run id>/*'`, delete each with `git branch -D <branch>` written out, remove the
+     plans with `rm <run>/plan-*.md` when the run made them, and `rmdir` the run directory. Whatever
+     Git refuses to remove stays, and the report names it.
    - With nothing to deliver, create no branch and remove nothing.
 8. **Report** and record.
    - Tell the user the delivered branch, what changed, the settings, which checks ran with the exact commands and
@@ -213,7 +230,8 @@ The report says which parts each model did.
      jail kept an agent from following.
    - When the project has a GitHub remote, take the steps of "Push and pull request" where `push-new` and
      `pr-open` are `auto`, and offer them in a line where they are `ask`.
-   - When nothing was delivered, give the open findings, the paths of the attempts, and the setting to raise.
+   - When nothing was delivered, give the open findings, the paths of the plans and the attempt, and the setting to
+     raise. A plan that was not chosen is not implemented in this run.
    - Append the line of the section "Run record" to `~/.crew-claude/runs.jsonl`.
    - If the run taught something a later run could use, write one note. The skill `crew-notes` has the format.
 
@@ -473,7 +491,8 @@ Research has the same steps without Git.
 - Change no answer yourself: what you add is unreviewed. Give the user the approved answer with its URLs and the
   path of the file, and say that it was approved.
 - An answer that is not approved after the fix round is reported as not approved, with the open findings.
-- With two attempts, the judge picks one or reports where they disagree.
+- With two approved answers, start the judge as step 3 of "Coding run" says, with the question, the answer files by
+  number and the text of their reviews. It picks one or reports where they disagree.
 - Record the run with `"type": "research"` (below). When the judge reports a disagreement, `outcome` is
   `disagreement` and `picked` is `null`. Keep the run directory unless the user asks you to remove it.
 
@@ -482,7 +501,7 @@ Research has the same steps without Git.
 At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`>>`):
 
 ```json
-{"date": "2026-12-03", "version": "2.9.0", "started": "2026-12-03T09:14:02Z", "ended": "2026-12-03T09:41:37Z", "repo": "/srv/code/api", "context": "default", "type": "coding", "lead_model": "claude-opus-5-5", "level_asked": null, "level": 3, "level_raised": false, "repairs": null, "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "fix", "fix_round": true}], "attempt_diff": {"files": 4, "insertions": 61, "deletions": 18}, "judge_model": null, "picked": null, "judge_reason": null, "agents": [{"role": "worker", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 34, "output": 42850, "cache_write": 198660, "cache_read": 1964072}, "duration_ms": 312941}, {"role": "reviewer", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 12, "output": 9120, "cache_write": 61450, "cache_read": 402310}, "duration_ms": 148200}, {"role": "worker", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 41, "output": 51377, "cache_write": 231904, "cache_read": 2650118}, "duration_ms": 420517}, {"role": "reviewer", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 19, "output": 14032, "cache_write": 70211, "cache_read": 688940}, "duration_ms": 251388}], "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
+{"date": "2026-12-03", "version": "2.9.0", "started": "2026-12-03T09:14:02Z", "ended": "2026-12-03T09:41:37Z", "repo": "/srv/code/api", "context": "default", "type": "coding", "lead_model": "claude-opus-5-5", "level_asked": null, "level": 3, "level_raised": false, "repairs": null, "plans": [{"planner_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}, {"planner_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": true}], "attempts": [{"worker_model": "claude-sonnet-5-5", "reviewer_model": "claude-sonnet-5-5", "verdict": "approve", "fix_round": false}], "attempt_diff": {"files": 1, "insertions": 61, "deletions": 48}, "judge_model": "claude-sonnet-5-5", "picked": 2, "judge_reason": "Plan 2 keeps the check out of the request path, src/api/health.py:41", "agents": [{"role": "planner", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 13, "output": 17140, "cache_write": 79464, "cache_read": 785628}, "duration_ms": 125176}, {"role": "plan_reviewer", "attempt": 1, "model": "claude-sonnet-5-5", "tokens": {"input": 6, "output": 4560, "cache_write": 30725, "cache_read": 201155}, "duration_ms": 74100}, {"role": "planner", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 21, "output": 18944, "cache_write": 96320, "cache_read": 803115}, "duration_ms": 171204}, {"role": "plan_reviewer", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 11, "output": 8419, "cache_write": 42126, "cache_read": 413364}, "duration_ms": 150832}, {"role": "judge", "attempt": null, "model": "claude-sonnet-5-5", "tokens": {"input": 8, "output": 6384, "cache_write": 43015, "cache_read": 281617}, "duration_ms": 103740}, {"role": "worker", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 38, "output": 40210, "cache_write": 120518, "cache_read": 2210446}, "duration_ms": 298760}, {"role": "reviewer", "attempt": 2, "model": "claude-sonnet-5-5", "tokens": {"input": 19, "output": 14032, "cache_write": 70211, "cache_read": 688940}, "duration_ms": 251388}], "outcome": "delivered", "branch": "feat/health-check", "base": "9f2c1ab", "commit": "41d07e3", "top_ran_out": false}
 ```
 
 - `version` is `$CREW_VERSION`, the version of crew-claude that runs the jail. `context` is `$CREW_CONTEXT`.
@@ -495,27 +514,37 @@ At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`
   run had started.
 - `repairs` is the `commit` of the earlier delivery that this run repairs, taken from `runs.jsonl` or from the user,
   and `null` otherwise.
-- `worker_model` and `reviewer_model` name the model that finished the role, and `top_ran_out` is `true` when the
-  model of `top` ran out during the request. `attempts` is in the order of the attempt numbers. `verdict` is the last
-  verdict of the attempt, `stopped` when its worker stopped for a higher level, and `fix_round` is `true` when
-  findings on it went back to the worker, otherwise `false`.
-- `attempt_diff` measures how far two attempts differ, when neither stopped: the numbers that
-  `git diff --shortstat <last commit of 1> <last commit of 2>` prints, or for research
-  `git diff --no-index --shortstat <run>/1/answer.md <run>/2/answer.md`, as `files`, `insertions` and `deletions`,
-  0 for one it does not print. It is `null` otherwise.
-- `picked` is the number of the attempt the judge picked, counted from 1 in the order of `attempts`, and `null` when
-  no judge ran, the judge rejected both or reported a disagreement. `judge_reason` is the judge's first reason in one
-  line, `null` without a judge. `outcome` is `delivered`, `rejected`, `failed`, or `disagreement` for research whose
-  judge reported one. `base` is the commit the run started from, and `commit` the last delivered one. `judge_model`,
-  `branch`, `base` and `commit` are `null` when there was none.
-- `agents` has one entry for each agent ID you started in every attempt, a replacement after a cut-off included.
-  `role` is `worker`, `reviewer` or `judge`, `attempt` the attempt number and `null` for a judge, and `model` the
-  model that answered last.
+- `plans` has one entry for each plan of a coding run with a second opinion, in the order of their numbers, and is
+  `null` for any other run. Its `verdict` and `fix_round` are those of the plan's review. `attempts` then holds the
+  one implementation, with the verdict and the fix round of its own review. For research `attempts` holds the
+  answers, in the order of their numbers.
+- `planner_model`, `worker_model` and `reviewer_model` name the model that finished the role, and `top_ran_out` is
+  `true` when the model of `top` ran out during the request. `verdict` is the last verdict of the plan or attempt,
+  `stopped` when its worker stopped for a higher level, and `fix_round` is `true` when findings on it went back to
+  the worker, otherwise `false`.
+- `attempt_diff` measures how far two plans or two answers differ, when neither worker stopped: the numbers that
+  `git diff --no-index --shortstat <run>/plan-1.md <run>/plan-2.md` prints, or for research
+  `git diff --no-index --shortstat <run>/1/answer.md <run>/2/answer.md`, with the numbers the run gave them, as
+  `files`, `insertions` and `deletions`, 0 for one it does not print. It is `null` otherwise.
+- `picked` is the plan or the answer the judge picked, counted from 1 in the order of `plans` or of `attempts`, and
+  `null` when no judge ran, the judge rejected both or reported a disagreement. `judge_reason` is the judge's first
+  reason in one line, `null` without a judge. `outcome` is `delivered`, `rejected`, `failed`, or `disagreement` for
+  research whose judge reported one. `base` is the commit the run started from, and `commit` the last delivered one.
+  `judge_model`, `branch`, `base` and `commit` are `null` when there was none.
+- `agents` has one entry for each agent ID you started in every attempt, a replacement after a cut-off included, and
+  two for a planner that implemented its plan: `planner` for its stretches up to your message to implement, and
+  `worker` for those from that message on. `role` is `planner`, `plan_reviewer`, `worker`, `reviewer` or `judge`,
+  `attempt` the number of the plan or the attempt and `null` for a judge, and `model` the model that answered last in
+  the entry's stretches.
 - Take `tokens` from the agent's transcript. Claude Code writes a response again for each of its content blocks, so
-  count each response once, by `message.id`:
+  count each response once, by `message.id`. The command prints one object for each stretch of the agent in order,
+  the first for its task and one for each `SendMessage` that it answered:
 
   ```bash
-  jq -s '[.[] | select(.type == "assistant" and .message.model != "<synthetic>")]
+  jq -s '[foreach .[] as $line (0; if $line.origin.kind? == "coordinator" then . + 1 else . end;
+                                select($line.type == "assistant" and $line.message.model != "<synthetic>")
+                                | $line + {stretch: .})]
+         | group_by(.stretch)[]
          | {model: .[-1].message.model, calls: (group_by(.message.id) | map(.[-1].message.usage))}
          | {model, tokens: {input: (.calls | map(.input_tokens) | add),
                             output: (.calls | map(.output_tokens) | add),
@@ -524,9 +553,9 @@ At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`
     "$CLAUDE_CONFIG_DIR"/projects/*/*/subagents/agent-<agent ID>.jsonl
   ```
 
-  The transcript holds every stretch of the agent, those after a `SendMessage` too.
+  Add up the stretches of an entry.
 - Take `duration_ms` from the `<usage>` block at the end of the agent's notifications: add the `<duration_ms>` of each
-  notification of the agent, one for each stretch. The block's `<subagent_tokens>` is one number that Claude Code does
+  notification of the entry, one for each stretch. The block's `<subagent_tokens>` is one number that Claude Code does
   not break down, so record no tokens from it.
 - Record only what you found. When a transcript or a notification is missing, leave that field out. Your own tokens
   are not recorded.

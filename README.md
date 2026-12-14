@@ -2,7 +2,8 @@
 
 A team of Claude Code agents that works on your projects, one Docker jail per project, on a Claude subscription.
 `crew-lead` sets the tier and the second opinion of a task, workers make the change in Git worktrees outside your
-checkout, a reviewer checks each attempt, and you get the results.
+checkout, a reviewer checks each attempt, and you get the results. With a second opinion two workers each plan the
+change, a judge picks one plan, and its author implements it.
 
 [SPEC.md](SPEC.md) holds the design and its decisions. [AGENTS.md](AGENTS.md) holds the rules for AI agents that
 work on this repository. A jail gets the base rules of

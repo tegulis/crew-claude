@@ -189,10 +189,13 @@ def recorded_run(prompt):
 def test_a_recorded_run_shows_fix_rounds_and_the_pick_of_the_judge():
     files = harness.packaged_files()
     record = recorded_run(files["prompts/lead.md"].decode())
-    assert [attempt["fix_round"] for attempt in record["attempts"]] == [False, True]
-    assert record["judge_model"] is None and record["picked"] is None
+    assert [plan["fix_round"] for plan in record["plans"]] == [False, True]
+    assert [attempt["fix_round"] for attempt in record["attempts"]] == [False]
+    assert record["judge_model"] and record["picked"] == 2 and record["judge_reason"]
     section = lead_section("Run record")
     assert not mentions(section, "`picked`", "`attempts`", "`null`", "rejected both", "disagreement", "`fix_round`")
+    assert not mentions(section, "`plans`", "`planner_model`", "`planner`", "`plan_reviewer`")
+    assert not mentions(section, "two for a planner that implemented its plan", "up to your message to implement")
     assert "unknown" in files["prompts/maintain.md"].decode()
 
 
@@ -216,20 +219,23 @@ def test_a_recorded_run_names_the_version_the_times_and_how_far_two_attempts_dif
         assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", record[key])
     assert record["started"] < record["ended"] and record["date"] == record["started"][:10]
     assert re.fullmatch(r"\d+\.\d+\.\d+", record["version"])
-    assert set(record["attempt_diff"]) == {"files", "insertions", "deletions"} and len(record["attempts"]) == 2
-    assert record["judge_reason"] is None and record["judge_model"] is None
+    assert set(record["attempt_diff"]) == {"files", "insertions", "deletions"} and len(record["plans"]) == 2
     assert {(agent["role"], agent["attempt"]) for agent in record["agents"]} == {
-        (role, attempt) for role in ("worker", "reviewer") for attempt in (1, 2)
+        *((role, plan) for role in ("planner", "plan_reviewer") for plan in (1, 2)),
+        ("judge", None),
+        ("worker", 2),
+        ("reviewer", 2),
     }
     section = prompt.split("# Run record\n")[1].split("\n# ")[0]
     assert "$CREW_VERSION" in section and "date -u +%Y-%m-%dT%H:%M:%SZ" in section
-    assert "git diff --shortstat <last commit of 1> <last commit of 2>" in section
+    assert "git diff --no-index --shortstat <run>/plan-1.md <run>/plan-2.md" in section
     assert "git diff --no-index --shortstat <run>/1/answer.md <run>/2/answer.md" in section
     assert "`disagreement`" in section and "`fast`" not in section
     for run in ("# Coding run\n", "# Research run\n"):
         assert "date -u +%Y-%m-%dT%H:%M:%SZ" in prompt.split(run)[1].split("\n# ")[0]
     assert "`judge_reason`" in files["prompts/maintain.md"].decode()
     assert "`attempt_diff`" in files["prompts/maintain.md"].decode()
+    assert "`plans`" in files["prompts/maintain.md"].decode()
 
 
 @pytest.mark.skipif(not shutil.which("jq"), reason="jq is not installed")
@@ -258,6 +264,36 @@ def test_the_lead_counts_the_tokens_of_a_response_once(tmp_path):
         "model": "claude-opus-5-5",
         "tokens": {"input": 4, "output": 37, "cache_write": 20, "cache_read": 200},
     }
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="jq is not installed")
+def test_the_lead_counts_the_tokens_of_each_stretch_apart(tmp_path):
+    prompt = harness.packaged_files()["prompts/lead.md"].decode()
+    command = re.search(r"jq -s .*?agent-<agent ID>\.jsonl", prompt, re.DOTALL).group(0).replace("<agent ID>", "a1")
+
+    def response(id, model, output):
+        usage = {"input_tokens": 1, "output_tokens": output}
+        usage |= {"cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+        return {"type": "assistant", "message": {"id": id, "model": model, "usage": usage}}
+
+    lines = [
+        {"type": "user", "message": {"content": "Plan the task."}},
+        response("m1", "claude-fable-5-2", 7),
+        MESSAGE,
+        response("m2", "claude-fable-5-2", 30),
+        response("m2", "claude-fable-5-2", 30),
+        response("m3", "claude-opus-5-5", 5),
+    ]
+    transcripts = tmp_path / "projects/-srv-api/session/subagents"
+    transcripts.mkdir(parents=True)
+    (transcripts / "agent-a1.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(tmp_path)}
+    found = subprocess.run(["bash", "-c", command], env=env, capture_output=True, text=True, check=True).stdout
+    stretches = [json.loads(line) for line in found.replace("}\n{", "}\x00{").split("\x00")]
+    assert [(stretch["model"], stretch["tokens"]["output"]) for stretch in stretches] == [
+        ("claude-fable-5-2", 7),
+        ("claude-opus-5-5", 35),
+    ]
 
 
 def test_the_lead_posts_comments_where_they_belong():
@@ -303,6 +339,33 @@ def test_each_setting_answers_a_question_of_its_own():
     assert settings["**tier**"][0] == "`standard`, `frontier`, `top`" and settings["**second opinion**"][0] == "no, yes"
     assert "get it wrong" in settings["**tier**"][1] and "something else" in settings["**second opinion**"][1]
     assert "subtle" in settings["**tier**"][2] and "designs" in settings["**second opinion**"][2]
+
+
+def test_code_with_a_second_opinion_is_planned_twice_and_implemented_once():
+    files = harness.packaged_files()
+    run = lead_section("Coding run")
+    steps = re.findall(r"(\d)\. \*\*([A-Z][a-z ]+?)\.?\*\*", run)
+    names = ["Prepare", "Set up", "Plan twice", "Implement", "Review", "Fix once", "Deliver", "Report"]
+    assert steps == [(str(number), name) for number, name in enumerate(names, 1)]
+    plan = run.split("3. **Plan twice**")[1].split("4. **Implement.**")[0]
+    assert not mentions(plan, "only with a second opinion", "`<run>/plan-<n>.md`", "reviewer of its tier")
+    assert "uses a number once" in run
+    assert "one fix round" in plan
+    assert not mentions(plan, "`crew-judge-frontier` for `top` workers", "agent name, tier and model name")
+    assert not mentions(plan, "nothing is implemented", "worktree of the chosen plan")
+    implement = run.split("4. **Implement.**")[1].split("7. **Deliver**")[0]
+    assert not mentions(implement, "continue the planner of the chosen plan with `SendMessage`", "a new reviewer")
+    assert "git worktree add" not in plan and "rm <run>/plan-*.md" in run
+    worker = " ".join(files["prompts/worker.md"].decode().split())
+    assert not mentions(worker, "# Planning task", "change nothing there", "implement your plan")
+    assert "# Reviewing a plan" in files["prompts/reviewer.md"].decode()
+    judge = files["prompts/judge.md"].decode()
+    assert "# Judging plans" in judge and "# Judging code" not in judge
+    assert "plan-<n>.md" in files["skills/crew-runs/SKILL.md"].decode()
+    assert '`frontier` worker with the task, what "done" means, the path of the plan' in lead_section(
+        "When the top model runs out"
+    )
+    assert not mentions(worker, "a plan another worker wrote", "no reason to stop a planning task")
 
 
 def test_the_lead_asks_for_a_better_model_once_when_it_runs_below_frontier():

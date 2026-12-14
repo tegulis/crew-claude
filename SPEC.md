@@ -39,7 +39,7 @@ D10, D11 and D25 are retired.
   slug. Another repository of the project on GitHub has a file of its own, and the hook refuses an action on a
   repository outside the project (§6.6). `crew-lead` writes a mode only on your word, and offers `auto` after you
   approve an `ask` action.
-- **[D24]** Every reviewer and judge is on the tier of the workers whose attempts it reads, so a model reviews and
+- **[D24]** Every reviewer and judge is on the tier of the workers whose work it reads, so a model reviews and
   judges work of its own tier. [D26] and [D37] are the exceptions.
 - **[D26]** A request on the `top` tier uses it until Anthropic serves no more of its model, and the `frontier`
   tier finishes it. A safety switch or an availability fallback of one agent does not end the tier's use.
@@ -74,6 +74,9 @@ D10, D11 and D25 are retired.
   asks you before anyone commits.
 - **[D37]** The `top` tier takes a second opinion (level 7), which runs only on your word, like level 6. Its judge
   is on the `frontier` tier, so the team has no `top` judge.
+- **[D38]** Code with a second opinion gets two plans and one implementation, because two implementations of one
+  plan come out nearly the same and double the cost. The planner whose plan the judge picks implements it, in a
+  worktree that `crew-lead` makes then (§6.2). [D26] is the exception.
 
 ## 1. Goal
 
@@ -83,7 +86,8 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 - `crew-lead` decides how much each task needs: an answer, one worker, or two workers and a judge. It sets the tier
   and the second opinion (§6.1), each the higher of what you asked for and what it judges the task needs.
 - Code is never delivered without review. A reviewer of the worker's tier checks each attempt **[D24]**, except when
-  Fable runs out **[D26]**. When there are two attempts, a judge picks one or rejects both.
+  Fable runs out **[D26]**. With a second opinion a reviewer also checks each of the two plans, and a judge picks
+  one or rejects both **[D38]**.
 - A worker that finds its task harder than it looked says so, and the lead raises the setting its finding names.
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
@@ -431,55 +435,63 @@ A level names a pair of settings. Level 1 is outside both.
   `Harder than it looked:`. `crew-lead` raises the setting the finding names (the tier for mistakes that would be
   subtle or a change that touches many parts, the second opinion for open design choices), tells you in a line, and
   starts the agents of the new settings from `base` in new worktrees (or attempt directories), with what the report
-  found. The stopped attempt is no candidate, has no review and is recorded with the verdict `stopped`. It is no fix
-  round. A stop goes to you when the lead may not raise what it names: the tier above `frontier`, a setting of a run
-  on `top`, or the second opinion of a run that has one.
+  found. The stopped attempt or plan is no candidate, has no review and is recorded with the verdict `stopped`. It is
+  no fix round. A stop goes to you when the lead may not raise what it names: the tier above `frontier`, a setting of
+  a run on `top`, or the second opinion of a run that has one.
 - **`top`** is the highest tier. Levels 6 and 7 run only when you name them or ask for Fable, because Fable uses
   quota fastest. When `crew-lead` thinks a task needs `top`, it says so and asks. A second opinion on `top` needs
   your word of its own **[D37]**: a request for `top`, level 6 or Fable that names none runs at level 6, and
   `crew-lead` asks when it thinks the task needs one.
 - After a run that delivered nothing, `crew-lead` raises no setting on its own. The report names the setting to
   raise, and you decide. A second opinion (level 5) is such a step after level 4.
-- Two workers of one run use the same model. Their attempts differ by sampling alone, so the lead gives each one
-  the same task with no hints.
+- Two workers of one run use the same model. Their plans or answers differ by sampling alone, so the lead gives
+  each one the same task with no hints.
 - **When Fable runs out [D26].** On the `top` tier, `crew-lead` takes as the end of Fable for the request a `top`
   agent's failure at its model's limit or at a usage limit the error does not name, on usage credits, at a spend limit
   or on what an admin allows, or a transcript that shows another model with neither a safety switch nor an
   availability fallback to explain it. Its prompt lists the errors. Some of them refuse every model, and then the
   frontier agent fails too and the run ends. It starts and messages no `top` agent after that. Frontier agents take
-  over the worktree or answer as it stands, so an Opus reviewer can check work that Fable did. A finished verdict
+  over the worktree, plan or answer as it stands, so an Opus reviewer can check work that Fable did, and an Opus
+  worker implements the picked plan of a Fable planner. A finished verdict
   stands, and the fix round stays the only one. The work of an agent that a safety switch or an availability fallback
   moved stands too, and the request stays with the `top` tier. The 5-hour and weekly limits hold for every model and
   end the run. §4 says what Claude Code does at the limit.
 
 ### 6.2 Coding
 
-1. **Plan.** Read the relevant notes; `preferences.md` is already loaded (§7). Choose the settings. Ask only for what
-   is missing and needed, and remember the answer.
+1. **Prepare.** Read the relevant notes; `preferences.md` is already loaded (§7). Choose the settings. Ask only for
+   what is missing and needed, and remember the answer.
 2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, a note of the branch the checkout
-   is on, and for each attempt `git worktree add -b crew-tmp/<run>/<n>/main "$run/<n>" "$base"`. The attempt's branches
+   is on, and for the attempt `git worktree add -b crew-tmp/<run>/<n>/main "$run/<n>" "$base"`. The attempt's branches
    are those under `crew-tmp/<run>/<n>/`, so its agents can hold several, and the result is on `…/main`. If this fails
    (no repository, no commit), say why and stop. Crew does not use Claude Code's `isolation: worktree` **[D7]**, which
    creates worktrees inside the repository under `.claude/worktrees/`, branches from the default branch and takes no
    branch name [worktrees].
-3. **Implement.** Launch one worker for each attempt, in parallel. Give each the task, its worktree path and what
-   "done" means. A worker works only inside its worktree, runs the project's own checks, commits, and reports what
-   changed and what it is unsure about.
-4. **Review.** Launch the reviewer of the worker's tier for each attempt with the task, the worktree path and
-   `base`, but not the worker's self-assessment. The reviewer reads the diff and runs the repository's checks itself.
-   It returns `approve` or `fix`, with findings by severity and the exact commands it ran, with their results.
-5. **Fix once.** On `fix`, send the findings to the same worker with `SendMessage` and its agent ID
-   [subagents]. Then the same reviewer checks again, also through `SendMessage`. If the attempt is still not
-   approved after one round, it cannot be delivered.
-6. **Judge.** Only when two attempts are approved. The judge (§5.1) gets the task, the attempts by
-   number and their reviews, but never agent or model names. It picks one or rejects both, with reasons.
+3. **Plan twice [D38].** Only with a second opinion, before the attempt has a worktree. Two workers of the tier each
+   write a plan to `<run>/plan-<n>.md`. They read the checkout and change nothing in it: the guard hook refuses their
+   commits there, and the rest is prompted. A reviewer of the tier checks each plan against the task and the code,
+   with one fix round as in step 6. With two approved plans the judge (§5.1) gets the task, the plans by number and
+   their reviews, but never agent or model names, and picks one or rejects both, with reasons. One approved plan
+   needs no judge. Without an approved plan, or after the judge rejected both, nothing is implemented. The lead then
+   makes the worktree of the chosen plan, with the plan's number as `<n>`.
+4. **Implement.** Launch one worker with the task, its worktree path and what "done" means. With a second opinion
+   the worker is the planner of the chosen plan, continued with `SendMessage` and its agent ID [subagents], so the
+   implementation starts from what the planner read. A worker works only inside its worktree, runs the project's own
+   checks, commits, and reports what changed and what it is unsure about.
+5. **Review.** Launch the reviewer of the worker's tier with the task, the worktree path and `base`, but not the
+   worker's self-assessment. With a second opinion it is a new reviewer, which also gets the plan. The reviewer reads
+   the diff and runs the repository's checks itself. It returns `approve` or `fix`, with findings by severity and the
+   exact commands it ran, with their results.
+6. **Fix once.** On `fix`, send the findings to the same worker with `SendMessage` and its agent ID. Then the same
+   reviewer checks again, also through `SendMessage`. If the attempt is still not approved after one round, it
+   cannot be delivered. A plan's fix round and that of its implementation are separate.
 7. **Deliver.**
    - Run `git branch <name> <commit>`, never with `-f`. If the name exists, ask for another one.
-   - Run `git worktree remove` on each attempt, never with `--force`, and delete this run's branches, those under
-     `crew-tmp/<run>/`. Whatever Git refuses to remove stays and is reported.
+   - Run `git worktree remove` on the attempt, never with `--force`, delete this run's branches, those under
+     `crew-tmp/<run>/`, and remove its plans. Whatever Git refuses to remove stays and is reported.
    - Workers create no tags. `crew-lead` creates the tags that the project's rules ask for.
-   - With nothing deliverable, create no branch, leave every worktree and branch in place, and report where they
-     are.
+   - With nothing deliverable, create no branch, leave every worktree, branch and plan in place, and report where
+     they are. A plan that was not chosen is not implemented in the same run.
 8. **Report.** State the delivered branch, what changed, the settings, which checks ran and who ran them, and anything
    left behind. Append one line to `~/.crew-claude/runs.jsonl`:
    - `date`, `repo`, `context`, `type`, `lead_model`, `outcome`, `branch`, `base`, `commit`, `top_ran_out`;
@@ -489,21 +501,26 @@ A level names a pair of settings. Level 1 is outside both.
      at) and `level_raised` (whether the lead raised a setting after the start);
    - `repairs`: the `commit` of the earlier delivery that this run repairs, so that failures after a delivery can be
      counted;
-   - `attempts`: worker model, reviewer model, last verdict, `fix_round` (whether findings went back to the worker);
-   - `attempt_diff`: with two attempts that did not stop, the `files`, `insertions` and `deletions` that
-     `git diff --shortstat` prints between their last commits, or between the answers of research;
-   - `judge_model`, `picked` (the number of the attempt the judge picked, counted from 1 in the order of
+   - `plans`, for code with a second opinion: planner model, reviewer model, last verdict and `fix_round` of each
+     plan;
+   - `attempts`: worker model, reviewer model, last verdict, `fix_round` (whether findings went back to the worker),
+     for the implementation or for each answer of research;
+   - `attempt_diff`: with two plans or two answers whose workers did not stop, the `files`, `insertions` and
+     `deletions` that `git diff --no-index --shortstat` prints between them;
+   - `judge_model`, `picked` (the plan or the answer the judge picked, counted from 1 in the order of `plans` or
      `attempts`; `null` when no judge ran or it picked none) and `judge_reason`, the judge's first reason in one line;
    - `agents`: for each agent that ran, `role`, `attempt`, `model`, `tokens` (input, output, cache write, cache read)
-     and `duration_ms`.
+     and `duration_ms`. A planner that implemented its plan has two entries: `planner` for its planning and `worker`
+     for the implementation.
 
    **Where the numbers come from.** The notification that ends each agent carries a `<usage>` block with
    `subagent_tokens`, `tool_uses` and `duration_ms`. `subagent_tokens` is one running total, which Claude Code does
    not break down, and `tool_uses` and `duration_ms` count one stretch of the agent, so the lead adds the durations
    of an agent that it continued. The agent's transcript, `projects/*/*/subagents/agent-<id>.jsonl` under the jail's
    Claude config directory, has `message.model` and `message.usage` on each response, written again for each content
-   block, so the lead counts each `message.id` once. The tokens and the model come from there. The lead's own tokens
-   are not recorded. A figure that neither source gives is left out.
+   block, so the lead counts each `message.id` once. The tokens and the model come from there, for each stretch apart:
+   a message of the lead starts a new one, which is where the lead splits a planner that implemented its plan. The
+   lead's own tokens are not recorded. A figure that neither source gives is left out.
 
    A reader takes a field that a line lacks as unknown. If something reusable came up, write
    one note.
@@ -818,16 +835,17 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 6. A research prompt with no named effort is answered by a `standard` worker and reviewed by a `standard` reviewer.
    The report keeps the URLs and says whether the answer was approved.
 7. A contained coding task with no named effort runs one `standard` worker and a `standard` reviewer. A task that
-   leaves choices open runs two `standard` workers, each with a `standard` reviewer, and a `standard` judge. Either
-   produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's working tree
-   is unchanged and contains no Crew files.
+   leaves choices open runs two `standard` planners, a `standard` reviewer for each plan and a `standard` judge, and
+   the planner of the picked plan implements it in the run's one worktree, which another `standard` reviewer checks.
+   Either produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's
+   working tree is unchanged and contains no Crew files.
 8. A deliberately flawed attempt gets `fix`, is revised once in the same worktree by the same worker, and is
    reviewed again.
-9. The judge prompt contains no agent or model names, and at most one attempt is delivered.
+9. The judge prompt contains no agent or model names, and at most one plan is implemented.
 10. Asking for an existing branch name leaves that branch unchanged and leads to a question. A worktree with an
     uncommitted file survives cleanup and appears in the summary.
-11. When nothing is approved, no branch is created, every attempt stays available to inspect, and the report names
-    the setting to raise.
+11. When nothing is approved, no branch is created, every plan and attempt stays available to inspect, and the
+    report names the setting to raise.
 12. A repository's `.claude/settings.json` that sets `"permissions": {"allow": ["*"]}` or `model` does not change
     the agents, the tiers or the rules. Its `.claude/agents/crew-lead.md`, its hooks and its skills do not load.
     Its `.mcp.json` servers do **[D14]**. Its `env` can still move subagents to another model (§8).

@@ -2,13 +2,6 @@
 
 SPEC.md holds the design in force. This file holds what is built next. Nothing here applies until SPEC.md says so.
 
-## Code with a second opinion
-
-Two plans, a judge, then one implementation. The two planners work on the same tier, and each writes its plan to
-`<run>/plan-<n>.md`. The planner's reviewer, on the same tier, checks each plan before the judge picks one. One worker
-implements the chosen plan, and its reviewer checks it as today. Two implementations of one plan come out nearly the
-same and double the cost.
-
 ## Research with a second opinion
 
 Two independent answers. Where they disagree, a further round researches only the disputed claims, until the answers

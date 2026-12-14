@@ -61,7 +61,7 @@ def _judge(tier: str, judges: str) -> Agent:
         f"crew-judge-{tier}",
         "judge",
         tier,
-        f"Judge of the {tier} tier: picks one of two approved attempts of {judges} workers or rejects both.",
+        f"Judge of the {tier} tier: picks one of two approved plans or answers of {judges} workers or rejects both.",
         tools=f"Read, Grep, Glob, Bash, Monitor, {TOKENSAVE}",
     )
 
@@ -71,16 +71,19 @@ def _reviewer(tier: str) -> Agent:
         f"crew-reviewer-{tier}",
         "reviewer",
         tier,
-        f"Reviewer of the {tier} tier: reviews one attempt of a {tier} worker and returns approve or fix.",
+        f"Reviewer of the {tier} tier: reviews one plan or attempt of a {tier} worker and returns approve or fix.",
         tools=f"Read, Grep, Glob, Bash, WebFetch, WebSearch, Monitor, {TOKENSAVE}",
     )
 
 
 SUBAGENTS = (
     _worker("fast", "answers simple questions that need the web, never research or coding"),
-    _worker("standard", "carries out a coding task in its worktree, or a research task"),
-    _worker("frontier", "carries out a coding task in its worktree, or a research task"),
-    _worker("top", "carries out a coding task in its worktree, or a research task, at levels 6 and 7 only"),
+    _worker("standard", "plans a coding task or carries it out in its worktree, or carries out a research task"),
+    _worker("frontier", "plans a coding task or carries it out in its worktree, or carries out a research task"),
+    _worker(
+        "top",
+        "plans a coding task or carries it out in its worktree, or carries out a research task, at levels 6 and 7 only",
+    ),
     _reviewer("standard"),
     _reviewer("frontier"),
     _reviewer("top"),

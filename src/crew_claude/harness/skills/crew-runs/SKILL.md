@@ -17,8 +17,9 @@ git branch --list 'crew-tmp/*' --format='%(refname:short) %(objectname:short) %(
 ```
 
 For each run directory, show the user the attempts in it, whether each worktree has uncommitted files
-(`git -C <worktree> status --short`), and the last commit of its branch. A research run holds `answer.md` files
-and no worktree.
+(`git -C <worktree> status --short`), and the last commit of its branch. A coding run with a second opinion holds
+its plans, `plan-<n>.md`, and a worktree only for the plan that was implemented and for an attempt that stopped. A
+research run holds `answer.md` files and no worktree.
 
 ## Remove
 
@@ -28,6 +29,7 @@ Remove only what the user confirmed, one run at a time:
 git worktree remove <run>/<n>
 git branch --list 'crew-tmp/<run id>/*'
 git branch -D crew-tmp/<run id>/<n>/main
+rm <run>/plan-<n>.md
 rmdir <run>
 git worktree prune
 ```
@@ -39,5 +41,6 @@ git worktree prune
   deleting.
 - `git worktree prune` reports an error for each of the user's own worktrees whose directory is outside the jail.
   Their records are read-only and stay; that is expected.
+- `rm` is for the plans of a coding run with a second opinion.
 - A research run directory is removed with `rm -r <run>` after the user confirmed it.
 - Report what was removed and what stayed.

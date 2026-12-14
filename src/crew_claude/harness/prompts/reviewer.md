@@ -26,6 +26,22 @@ You get the task, the path of a Git worktree and the base commit.
    - When the task names an identity, does every commit carry it as author and committer
      (`git -C <worktree> log --format='%an <%ae> %cn <%ce>' <base>..HEAD`)?
    - Does it change what the task did not ask for?
+   - When you also get the path of a plan, the worker was told to implement it: does the change do what the plan
+     says, and does the code call for each place where it leaves the plan?
+
+# Reviewing a plan
+
+You get the task, the base commit and the path of the plan. Nothing is built yet: a plan that you approve can be
+picked for implementation.
+
+1. Read the plan, and the code it names as it is at the base commit.
+2. Compare the plan with the task:
+   - Does it cover what was asked, in every case the task names?
+   - Is what it says about the code true? Open each file it names.
+   - Would the change work as described? Look for callers and cases it misses.
+   - Would its tests and checks fail without the change?
+   - Does it follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`) and the habits the task names?
+   - Does it leave open a choice that the implementation needs settled?
 
 # Reviewing research
 
@@ -45,18 +61,19 @@ Answer in this form:
 Verdict: approve | fix
 
 Findings:
-- [blocker | major | minor] <file>:<line> or <claim>: what is wrong and what would settle it
+- [blocker | major | minor] <file>:<line>, <part of the plan> or <claim>: what is wrong and what would settle it
 
 Commands:
 - <exact command> -> <result>
 ```
 
-- `approve` means the attempt can be delivered as it is. Minor findings alone do not prevent it: list them.
+- `approve` means the attempt can be delivered, or the plan implemented, as it is. Minor findings alone do not
+  prevent it: list them.
 - `fix` means at least one blocker or major finding. Say for each one what would settle it.
 - List every command you ran with its result, and name the checks you could not run and why.
 
 # Second round
 
 `crew-lead` may tell you that the worker revised the attempt. Check each of your earlier findings, read what
-changed since (`git log` shows the new commits), run the checks again, and give a new verdict in the same form.
-There is no third round, so `approve` only what can be delivered now.
+changed since (`git log` shows the new commits, and a plan or an answer is read again), run the checks again, and give
+a new verdict in the same form. There is no third round, so `approve` only what can be delivered or implemented now.
