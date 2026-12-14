@@ -9,8 +9,10 @@ D10, D11 and D25 are retired.
 
 - **[D1]** One Docker jail per project.
 - **[D2]** One Claude config directory, and so one login, per project.
-- **[D3]** A ladder of effort levels on Claude models (§6.1). The level is the higher of what you ask for and what
-  `crew-lead` judges the task needs, and coding and research can start at level 2, on Sonnet.
+- **[D3]** Two settings size the work on a task: the tier, for how likely the model is to get it wrong, and the
+  second opinion, for whether a competent agent could reasonably do something else (§6.1). Each is the higher of what
+  you ask for and what `crew-lead` judges the task needs. The level numbers name the pairs of settings, and coding
+  and research can start at level 2, on Sonnet.
 - **[D4]** One context per Claude account.
 - **[D5]** No quota guard.
 - **[D6]** Sessions run in `bypassPermissions` mode.
@@ -38,12 +40,12 @@ D10, D11 and D25 are retired.
   repository outside the project (§6.6). `crew-lead` writes a mode only on your word, and offers `auto` after you
   approve an `ask` action.
 - **[D24]** Every reviewer and judge is on the tier of the workers whose attempts it reads, so a model reviews and
-  judges work of its own tier. [D26] is the exception.
-- **[D26]** A level 6 request uses the `top` tier until Anthropic serves no more of its model, and the `frontier`
+  judges work of its own tier. [D26] and [D37] are the exceptions.
+- **[D26]** A request on the `top` tier uses it until Anthropic serves no more of its model, and the `frontier`
   tier finishes it. A safety switch or an availability fallback of one agent does not end the tier's use.
 - **[D27]** Every jail runs without SELinux separation (`--security-opt=label=disable`).
 - **[D28]** `crew-lead` runs on the `frontier` tier. Its own token use is small next to the workers', and its choices
-  (the level, the prompts it writes, design talks with you) set what the rest of a run costs.
+  (the settings of a task, the prompts it writes, design talks with you) set what the rest of a run costs.
 - **[D29]** Every project jail, of every context, uses one npm cache. It is the first writable state that all project
   jails share, so it weakens [D1] (§8). Gradle's user home stays in each project's home: Gradle does not support one
   shared across containers (§3).
@@ -70,18 +72,19 @@ D10, D11 and D25 are retired.
 - **[D36]** A project's file can name the Git identity of its commits, which agents then set on each command. It
   changes only on your word, and a repository's rule never sets it: when one names another identity, `crew-lead`
   asks you before anyone commits.
+- **[D37]** The `top` tier takes a second opinion (level 7), which runs only on your word, like level 6. Its judge
+  is on the `frontier` tier, so the team has no `top` judge.
 
 ## 1. Goal
 
 A team of AI agents that you can point at any project on your Linux machine, for personal or company
 work. The team runs only on Claude models, through the `claude` CLI and a Claude Max login.
 
-- `crew-lead` decides how much each task needs: an answer, one worker, or two competing workers. The level is the
-  higher of what you asked for and what it judges the task needs.
+- `crew-lead` decides how much each task needs: an answer, one worker, or two workers and a judge. It sets the tier
+  and the second opinion (§6.1), each the higher of what you asked for and what it judges the task needs.
 - Code is never delivered without review. A reviewer of the worker's tier checks each attempt **[D24]**, except when
-  Fable runs out **[D26]**. When there are two attempts, a judge of that tier picks one or rejects both.
-- Effort grows in levels (§6). More attempts on a cheaper model come before a more expensive model. A worker that
-  finds its task harder than it looked says so, and the lead raises the level.
+  Fable runs out **[D26]**. When there are two attempts, a judge picks one or rejects both.
+- A worker that finds its task harder than it looked says so, and the lead raises the setting its finding names.
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
 - Work happens in Git worktrees outside the repository, inside a container jail per project. Crew writes nothing
@@ -260,7 +263,7 @@ needed on the host.
     The running session applies them: Fable leaves `/model`, a `crew-lead` that was on Fable moves to the account's
     default model, and `top` agents that start or resume afterwards run on the variable's model. Remove both keys to
     have Fable again; until then they hold for every session of the project in that context. `crew-lead` still lists
-    Fable for `top`, so a level 6 request finds another model in a transcript and goes on as when Fable runs out
+    Fable for `top`, so a request on `top` finds another model in a transcript and goes on as when Fable runs out
     (§6.1). A `modelOverrides` entry that maps a model to a Fable ID, in your settings or the repository's, gets
     around these keys, and so does a repository's `availableModels` list that names Fable, which adds to yours.
 - **At Fable's limit** Claude Code can ask `crew-lead`'s session, when it runs on Fable, whether to switch to the
@@ -329,15 +332,15 @@ scope.
 |---|---|---|
 | `fast` | `haiku` → Haiku 5.5 | the worker for simple questions that need the web |
 | `standard` | `sonnet` → Sonnet 5.5 | workers, their reviewers and judge; the lowest tier that researches or codes |
-| `frontier` | `opus` → Opus 5.5 | `crew-lead`, and workers, their reviewers and judge |
-| `top` | `fable` → Fable 5.2 | worker and reviewer at level 6 only |
+| `frontier` | `opus` → Opus 5.5 | `crew-lead`, and workers, their reviewers and judge; the judge of `top` work |
+| `top` | `fable` → Fable 5.2 | workers and reviewers at levels 6 and 7 only |
 
 - The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
   [model-config].
 - Haiku does no research and no coding. On a coding benchmark of its own, Anthropic found Haiku 5.5 subagents "an
   alternative to lowering effort, not better" [cost-guide].
 - Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. Crew
-  uses it as the worker and reviewer of level 6, which runs only when you ask for it.
+  uses it for the workers and reviewers of levels 6 and 7, which run only when you ask for them.
 - **The lead's model.** `crew-lead` runs on the `frontier` tier **[D28]**. `/model sonnet` moves it to Sonnet for the
   session, and the next start returns to the context's model. A `model` key under `settings` in the context file
   replaces the `model` of the managed settings (§3).
@@ -348,10 +351,11 @@ scope.
   - A reviewer is on its worker's tier at every level **[D24]**, so it runs on the worker's model. When Fable runs
     out, a `frontier` reviewer may check work that Fable did **[D26]**. A reviewer is an agent of its own, which gets
     the task and the attempt and never the worker's account of it.
-  - The judge is on the tier of the two workers **[D24]**. It is an agent of its own and never sees model names.
-- **Limit.** A reviewer and a judge share the workers' model. Each is likely to miss what the worker missed [R5] and
-  to favour work that reads like its own [R6]. A fresh context, the checks a reviewer runs itself and hidden names
-  reduce this.
+  - The judge is on the tier of the two workers **[D24]**, and on `frontier` for `top` workers **[D37]**. It is an
+    agent of its own and never sees model names.
+- **Limit.** A reviewer and a judge share the workers' model, except the judge of `top` work. Each is likely to miss
+  what the worker missed [R5] and to favour work that reads like its own [R6]. A fresh context, the checks a reviewer
+  runs itself and hidden names reduce this.
 
 ### 5.2 Agents
 
@@ -389,57 +393,69 @@ scope.
 
 ## 6. Flow
 
-`crew-lead` handles every prompt at the lowest level that fits it. Before it launches any agent, it names the
-level and the agents.
+`crew-lead` handles every prompt with the lowest settings that fit it. Before it launches any agent, it names the
+settings, their level and the agents.
 
-### 6.1 Levels **[D3]**
+### 6.1 Tier and second opinion **[D3]**
 
-| Level | Who works | Lowest level for |
-|---|---|---|
-| 1 | `crew-lead` alone, or one `fast` worker | a simple question that is neither coding nor research |
-| 2 | one `standard` worker, `standard` reviewer | research and coding |
-| 3 | two `standard` workers, a `standard` reviewer each, `standard` judge | |
-| 4 | one `frontier` worker, `frontier` reviewer | |
-| 5 | two `frontier` workers, a `frontier` reviewer each, `frontier` judge | |
-| 6 | one `top` worker, `top` reviewer | only when you ask for it |
+Coding and research get two settings.
 
-- **The level** is the higher of what you asked for and what the task needs. `crew-lead` never goes below a level you
-  named. It judges the need after a short look at the code (the files the task touches and the checks that cover
-  them) and starts no agent for that.
+| Setting | Values | Question | Raised when |
+|---|---|---|---|
+| **tier** | `standard`, `frontier`, `top` | How likely is the model to get it wrong? | a mistake would be subtle and no check would catch it, or the change touches many parts |
+| **second opinion** | no, yes | Could a competent agent reasonably do something else? | two reasonable designs exist, the task leaves choices open, or the choice is expensive to undo |
+
+A level names a pair of settings. Level 1 is outside both.
+
+| Level | Tier | Second opinion | Who works |
+|---|---|---|---|
+| 1 | | | `crew-lead` alone, or one `fast` worker, for a simple question that is neither coding nor research |
+| 2 | `standard` | no | one `standard` worker, `standard` reviewer |
+| 3 | `standard` | yes | two `standard` workers, a `standard` reviewer each, `standard` judge |
+| 4 | `frontier` | no | one `frontier` worker, `frontier` reviewer |
+| 5 | `frontier` | yes | two `frontier` workers, a `frontier` reviewer each, `frontier` judge |
+| 6 | `top` | no | one `top` worker, `top` reviewer |
+| 7 | `top` | yes | two `top` workers, a `top` reviewer each, `frontier` judge **[D37]** |
+
+- **Each setting** is the higher of what you asked for and what the task needs. `crew-lead` never goes below a
+  setting or a level you named. It judges the need after a short look at the code (the files the task touches and the
+  checks that cover them) and starts no agent for that.
 - **Floors.** Coding and research never run at level 1. Level 1 has no review, and code is never delivered without
   one. Research keeps level 2 as its floor, because level 1 has no agent that researches and no reviewer. A habit
   cannot lower a floor.
-- **What the lead weighs.** Level 2 fits a task that is contained and clear: it touches one place or a few files, says
-  what to do, a check of the repository would catch a mistake, and the change is cheap to undo. Level 3 instead of 2
-  fits a task that leaves choices open or has two reasonable designs, so that a judge has something to choose
-  between. Level 4 instead of 3 fits a task where a mistake would be subtle and no check would catch it, or one that
-  touches many parts. Level 5 fits a task that has both reasons. For code that is hard to undo it takes the higher
-  of two levels in doubt.
+- **What the lead weighs.** `standard` without a second opinion fits a task that is contained and clear: it touches
+  one place or a few files, says what to do, a check of the repository would catch a mistake, and the change is cheap
+  to undo. The table says when each setting rises. For code that is hard to undo the lead raises a setting it is in
+  doubt about.
 - **A worker that finds the task harder than it looked** stops, commits what stands and opens its report with
-  `Harder than it looked:`. `crew-lead` raises the level as the finding calls for, tells you in a line, and starts the
-  agents of the new level from `base` in new worktrees (or attempt directories), with what the report found. The
-  stopped attempt is no candidate, has no review and is recorded with the verdict `stopped`. It is no fix round. A
-  stop at level 5 goes to you, because level 6 needs your word.
-- A level with two workers has a judge. Level 6 is the highest. It runs only when you name it or ask for Fable,
-  because Fable uses quota fastest. When `crew-lead` thinks a task needs it, it says so and asks.
-- After a run that delivered nothing, `crew-lead` does not move up a level on its own. The report names the next
-  level, and you decide. Level 5 is such a step after level 4.
+  `Harder than it looked:`. `crew-lead` raises the setting the finding names (the tier for mistakes that would be
+  subtle or a change that touches many parts, the second opinion for open design choices), tells you in a line, and
+  starts the agents of the new settings from `base` in new worktrees (or attempt directories), with what the report
+  found. The stopped attempt is no candidate, has no review and is recorded with the verdict `stopped`. It is no fix
+  round. A stop goes to you when the lead may not raise what it names: the tier above `frontier`, a setting of a run
+  on `top`, or the second opinion of a run that has one.
+- **`top`** is the highest tier. Levels 6 and 7 run only when you name them or ask for Fable, because Fable uses
+  quota fastest. When `crew-lead` thinks a task needs `top`, it says so and asks. A second opinion on `top` needs
+  your word of its own **[D37]**: a request for `top`, level 6 or Fable that names none runs at level 6, and
+  `crew-lead` asks when it thinks the task needs one.
+- After a run that delivered nothing, `crew-lead` raises no setting on its own. The report names the setting to
+  raise, and you decide. A second opinion (level 5) is such a step after level 4.
 - Two workers of one run use the same model. Their attempts differ by sampling alone, so the lead gives each one
   the same task with no hints.
-- **When Fable runs out [D26].** At level 6, `crew-lead` takes as the end of Fable for the request a `top` agent's
-  failure at its model's limit or at a usage limit the error does not name, on usage credits, at a spend limit or on
-  what an admin allows, or a transcript that shows another model with neither a safety switch nor an availability
-  fallback to explain it. Its prompt lists the errors. Some of them refuse every model, and then the frontier agent
-  fails too and the run ends. It starts and messages no `top` agent after that. Frontier agents take over the worktree
-  or answer as it stands, so an Opus reviewer can check work that Fable did. A finished verdict stands, and the fix
-  round stays the only one. The work of an agent that a safety switch or an availability fallback moved stands too, and
-  the request stays with the `top` tier. The 5-hour and weekly limits hold for every model and end the run. §4 says
-  what Claude Code does at the limit.
+- **When Fable runs out [D26].** On the `top` tier, `crew-lead` takes as the end of Fable for the request a `top`
+  agent's failure at its model's limit or at a usage limit the error does not name, on usage credits, at a spend limit
+  or on what an admin allows, or a transcript that shows another model with neither a safety switch nor an
+  availability fallback to explain it. Its prompt lists the errors. Some of them refuse every model, and then the
+  frontier agent fails too and the run ends. It starts and messages no `top` agent after that. Frontier agents take
+  over the worktree or answer as it stands, so an Opus reviewer can check work that Fable did. A finished verdict
+  stands, and the fix round stays the only one. The work of an agent that a safety switch or an availability fallback
+  moved stands too, and the request stays with the `top` tier. The 5-hour and weekly limits hold for every model and
+  end the run. §4 says what Claude Code does at the limit.
 
 ### 6.2 Coding
 
-1. **Plan.** Read the relevant notes; `preferences.md` is already loaded (§7). Choose the level. Ask only for what is
-   missing and needed, and remember the answer.
+1. **Plan.** Read the relevant notes; `preferences.md` is already loaded (§7). Choose the settings. Ask only for what
+   is missing and needed, and remember the answer.
 2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, a note of the branch the checkout
    is on, and for each attempt `git worktree add -b crew-tmp/<run>/<n>/main "$run/<n>" "$base"`. The attempt's branches
    are those under `crew-tmp/<run>/<n>/`, so its agents can hold several, and the result is on `…/main`. If this fails
@@ -455,7 +471,7 @@ level and the agents.
 5. **Fix once.** On `fix`, send the findings to the same worker with `SendMessage` and its agent ID
    [subagents]. Then the same reviewer checks again, also through `SendMessage`. If the attempt is still not
    approved after one round, it cannot be delivered.
-6. **Judge.** Only when two attempts are approved. The judge of the workers' tier gets the task, the attempts by
+6. **Judge.** Only when two attempts are approved. The judge (§5.1) gets the task, the attempts by
    number and their reviews, but never agent or model names. It picks one or rejects both, with reasons.
 7. **Deliver.**
    - Run `git branch <name> <commit>`, never with `-f`. If the name exists, ask for another one.
@@ -464,13 +480,13 @@ level and the agents.
    - Workers create no tags. `crew-lead` creates the tags that the project's rules ask for.
    - With nothing deliverable, create no branch, leave every worktree and branch in place, and report where they
      are.
-8. **Report.** State the delivered branch, what changed, the level, which checks ran and who ran them, and anything
+8. **Report.** State the delivered branch, what changed, the settings, which checks ran and who ran them, and anything
    left behind. Append one line to `~/.crew-claude/runs.jsonl`:
    - `date`, `repo`, `context`, `type`, `lead_model`, `outcome`, `branch`, `base`, `commit`, `top_ran_out`;
    - `version`, the crew-claude version that ran, which the launcher passes as `CREW_VERSION`, and `started` and
      `ended`, the wall-clock time of the run's set-up and of the record;
-   - `level_asked` (the level you named, `null` when none), `level` (where the run ended) and `level_raised` (whether
-     the lead raised it after the start);
+   - `level_asked` (the level of what you named, `null` when none), `level` (the level of the settings the run ended
+     at) and `level_raised` (whether the lead raised a setting after the start);
    - `repairs`: the `commit` of the earlier delivery that this run repairs, so that failures after a delivery can be
      counted;
    - `attempts`: worker model, reviewer model, last verdict, `fix_round` (whether findings went back to the worker);
@@ -676,7 +692,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 | `~/.claude/rules/crew-preferences.md` | The import of `preferences.md`, a user-scope rule that `crew-enter` writes at each start of a project jail | Every project session, including subagents |
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
 | `~/.crew-claude/notes/*.md` | One lesson per file, stamped with the date and repository | On demand |
-| `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier earns its place | On demand: by you, `crew-maintain`, and `crew-lead` before a push and for `repairs` |
+| `~/.crew-claude/runs.jsonl` | One line per run, used to judge which tier and which second opinion earn their place | On demand: by you, `crew-maintain`, and `crew-lead` before a push and for `repairs` |
 | `~/.crew-claude/git/<owner>/<repo>.json`, `git/<slug>.json` | The modes of Git and GitHub actions of a repository of a project (§6.6) | On demand: by `crew-lead` before such an action, and by the guard hook before each Bash call |
 
 - A project's own `CLAUDE.md` or `AGENTS.md` loads after the managed file [memory], and the rules apply in the order
@@ -700,8 +716,8 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 
 ## 8. Accepted risks
 
-- **The flow is prompted, not enforced.** `crew-lead` can pick a wrong level, skip a review or choose a wrong tier.
-  The summary and `runs.jsonl` show this, but nothing prevents it.
+- **The flow is prompted, not enforced.** `crew-lead` can pick a wrong setting or skip a review. The summary
+  and `runs.jsonl` show this, but nothing prevents it.
 - **The Claude login is readable inside the jail.** A hostile repository could steal `.credentials.json`. That
   login also opens your claude.ai account and spends your Max quota. Use crew only on repositories you trust, and log
   out (`/logout`) to revoke a login you think has leaked. Logins of other projects and contexts are never present in
@@ -777,9 +793,9 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
   there.
 - **A repository can keep your habits from loading [D21].** `claudeMdExcludes` in its `.claude/settings.json` covers
   user-scope files such as the rule of **[D19]**.
-- **Quota is not watched [D5].** A level 5 or 6 run can use a large part of a 5-hour window. When the limit is
+- **Quota is not watched [D5].** A run at level 5 or above can use a large part of a 5-hour window. When the limit is
   reached, Claude Code stops new requests until the window resets, possibly in the middle of a run [plan]. The
-  worktrees of an unfinished run stay in place. With usage credits on, a level 6 run can spend them before
+  worktrees of an unfinished run stay in place. With usage credits on, a run on `top` can spend them before
   `crew-lead` learns that Fable's limit is reached (§4).
 - **Leftover run directories pile up** after research runs and after rejected or crashed runs. Nothing deletes them
   automatically; ask `crew-lead` to list and clean them.
@@ -811,7 +827,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 10. Asking for an existing branch name leaves that branch unchanged and leads to a question. A worktree with an
     uncommitted file survives cleanup and appears in the summary.
 11. When nothing is approved, no branch is created, every attempt stays available to inspect, and the report names
-    the next level.
+    the setting to raise.
 12. A repository's `.claude/settings.json` that sets `"permissions": {"allow": ["*"]}` or `model` does not change
     the agents, the tiers or the rules. Its `.claude/agents/crew-lead.md`, its hooks and its skills do not load.
     Its `.mcp.json` servers do **[D14]**. Its `env` can still move subagents to another model (§8).
@@ -823,12 +839,13 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
     comment, line comment or thread reply that you approve appears on its pull request, and a line comment or reply
     adds a review in the state `COMMENTED`. An action set to `deny` is not done when you ask for it, and an approved
     `ask` action leads to one offer to set it to `auto`.
-15. A level 6 run that meets Fable's limit is finished by `frontier` agents on the same worktree. The report says
+15. A run on `top` that meets Fable's limit is finished by `frontier` agents on the same worktree. The report says
     which model did what, and `runs.jsonl` has `top_ran_out`. A safety switch or an availability fallback of a `top`
     agent leaves the run on Fable and `top_ran_out` false.
-16. A worker whose report opens with `Harder than it looked:` leads to new agents of a higher level from `base`. The
-    stopped attempt is not reviewed, not delivered and recorded with the verdict `stopped`, and `runs.jsonl` has
-    `level_raised` true. No run starts at level 6 without your word.
+16. A worker whose report opens with `Harder than it looked:` leads to new agents from `base`, with the setting
+    raised that its finding names. The stopped attempt is not reviewed, not delivered and recorded with the verdict
+    `stopped`, and `runs.jsonl` has `level_raised` true. No run starts on `top` without your word.
+17. A level 7 run uses `top` workers and reviewers and the `frontier` judge.
 
 ## 10. Sources
 

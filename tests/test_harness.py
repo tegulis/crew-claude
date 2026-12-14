@@ -276,40 +276,57 @@ def test_the_lead_posts_comments_where_they_belong():
     ]
 
 
-def test_each_level_reviews_and_judges_on_the_tier_of_its_workers():
+def lead_table(section: str, first: str) -> list[list[str]]:
+    """The rows of the table of the lead prompt under `# <section>` whose header starts with the column `first`."""
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
-    table = prompt.split("# Levels\n")[1].split("\n- ")[0]
-    rows = {int(cells[1]): cells[2:4] for line in table.splitlines() if re.match(r"\| [1-6] ", line)
-            for cells in [[cell.strip() for cell in line.split("|")]]}
-    assert sorted(rows) == [1, 2, 3, 4, 5, 6]
-    tiers = {2: "standard", 3: "standard", 4: "frontier", 5: "frontier", 6: "top"}
-    for level, (who, lowest) in rows.items():
-        if level == 1:
-            assert "`fast`" in who
-            continue
-        two = level in (3, 5)
+    table = prompt.split(f"# {section}\n")[1].split(f"| {first} |")[1].split("\n\n")[0]
+    return [[cell.strip() for cell in line.split("|")[1:-1]] for line in table.splitlines()[2:]]
+
+
+def test_a_level_names_a_tier_and_a_second_opinion():
+    rows = {int(level): rest for level, *rest in lead_table("Tier and second opinion", "Level")}
+    assert "`fast`" in rows.pop(1)[2]
+    pairs = [(tier, second) for tier in ("standard", "frontier", "top") for second in ("no", "yes")]
+    assert sorted(rows) == [2, 3, 4, 5, 6, 7]
+    assert [(tier.strip("`"), second) for _, (tier, second, _) in sorted(rows.items())] == pairs
+    for tier, second, who in rows.values():
+        tier, two = tier.strip("`"), second == "yes"
         assert who.startswith("two" if two else "one")
-        assert re.findall(r"`(\w+)` (?:workers?|reviewer|judge)", who) == [tiers[level]] * (3 if two else 2)
-        assert ("judge" in who) == two
-    assert "research" in rows[2][1] and "coding" in rows[2][1] and "user" in rows[6][1]
-    assert "reviewer of the worker's tier" in " ".join(prompt.split())
+        judge = ["frontier" if tier == "top" else tier] * two
+        assert re.findall(r"`(\w+)` (?:workers?|reviewer|judge)", who) == [tier, tier, *judge]
+    prompt = " ".join(harness.packaged_files()["prompts/lead.md"].decode().split())
+    assert "reviewer of the worker's tier" in prompt and "`crew-judge-frontier` for `top` workers" in prompt
+
+
+def test_each_setting_answers_a_question_of_its_own():
+    settings = {name: rest for name, *rest in lead_table("Tier and second opinion", "Setting")}
+    assert settings["**tier**"][0] == "`standard`, `frontier`, `top`" and settings["**second opinion**"][0] == "no, yes"
+    assert "get it wrong" in settings["**tier**"][1] and "something else" in settings["**second opinion**"][1]
+    assert "subtle" in settings["**tier**"][2] and "designs" in settings["**second opinion**"][2]
 
 
 def test_the_lead_asks_for_a_better_model_once_when_it_runs_below_frontier():
     assert not mentions(lead_section("Your model"), "`/model`", "`/model opus`", "`frontier`", "`top`", "once")
 
 
-def test_coding_and_research_start_at_level_2_and_the_lead_weighs_the_level():
+def test_coding_and_research_start_at_level_2_and_top_needs_the_user():
     files = harness.packaged_files()
-    levels = lead_section("Levels")
-    assert not mentions(levels, "**Coding**", "**Research**", "level 1", "review", "**Level 6**", "Fable", "user")
-    stop = lead_section("When a worker stops for a higher level")
-    assert not mentions(stop, "`Harder than it looked:`", "`base`", "`stopped`", "fix round", "user's word")
+    settings = lead_section("Tier and second opinion")
+    assert not mentions(settings, "**Coding**", "**Research**", "level 1", "review", "**`top`**", "Fable", "user names")
+    assert not mentions(settings, "except on `top`", "**A second opinion on `top`** needs the user's word of its own")
+    assert not mentions(settings, "names no second opinion is level 6", "add none on your own, say so and ask")
     worker = " ".join(files["prompts/worker.md"].decode().split())
     assert not mentions(worker, "`Harder than it looked:`", "Stop", "commit what stands")
 
 
-def test_the_lead_finishes_level_6_on_frontier_agents_when_the_top_model_runs_out():
+def test_a_stopped_worker_raises_the_setting_its_finding_names():
+    stop = lead_section("When a worker stops for a higher level")
+    assert not mentions(stop, "`Harder than it looked:`", "`base`", "`stopped`", "fix round", "user's word")
+    assert not mentions(stop, "Raise the tier when", "the second opinion when it names open design choices")
+    assert not mentions(stop, "the tier above `frontier`", "any setting of a run on `top`")
+
+
+def test_the_lead_finishes_a_top_request_on_frontier_agents_when_the_top_model_runs_out():
     prompt = harness.packaged_files()["prompts/lead.md"].decode()
     words = lead_section("When the top model runs out")
     errors = (

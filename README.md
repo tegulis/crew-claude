@@ -1,8 +1,8 @@
 # crew-claude
 
 A team of Claude Code agents that works on your projects, one Docker jail per project, on a Claude subscription.
-`crew-lead` decides the effort, workers make the change in Git worktrees outside your checkout, a reviewer checks each
-attempt, and you get the results.
+`crew-lead` sets the tier and the second opinion of a task, workers make the change in Git worktrees outside your
+checkout, a reviewer checks each attempt, and you get the results.
 
 [SPEC.md](SPEC.md) holds the design and its decisions. [AGENTS.md](AGENTS.md) holds the rules for AI agents that
 work on this repository. A jail gets the base rules of
@@ -44,9 +44,9 @@ has its own login (SPEC §3). So does the maintain session of a context: log it 
 
 ## Fable
 
-In the `default` context Fable is the `top` tier, the worker and reviewer of level 6, which runs only when you ask for
-it. When Fable runs out in such a run, Opus finishes it (SPEC §6.1). SPEC §4 covers what Claude Code does at Fable's
-limit, usage credits included, and how to take a running session off Fable.
+In the `default` context Fable is the `top` tier, the workers and reviewers of levels 6 and 7, which run only when you
+ask for them. When Fable runs out in such a run, Opus finishes it (SPEC §6.1). SPEC §4 covers what Claude Code does
+at Fable's limit, usage credits included, and how to take a running session off Fable.
 
 ## Git and GitHub
 

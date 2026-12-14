@@ -135,6 +135,13 @@ def test_each_judge_runs_on_the_model_of_its_workers(home):
         assert judge["model"] == worker["model"]
 
 
+def test_the_frontier_judge_judges_top_work(home):
+    render(home, contexts.load(home, "default"))
+    assert not (home.etc("default") / ".claude/agents/crew-judge-top.md").exists()
+    assert "frontier or top workers" in agent_file(home, "crew-judge-frontier")[0]["description"]
+    assert "top" not in agent_file(home, "crew-judge-standard")[0]["description"]
+
+
 def test_the_team_of_the_lead_prompt_is_the_rendered_one(home):
     render(home, contexts.load(home, "default"))
     team = agent_file(home, "crew-lead")[1].split("# Team\n")[1].split("The models of this context")[0]

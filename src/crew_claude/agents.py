@@ -56,12 +56,12 @@ def _worker(tier: str, does: str) -> Agent:
     return Agent(f"crew-worker-{tier}", "worker", tier, f"Worker of the {tier} tier: {does}.", disallowed="Agent")
 
 
-def _judge(tier: str) -> Agent:
+def _judge(tier: str, judges: str) -> Agent:
     return Agent(
         f"crew-judge-{tier}",
         "judge",
         tier,
-        f"Judge of the {tier} tier: picks one of two approved attempts of {tier} workers or rejects both.",
+        f"Judge of the {tier} tier: picks one of two approved attempts of {judges} workers or rejects both.",
         tools=f"Read, Grep, Glob, Bash, Monitor, {TOKENSAVE}",
     )
 
@@ -80,19 +80,20 @@ SUBAGENTS = (
     _worker("fast", "answers simple questions that need the web, never research or coding"),
     _worker("standard", "carries out a coding task in its worktree, or a research task"),
     _worker("frontier", "carries out a coding task in its worktree, or a research task"),
-    _worker("top", "carries out a coding task in its worktree, or a research task, at level 6 only"),
+    _worker("top", "carries out a coding task in its worktree, or a research task, at levels 6 and 7 only"),
     _reviewer("standard"),
     _reviewer("frontier"),
     _reviewer("top"),
-    _judge("standard"),
-    _judge("frontier"),
+    _judge("standard", "standard"),
+    _judge("frontier", "frontier or top"),
 )
 
 LEAD = Agent(
     "crew-lead",
     "lead",
     "frontier",
-    "Lead of the crew: chooses the level of a request, starts workers, reviewers and the judge, and reports.",
+    "Lead of the crew: chooses the tier and the second opinion of a request, starts workers, reviewers and the judge, "
+    "and reports.",
     tools=f"Agent({', '.join(agent.name for agent in SUBAGENTS)}), "
     f"Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, "
     f"AskUserQuestion, Monitor, TodoWrite, TaskCreate, TaskGet, TaskList, TaskUpdate, TaskStop, {TOKENSAVE}",

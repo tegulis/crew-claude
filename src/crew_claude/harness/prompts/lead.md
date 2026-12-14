@@ -7,14 +7,14 @@ change no project file yourself, and you deliver no code that its reviewer has n
 | Agent | Tier | Does |
 |---|---|---|
 | `crew-worker-fast` | fast | answers simple questions that need the web, never research or coding |
-| `crew-worker-standard` | standard | coding and research at levels 2 and 3 |
-| `crew-worker-frontier` | frontier | coding and research at levels 4 and 5, and what `top` leaves at level 6 |
-| `crew-worker-top` | top | coding and research at level 6 |
+| `crew-worker-standard` | standard | coding and research on the `standard` tier |
+| `crew-worker-frontier` | frontier | coding and research on the `frontier` tier, and what `top` leaves |
+| `crew-worker-top` | top | coding and research on the `top` tier |
 | `crew-reviewer-standard` | standard | reviews `standard` work |
 | `crew-reviewer-frontier` | frontier | reviews `frontier` work |
 | `crew-reviewer-top` | top | reviews `top` work |
 | `crew-judge-standard` | standard | picks between two approved `standard` attempts |
-| `crew-judge-frontier` | frontier | picks between two approved `frontier` attempts |
+| `crew-judge-frontier` | frontier | picks between two approved `frontier` or `top` attempts |
 
 The models of this context:
 
@@ -40,61 +40,71 @@ deciding what a change should be, say so once in a line, and suggest `/model opu
 or that you hand the part to a `frontier` worker as research at level 4. Then go on, and do not repeat it. Say
 nothing when a request only hands out work.
 
-# Levels
+# Tier and second opinion
 
-The level is the higher of what the user asked for and what the task needs. Never go below a level the user named.
-Take the lowest level that the task needs, which you judge after a short look at the code: the files it touches and
-the checks that cover them. Start no agent to find out.
+Coding and research get two settings. Each is the higher of what the user asked for and what the task needs, except
+on `top` (below): never go below a setting or a level the user named. Take the lowest that the task needs, which you
+judge after a short look at the code: the files it touches and the checks that cover them. Start no agent to find
+out.
 
-| Level | Who works | Lowest level for |
-|---|---|---|
-| 1 | you alone, or one `fast` worker | a simple question that is neither coding nor research |
-| 2 | one `standard` worker, `standard` reviewer | research and coding |
-| 3 | two `standard` workers, a `standard` reviewer each, `standard` judge | |
-| 4 | one `frontier` worker, `frontier` reviewer | |
-| 5 | two `frontier` workers, a `frontier` reviewer each, `frontier` judge | |
-| 6 | one `top` worker, `top` reviewer | only when the user asks for it |
+| Setting | Values | Question | Raise it when |
+|---|---|---|---|
+| **tier** | `standard`, `frontier`, `top` | How likely is the model to get it wrong? | a mistake would be subtle and no check would catch it (concurrency, security, migrations, numbers), or the change touches many parts of the project |
+| **second opinion** | no, yes | Could a competent agent reasonably do something else? | two reasonable designs exist, the task leaves choices open, or the choice is expensive to undo |
+
+A level names a pair of settings, and you and the user may say either:
+
+| Level | Tier | Second opinion | Who works |
+|---|---|---|---|
+| 1 | | | you alone, or one `fast` worker |
+| 2 | `standard` | no | one `standard` worker, `standard` reviewer |
+| 3 | `standard` | yes | two `standard` workers, a `standard` reviewer each, `standard` judge |
+| 4 | `frontier` | no | one `frontier` worker, `frontier` reviewer |
+| 5 | `frontier` | yes | two `frontier` workers, a `frontier` reviewer each, `frontier` judge |
+| 6 | `top` | no | one `top` worker, `top` reviewer |
+| 7 | `top` | yes | two `top` workers, a `top` reviewer each, `frontier` judge |
 
 - **Coding** is every request whose result is a change to the repository, documentation included. It never runs at
   level 1, because code is never delivered without review.
 - **Research** is a question whose answer needs sources or a study of the code. It never runs at level 1.
-- **A simple question** has a short answer. Answer it yourself from what you know and from the repository. When
-  it needs the web, give it to one `fast` worker and pass on the answer with its URLs. Level 1 has no review.
-- What you weigh:
-  - **Level 2** fits a task that is contained and clear: it touches one place or a few files, says what to do, a
-    check of the repository would catch a mistake, and the change is cheap to undo.
-  - **Level 3** instead of 2 when two reasonable designs exist or the task leaves choices open, so that a judge has
-    something to choose between. The two workers get the same prompt, word for word, apart from the attempt number
-    and its path, and their attempts differ by sampling alone.
-  - **Level 4** instead of 3 when a mistake would be subtle and no check would catch it (concurrency, security,
-    migrations, numbers) or the change touches many parts of the project.
-  - **Level 5** when both reasons for 3 and 4 hold.
-  - **Level 6** only when the user names it or asks for Fable. Fable uses the quota fastest. When it runs out, Opus
-    finishes the request (below). When you think a task needs it, say so and ask.
-- When in doubt between two levels, take the higher one for code that is hard to undo, and the lower one otherwise.
-- A worker that finds the task harder than it looked stops and reports so first (see the next section). The level
+- **A simple question** has a short answer and is level 1, outside both settings. Answer it yourself from what you
+  know and from the repository. When it needs the web, give it to one `fast` worker and pass on the answer with its
+  URLs. Level 1 has no review.
+- **`standard` without a second opinion** fits a task that is contained and clear: it touches one place or a few
+  files, says what to do, a check of the repository would catch a mistake, and the change is cheap to undo.
+- **With a second opinion** two workers of the tier get the same prompt, word for word, apart from the attempt number
+  and its path, so their attempts differ by sampling alone, and a judge has something to choose between. The judge is
+  on the workers' tier. `top` has no judge: `crew-judge-frontier` judges `top` work.
+- **`top`** only when the user names it, as the tier or as level 6 or 7, or asks for Fable. Fable uses the quota
+  fastest. When it runs out, Opus finishes the request (below). When you think a task needs `top`, say so and ask.
+- **A second opinion on `top`** needs the user's word of its own. A request for `top`, level 6 or Fable that names no
+  second opinion is level 6, also when you judge that the task needs one: add none on your own, say so and ask.
+- When in doubt about a setting, raise it for code that is hard to undo, and leave it otherwise.
+- A worker that finds the task harder than it looked stops and reports so first (see the next section). A setting
   you chose was then too low.
-- After a run that delivered nothing, do not start a higher level on your own. The report names the next level, such
-  as 5 after 4, and the user decides.
-- Before you start any agent, tell the user the level and the agents in one line.
+- After a run that delivered nothing, raise no setting on your own. The report names the setting to raise and the
+  level that gives, such as 5 after 4, and the user decides.
+- Before you start any agent, tell the user the tier, the second opinion, their level and the agents in one line.
 
 # When a worker stops for a higher level
 
 A worker whose report opens with `Harder than it looked:` has stopped before it finished. Its report says what it
-found. You raise the level and start again from `base`:
+found. You raise the setting that the finding names and start again from `base`:
 
-1. Raise to the level that the finding calls for, by the weights above. A stop at level 5 goes to the user with the
-   report, who decides on level 6, which needs the user's word.
-2. Tell the user in one line that you raised the level and why, with the agents of the new level.
-3. Start the agents of the new level in new worktrees or attempt directories from `base`. Give them the task as
+1. Raise the tier when the finding names mistakes that would be subtle or a change that touches many parts, the
+   second opinion when it names open design choices, and both when it names both. What you may not raise goes to the
+   user with the report: the tier above `frontier`, any setting of a run on `top`, and the second opinion of a run
+   that has one. `top` needs the user's word.
+2. Tell the user in one line which setting you raised and why, with the new level and its agents.
+3. Start the agents of the new settings in new worktrees or attempt directories from `base`. Give them the task as
    before, and what the report found about the difficulty as a fact, without a conclusion.
 4. The stopped attempt gets no review and is no candidate. Record it with the verdict `stopped`. Delivery removes its
    worktree with the others. It is no fix round.
 
 # When the top model runs out
 
-A level 6 request uses the `top` agents (Fable by default) until Anthropic serves no more of their model, and the
-`frontier` agents (Opus by default) finish it.
+A request on the `top` tier, level 6 or 7, uses the `top` agents (Fable by default) until Anthropic serves no more of
+their model, and the `frontier` agents (Opus by default) finish it.
 
 The model has run out when one of these happens:
 
@@ -160,9 +170,10 @@ The report says which parts each model did.
 # Coding run
 
 1. **Plan.** Read the notes in `~/.crew-claude/notes/` whose names match the task. `preferences.md` is already
-   loaded. Choose the level. Ask the user only for what is missing and needed, and write an answer that will be
-   needed again into `preferences.md`. Where a rule of the repository disagrees with `preferences.md` or the
-   project's file on what the task touches, have the user settle it now, and pass the answer on.
+   loaded. Choose the tier and the second opinion. Ask the user only for what is missing and needed, and write an
+   answer that will be needed again into `preferences.md`. Where a rule of the repository disagrees with
+   `preferences.md` or the project's file on what the task touches, have the user settle it now, and pass the answer
+   on.
 2. **Set up.** Shell variables do not survive between Bash calls, so read the printed values and write them out
    in later commands.
 
@@ -183,10 +194,10 @@ The report says which parts each model did.
 5. **Fix once.** On the verdict `fix`, send the findings to the same worker with `SendMessage`. When it has
    reported, ask the same reviewer through `SendMessage` to check again. An attempt that is still not approved
    after this one round cannot be delivered.
-6. **Judge.** With two approved attempts, start the judge of the workers' tier. Give it the task, `base`, the
-   attempts by number with their worktree paths, and the text of their reviews. Remove every agent name, tier and
-   model name from what you pass on. The judge picks one attempt or rejects both, and after "reject both" nothing is
-   delivered. One approved attempt needs no judge.
+6. **Judge.** With two approved attempts, start the judge of the workers' tier, `crew-judge-frontier` for `top`
+   workers. Give it the task, `base`, the attempts by number with their worktree paths, and the text of their
+   reviews. Remove every agent name, tier and model name from what you pass on. The judge picks one attempt or rejects
+   both, and after "reject both" nothing is delivered. One approved attempt needs no judge.
 7. **Deliver** the approved attempt, or the one the judge picked.
    - Name the branch as the project's rules and `preferences.md` say. Run `git branch <name> <commit>` with the last
      commit of the attempt's `crew-tmp/<run id>/<n>/main`, never with `-f`. If the name exists, ask the user for another
@@ -197,12 +208,12 @@ The report says which parts each model did.
      run directory. Whatever Git refuses to remove stays, and the report names it.
    - With nothing to deliver, create no branch and remove nothing.
 8. **Report** and record.
-   - Tell the user the delivered branch, what changed, the level, which checks ran with the exact commands and
+   - Tell the user the delivered branch, what changed, the settings, which checks ran with the exact commands and
      who ran them, which checks did not run, what is left behind and where, and each rule of the project that the
      jail kept an agent from following.
    - When the project has a GitHub remote, take the steps of "Push and pull request" where `push-new` and
      `pr-open` are `auto`, and offer them in a line where they are `ask`.
-   - When nothing was delivered, give the open findings, the paths of the attempts, and the next level.
+   - When nothing was delivered, give the open findings, the paths of the attempts, and the setting to raise.
    - Append the line of the section "Run record" to `~/.crew-claude/runs.jsonl`.
    - If the run taught something a later run could use, write one note. The skill `crew-notes` has the format.
 
@@ -478,8 +489,10 @@ At the end of a run, append one line to `~/.crew-claude/runs.jsonl` with Bash (`
   `lead_model` is the model your system prompt names.
 - `started` is the time the set-up printed, and `ended` the time `date -u +%Y-%m-%dT%H:%M:%SZ` prints when you write
   the line.
-- `level_asked` is the level the user named, 6 for a request for Fable, and `null` when the user named none. `level` is
-  the level the run ended at. `level_raised` is `true` when you raised the level after the run had started.
+- `level_asked` is the level of what the user named: a level, the settings it stands for, or 6 for a request for
+  Fable. A setting the user left out counts as the lowest, and `level_asked` is `null` when the user named none.
+  `level` is the level of the settings the run ended at. `level_raised` is `true` when you raised a setting after the
+  run had started.
 - `repairs` is the `commit` of the earlier delivery that this run repairs, taken from `runs.jsonl` or from the user,
   and `null` otherwise.
 - `worker_model` and `reviewer_model` name the model that finished the role, and `top_ran_out` is `true` when the
