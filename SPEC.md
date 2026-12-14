@@ -262,26 +262,13 @@ needed on the host.
     around these keys, and so does a repository's `availableModels` list that names Fable, which adds to yours.
 - **At Fable's limit** Claude Code can ask `crew-lead`'s session, when it runs on Fable, whether to switch to the
   account's default model or to continue on usage credits [usage-credits]. You choose in that prompt; after the
-  switch, `top` agents run on the default model too. The following was seen in the pinned Claude Code against a mock
-  API that imitated the limit, and a new pin needs the same look:
-  - When nothing paid for more, a `top` agent ended with `Agent terminated early due to an API error:` [errors] and
-    `You've hit your Fable limit · resets …`. Those started or resumed later asked for Fable and ended the same way.
-  - With a spend limit reached or credits used up, the detail was `You've hit your monthly spend limit · …`, followed
-    by `your Fable limit resets …` or `your 5-hour limit resets …` when a window had run out too, or `You're out of
-    usage credits`.
-  - In an interactive session whose user had given no consent, with the mock serving Fable on usage credits, the first
-    `top` agent to meet the limit ran on them. Those started or resumed later asked for the account's default model
-    (Opus on Max). Neither their notification nor their system prompt, which still named Fable, said so; the
-    `message.model` of the `assistant` lines in their transcripts [subagents] did. A `-p` session kept them on Fable.
-  - On a Team or Enterprise login whose usage credits the mock refused, a `top` agent also ended with errors that name
-    no model, such as `Your group's usage limit is set to $0`, `Your usage allocation has been disabled by your
-    admin`, `You've hit your limit` or, with usage-based billing, `Your org is out of usage`.
-  - A new session asked for Fable again. `/tasks` names the model of a running agent.
+  switch, `top` agents run on the default model too. Each new pin of Claude Code needs a check against a mock API
+  that imitates the limit: which errors end a `top` agent, which model the agents started later ask for, and what
+  their notifications and transcripts show. `crew-lead`'s prompt holds the errors and the signs it acts on.
 - **Other switches of a `top` agent.** A request that safety classifiers flag runs again on another model, in an agent
-  without a question; if you chose to be asked, the agent fails [safety-fallback]. Against the mock, the transcript
-  held a line with `refusalRetry`, the notification said nothing of the switch, and an agent started or resumed later
-  asked for Fable. A `fallbackModel` chain in settings takes over when a model is overloaded or unavailable, and the
-  agent's report then opens with a line that says it switched [api-errors]; the transcript held no mark.
+  without a question; if you chose to be asked, the agent fails [safety-fallback]. A `fallbackModel` chain in settings
+  takes over when a model is overloaded or unavailable, and the agent's report then opens with a line that says it
+  switched [api-errors].
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`,
   ripgrep, fd, jq, sqlite3, PostgreSQL 17 with pgvector, ImageMagick, Pillow, ffmpeg, Xvfb (`xvfb-run`), build tools, Python, uv, Node, Claude Code
   of at least 2.1.321 (the first with Fable 5.2 [fable]), Tokensave, Go **[D16]**, Temurin 25 as `JAVA_HOME` and on
@@ -444,7 +431,7 @@ level and the agents.
   or answer as it stands, so an Opus reviewer can check work that Fable did. A finished verdict stands, and the fix
   round stays the only one. The work of an agent that a safety switch or an availability fallback moved stands too, and
   the request stays with the `top` tier. The 5-hour and weekly limits hold for every model and end the run. §4 says
-  what Claude Code does in each case.
+  what Claude Code does at the limit.
 
 ### 6.2 Coding
 
@@ -847,8 +834,6 @@ temporary directory, is the agent's own: changing its branches takes no mode.
 - [subagents] Subagents: https://code.claude.com/docs/en/sub-agents
 - [model-config] Model configuration: https://code.claude.com/docs/en/model-config
 - [usage-credits] Fable and usage credits: https://code.claude.com/docs/en/model-config#fable-and-usage-credits
-- [errors] Error reference, a subagent's API error:
-  https://code.claude.com/docs/en/errors#agent-terminated-early-due-to-an-api-error
 - [safety-fallback] Automatic model fallback: https://code.claude.com/docs/en/model-config#automatic-model-fallback
 - [api-errors] API errors in subagents: https://code.claude.com/docs/en/sub-agents#api-errors-in-subagents
 - [settings] Settings and precedence: https://code.claude.com/docs/en/settings
