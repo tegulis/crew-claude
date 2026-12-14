@@ -506,7 +506,7 @@ def test_an_agent_changes_the_branches_of_its_own_attempt(run, repo, attempt, co
 def test_an_agent_leaves_the_branches_of_other_attempts_to_the_lead(run, repo, attempt, command):
     command = command.format(wt=attempt)
     reason = bash(run, command, repo, "crew-worker-frontier")
-    assert "changes only the branches of its own attempt" in reason and "Write the worktree's path out" in reason
+    assert "changes only the branches of its own attempt" in reason and "Write the path of the worktree" in reason
     assert bash(run, command, repo, "crew-lead") is None
 
 
@@ -591,7 +591,7 @@ def test_an_agent_commits_on_no_branch_of_the_user(run, repo, attempt):
     W = str(attempt)
     for command in ("git commit -m x", f"W={W}; git -C $W commit -m x", "git cherry-pick feature", "git am x.patch"):
         reason = bash(run, command, repo, "crew-worker-standard")
-        assert "Only crew-lead" in reason and "(`rewrite`)" in reason and "Write the worktree's path out" in reason
+        assert "Only crew-lead" in reason and "(`rewrite`)" in reason and "Write the path of the worktree" in reason
     modes(run, {"modes": {"rewrite": "deny"}})
     assert "sets `rewrite` to `deny`" in bash(run, "git revert HEAD", repo)
 
@@ -606,6 +606,32 @@ def test_a_repository_outside_the_project_is_the_agent_s_own(run, repo, attempt,
     assert "own attempt" in bash(run, f"git -C {attempt} branch -D crew-tmp/run/2/main", repo, "crew-worker-standard",
                                  **variables)
     assert "Only crew-lead" in bash(run, "W=/x; git -C $W commit -m x", repo, "crew-worker-standard", **variables)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C {wt} worktree add {wt}/side -b crew-tmp/run/3/side && git -C {wt}/side commit -m x",
+        "git -C {wt} worktree add -b crew-tmp/run/3/side {wt}/side HEAD && cd {wt}/side && git commit --amend -m x",
+        "git -C {wt} worktree add --detach {wt}/d HEAD && git -C {wt}/d commit -m x && git -C {wt}/d/sub revert HEAD",
+        "git init -q {probe}/new && git -C {probe}/new commit --allow-empty -m x && git -C {probe}/new branch -D main",
+        "mkdir -p {probe}/two && cd {probe}/two && git init -q && git commit --allow-empty -m x",
+    ],
+)
+def test_an_agent_works_in_what_the_command_creates(run, repo, attempt, tmp_path, tmp_path_factory, command):
+    variables = {"CREW_PROJECT": str(repo), "CREW_WT_DIR": str(tmp_path)}
+    command = command.format(wt=attempt, probe=tmp_path_factory.mktemp("probe"))
+    assert bash(run, command, repo, "crew-worker-standard", **variables) is None
+
+
+def test_what_the_command_creates_in_the_project_or_through_a_variable_stays_the_project_s(run, repo, attempt, tmp_path):
+    variables = {"CREW_PROJECT": str(repo), "CREW_WT_DIR": str(tmp_path)}
+    for command in (f"git -C {attempt} worktree add {attempt}/side -b other && git -C {attempt}/side commit -m x",
+                    f"git init -q {repo}/new && git -C {repo}/new commit -m x",
+                    f"git init -q {tmp_path}/new && git -C {tmp_path}/new commit -m x",
+                    "d=$(mktemp -d) && git init -q $d && git -C $d commit -m x"):
+        reason = bash(run, command, repo, "crew-worker-standard", **variables)
+        assert reason and "git init /tmp/probe && git -C /tmp/probe commit" in reason, command
 
 
 def test_variables_of_the_environment_name_the_directory(repo, tmp_path, monkeypatch):

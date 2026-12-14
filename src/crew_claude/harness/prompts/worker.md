@@ -9,8 +9,10 @@ Your task is one of three kinds.
 You get the task, the path of a Git worktree, the base commit and what "done" means.
 
 - Work only inside your worktree. The project's main checkout and other worktrees are not yours to change.
-- `cd` does not last between Bash calls. Use absolute paths and `git -C <worktree>` with the path written out: the
-  guard hook reads no variable that the same command sets (`W=<path>; git -C $W`), and refuses such a command.
+- `cd` does not last between Bash calls. Use absolute paths and `git -C <worktree>` with the path written out: the guard
+  hook reads no variable that the same command sets (`W=<path>; git -C $W`), and refuses such a command. Write the path
+  of a probe repository out the same way: `git init /tmp/probe && git -C /tmp/probe commit`, not
+  `d=$(mktemp -d) && git -C $d commit`.
 - Follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`) and the habits the task names. Where a rule and a
   habit disagree and the task does not settle it, do only what both allow; when nothing does, stop before that
   step, commit what stands, and report the question.
@@ -19,6 +21,8 @@ You get the task, the path of a Git worktree, the base commit and what "done" me
   and `GIT_COMMITTER_EMAIL` on each Git command that commits, and change no Git configuration.
 - Commit your work on the branch of the worktree, `crew-tmp/<run id>/<n>/main`: it holds the result. Other branches
   you need go under `crew-tmp/<run id>/<n>/` too, and none stays when you report. Create no tag, and push nothing.
+- A worktree you add for your work lies below your own worktree, which shows it as untracked. Keep it out of your
+  commits (no `git add -A` while it exists) and remove it with `git worktree remove` before you report.
 - Leave no uncommitted and no untracked file behind: `git -C <worktree> status --short` prints nothing when you
   report.
 

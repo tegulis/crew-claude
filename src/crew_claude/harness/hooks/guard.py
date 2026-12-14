@@ -245,8 +245,9 @@ def subagent_reason(named: str, outside: list[str]) -> str:
             f"directory, `$CREW_WT_DIR/<run id>/<n>` ({listed})."
         )
     return (
-        reason.strip() + " Write the worktree's path out in `git -C` or `cd`: the hook reads no variable that the "
-        "command sets. Name what only crew-lead may do in your report."
+        reason.strip() + " Write the path of the worktree, or of a repository the command creates, out in `git -C` or "
+        "`cd` (`git init /tmp/probe && git -C /tmp/probe commit`): the hook reads no variable that the command sets. "
+        "Name what only crew-lead may do in your report."
     )
 
 
@@ -657,7 +658,9 @@ class Reading:
 def findings(command: str, cwd: str, depth: int = 0, reading: Reading | None = None) -> set[str]:
     """The actions that a shell command takes, how it merges (`BY`), and why the hook cannot read it (`UNREADABLE`)
     when it names `git` or `gh`."""
-    reading = reading or Reading(command)
+    if reading is None:
+        PLANNED.clear()
+        reading = Reading(command)
     if depth > DEPTH:
         return {UNREADABLE + "deep"} if NAMES.search(command) else set()
     try:
@@ -991,10 +994,19 @@ def git_actions(args: list[str], directory: str) -> set[str]:
 
 def of_project(directory: str) -> bool:
     """Whether the repository at `directory` is the project's or one in it, by the Git directory that its worktrees
-    share. Without `CREW_PROJECT`, and where Git cannot tell, every repository counts as the project's."""
+    share. Where Git cannot tell, as for a directory that the command creates, a directory outside the project and
+    outside `$CREW_WT_DIR` holds none of the project's, and any other does. Without `CREW_PROJECT` every repository
+    counts as the project's."""
     project = os.environ.get("CREW_PROJECT", "")
+    if not project:
+        return True
     common = git(directory, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return not project or not common or inside(os.path.realpath(project), common)
+    if common:
+        return inside(os.path.realpath(project), common)
+    if "$" in directory or planned(directory) is not None:
+        return True
+    roots = (project, os.environ.get("CREW_WT_DIR", ""))
+    return any(inside(os.path.realpath(root), directory) for root in roots if root)
 
 
 def changed(targets: list[str], directory: str) -> set[str]:
@@ -1133,6 +1145,19 @@ LONG_OPTIONS["worktree add"] = ("checkout detach force guess-remote lock no-chec
 LONG_OPTIONS["worktree prune"] = "dry-run expire no-dry-run no-expire no-verbose verbose"
 
 
+# The worktrees that `git worktree add` creates earlier in the command being read, by real path, with the branch each
+# checks out (empty for a detached HEAD). A later command in such a worktree runs where nothing exists yet.
+PLANNED: dict[str, str] = {}
+
+
+def planned(directory: str) -> str | None:
+    """The branch of a worktree that the command creates at `directory` or above it, or None."""
+    path = os.path.realpath(directory)
+    while path not in PLANNED and os.path.dirname(path) != path and not os.path.exists(path):
+        path = os.path.dirname(path)
+    return PLANNED.get(path) if not os.path.exists(path) else None
+
+
 def worktree_actions(args: list[str], directory: str) -> set[str]:
     """`rewrite` for `git worktree add -B` of a branch outside crew-tmp/ that exists. `OUTSIDE` for what an attempt
     does not own: a worktree outside its directory, a branch outside its own, and a change other than adding or
@@ -1151,19 +1176,20 @@ def worktree_actions(args: list[str], directory: str) -> set[str]:
     if command == "remove":
         return found
     created = last(rest, WORKTREE_VALUES["add"], {"-b", "-B"}, "worktree add")
-    if created[0] == "-B" and exists(directory, f"refs/heads/{created[1]}"):
-        return found | changed([created[1] or ""], directory)
     if created[0]:
         branch = created[1] or ""
     elif flags & {"-d", "--detach"}:
-        return found
+        branch = ""
     elif len(positional) < 2:
         branch = os.path.basename(os.path.normpath(path))  # Git checks out or creates the branch of that name.
     elif exists(directory, f"refs/heads/{positional[1]}") or not exists(directory, f"{positional[1]}^{{commit}}"):
         branch = positional[1]  # A branch, or one that Git creates from the remote-tracking branch of that name.
     else:
-        return found  # A detached HEAD
-    return found if owns(space, branch) else found | {OUTSIDE + branch}
+        branch = ""
+    PLANNED[os.path.realpath(path_in(directory, path))] = branch
+    if created[0] == "-B" and exists(directory, f"refs/heads/{branch}"):
+        return found | changed([branch], directory)
+    return found if not branch or owns(space, branch) else found | {OUTSIDE + branch}
 
 
 def attempt_directory(space: str) -> str:
@@ -1290,7 +1316,9 @@ def rewritten(command: str, args: list[str], directory: str) -> list[str]:
             return []
         # A commit on a detached HEAD moves no branch. A directory that Git cannot read names one the hook cannot tell.
         branch = current()
-        return [branch] if branch or git(directory, "rev-parse", "--verify", "--quiet", "HEAD") is None else []
+        if branch or planned(directory) == "":
+            return [branch] if branch else []
+        return [""] if git(directory, "rev-parse", "--verify", "--quiet", "HEAD") is None else []
     if command == "rebase":
         if flags & {"--abort", "--quit", "--show-current-patch"}:
             return []
@@ -1342,8 +1370,10 @@ def rewritten(command: str, args: list[str], directory: str) -> list[str]:
 
 
 def current_branch(directory: str) -> str:
-    """The branch checked out in `directory`, the one being rebased, or empty."""
-    return (git(directory, "symbolic-ref", "--quiet", "--short", "HEAD") or rebasing_branch(directory)).strip()
+    """The branch checked out in `directory`, the one being rebased, that of a worktree the command creates there,
+    or empty."""
+    branch = git(directory, "symbolic-ref", "--quiet", "--short", "HEAD") or rebasing_branch(directory)
+    return branch.strip() or planned(directory) or ""
 
 
 def rebasing_branch(directory: str) -> str:

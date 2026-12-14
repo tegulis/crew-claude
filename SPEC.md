@@ -539,10 +539,11 @@ or `auto` (`crew-lead` does it when the work calls for it, and reports it). Work
 branches, and creating a branch or a tag, need no mode. Workers, reviewers and the judge do none of these actions. They
 change only the branches of their own attempt, those under `crew-tmp/<run id>/<n>/`, and fetch only into those or into
 remote-tracking branches, as `git fetch <remote>` does. They add and remove worktrees only below their attempt's
-directory, `$CREW_WT_DIR/<run id>/<n>`, detached or on their own branches, and change no other worktree. The guard hook
-takes the attempt from the branch checked out where a command runs. An agent that needs more names it in its report, and
-`crew-lead` does it and tells the agent. A repository whose Git directory lies outside the project, such as a probe in a
-temporary directory, is the agent's own: changing its branches takes no mode.
+directory, `$CREW_WT_DIR/<run id>/<n>`, detached or on their own branches, and change no other worktree. Such a worktree
+lies inside the attempt's own, which shows it as untracked: it stays out of the attempt's commits and is removed before
+the agent reports. The guard hook takes the attempt from the branch checked out where a command runs. An agent that
+needs more names it in its report, and `crew-lead` does it and tells the agent. A repository whose Git directory lies
+outside the project, such as a probe in a temporary directory, is the agent's own: changing its branches takes no mode.
 
 | Action | Covers |
 |---|---|
@@ -604,28 +605,31 @@ temporary directory, is the agent's own: changing its branches takes no mode.
 - **Backups.** Before a change outside a run's scratch work that loses or replaces commits, the agent
   creates a branch `crew-backup/<name>/<time>` at the old commit, as the base rules say. Deleting or moving a ref whose
   commit another branch or tag holds needs none.
-- **What the hook catches [D31].** It splits the Bash command into simple commands as Bash does: quotes (`$'...'`
-  too), escapes, `#` comments, operators, redirections (`2>&1` among them), and here-documents and here-strings,
-  which are the input of their command. It reads every `git` and `gh` word as the start of a command, wherever it
-  stands. It reads again the string of `bash -c` (and `sh`, `zsh`, `dash`, `ksh`), of `su -c` and of `watch`, the
-  words of `eval`, a here-document or here-string that a shell reads, and the commands of `$(...)`, backquotes,
-  `<(...)`, `${...}` and `$((...))`, in double quotes and in a here-document with an unquoted delimiter too. It
-  follows `cd`, `git -C` and `gh -R`, with the variables of its environment, such as `$CREW_WT_DIR`, and asks Git in
-  that directory what it cannot tell from the words: the current branch (or the one being rebased), whether a ref
-  exists, and whether a remote-tracking branch of the last fetch shows the remote's branch. A variable that the
-  command sets itself (`W=<path>; git -C $W commit`) names a directory that Git cannot read there, and a change to
-  its branch counts as `rewrite`. `git commit`, `cherry-pick`, `revert` and `am` change the branch checked out
-  where they run, and none on a detached HEAD. `git reset` with paths changes only the index. A push to a remote the
-  checkout does not name, or whose branch it cannot tell, is `push` and `push-new` together. For `gh api` it reads
-  the method, the path under `repos/<owner>/<repo>/` and, for `graphql`, the mutation names in the query, from a file
-  or a here-document too; a write to a path it does not know is `other`, and a query it cannot read is every GitHub
-  action. The conversation comments of an issue and of a pull request share a path, so such a call is `comment` and
-  `issue`. An invalid file, a `CREW_REPO` that names no project, and an empty `CREW_REPO` in a project jail deny every
-  action. It also refuses an Edit or Write of a worker, reviewer or judge under `~/.crew-claude/git/`. A command with
-  `--help` or `-h` as the first word after its subcommand (`git push --help`, `gh pr merge -h`) or before it
-  (`git --help push`) shows help and takes no action. Elsewhere Git and gh can take the word as the value of an
-  option and run the command, so the hook reads it like any other word. It takes an unambiguous prefix of a long
-  option of Git (`--no-f` for `--no-ff`) for that option, as Git does; gh takes no prefix.
+- **What the hook catches [D31].** It splits the Bash command into simple commands as Bash does: quotes (`$'...'` too),
+  escapes, `#` comments, operators, redirections (`2>&1` among them), and here-documents and here-strings, which are the
+  input of their command. It reads every `git` and `gh` word as the start of a command, wherever it stands. It reads
+  again the string of `bash -c` (and `sh`, `zsh`, `dash`, `ksh`), of `su -c` and of `watch`, the words of `eval`, a
+  here-document or here-string that a shell reads, and the commands of `$(...)`, backquotes, `<(...)`, `${...}` and
+  `$((...))`, in double quotes and in a here-document with an unquoted delimiter too. It follows `cd`, `git -C` and
+  `gh -R`, with the variables of its environment, such as `$CREW_WT_DIR`, and asks Git in that directory what it cannot
+  tell from the words: the current branch (or the one being rebased), whether a ref exists, and whether a
+  remote-tracking branch of the last fetch shows the remote's branch. A variable that the command sets itself
+  (`W=<path>; git -C $W commit`) names a directory that Git cannot read there, and a change to its branch counts as
+  `rewrite`. It reads a `git worktree add` earlier in the same command, so a later command in the new worktree runs on
+  that worktree's branch. A directory where Git finds no repository, such as one that `git init` creates in the same
+  command, holds none of the project's when it lies outside the project and outside `$CREW_WT_DIR`. `git commit`,
+  `cherry-pick`, `revert` and `am` change the branch checked out where they run, and none on a detached HEAD.
+  `git reset` with paths changes only the index. A push to a remote the checkout does not name, or whose branch it
+  cannot tell, is `push` and `push-new` together. For `gh api` it reads the method, the path under
+  `repos/<owner>/<repo>/` and, for `graphql`, the mutation names in the query, from a file or a here-document too; a
+  write to a path it does not know is `other`, and a query it cannot read is every GitHub action. The conversation
+  comments of an issue and of a pull request share a path, so such a call is `comment` and `issue`. An invalid file, a
+  `CREW_REPO` that names no project, and an empty `CREW_REPO` in a project jail deny every action. It also refuses an
+  Edit or Write of a worker, reviewer or judge under `~/.crew-claude/git/`. A command with `--help` or `-h` as the first
+  word after its subcommand (`git push --help`, `gh pr merge -h`) or before it (`git --help push`) shows help and takes
+  no action. Elsewhere Git and gh can take the word as the value of an option and run the command, so the hook reads it
+  like any other word. It takes an unambiguous prefix of a long option of Git (`--no-f` for `--no-ff`) for that option,
+  as Git does; gh takes no prefix.
 - **What the hook cannot read [D35].** A command that names `git` or `gh` is refused, for every agent, when it holds
   a quote, backquote, `$(` or `${` that is not closed; when it pipes commands into a shell (`... | bash`, while
   `bash -n` only checks them); when it keeps `git` or `gh` in a variable (`G="git -C x"`, `for g in git gh`) or runs
@@ -645,15 +649,17 @@ temporary directory, is the agent's own: changing its branches takes no mode.
   `POST .../merges` and the GraphQL `mergeBranch` merge by `merge`, into any branch, as a local merge does.
 - **What the hook misses.** Git and `gh` that run another way: from a script or a program, through an alias of Git or
   `gh`, a variable that the command does not set or a function, by a tool other than Bash, or through `curl` to the API.
-  A file that Bash writes, so a subagent can still change a mode that way. `push.followTags` in Git's configuration,
-  and a fetch refspec there that writes local branches, as a mirror's does: the hook reads only those of the command.
-  The repository of a GraphQL mutation, which names it by ID: the hook takes that of the directory. A
-  fast-forward merge of a pull request (`git push <remote> <sha>:refs/heads/<base branch>`), which it sees as `push`
-  alone, so `pr-merge` set to `deny` and a `merge-method` other than `fast-forward` hold there by the prompt. A squash
-  or rebase made by hand (`git cherry-pick`, `git rebase`, `git commit`) and pushed to the base branch. A branch that
-  the command itself checks out: the hook reads the branch checked out before the command, so `git switch main && git
-  merge --no-ff feature` in a `crew-tmp/` worktree counts as no merge. It may also take a word of an unquoted argument,
-  such as `echo git push`, for a command.
+  A file that Bash writes, so a subagent can still change a mode that way. `push.followTags` in Git's configuration, and
+  a fetch refspec there that writes local branches, as a mirror's does: the hook reads only those of the command. The
+  repository of a GraphQL mutation, which names it by ID: the hook takes that of the directory. A fast-forward merge of
+  a pull request (`git push <remote> <sha>:refs/heads/<base branch>`), which it sees as `push` alone, so `pr-merge` set
+  to `deny` and a `merge-method` other than `fast-forward` hold there by the prompt. A squash or rebase made by hand
+  (`git cherry-pick`, `git rebase`, `git commit`) and pushed to the base branch. A branch that the command itself checks
+  out: the hook reads the branch checked out before the command, so `git switch main && git merge --no-ff feature` in a
+  `crew-tmp/` worktree counts as no merge. The attempt of a worker, reviewer or judge is that of the worktree a command
+  runs in, so an agent can commit in another attempt's worktree, or switch its own worktree to another attempt's branch,
+  and the hook takes that attempt for its own. It may also take a word of an unquoted argument, such as `echo git push`,
+  for a command.
 - **Signed commits [D30].** With `signed-commits`, workers commit with `git -c commit.gpgsign=false`, and after the
   delivery `crew-lead` gives you the commands that re-sign the delivered commits on the host and move their tags.
   They are plain `git` commands in your checkout, without a worktree and without `git -C`: switch to the branch, sign
