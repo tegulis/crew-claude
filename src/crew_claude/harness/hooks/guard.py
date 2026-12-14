@@ -5,7 +5,8 @@
 - an Agent call that sets `model` or `isolation`, so an agent runs on the model of its tier and in the worktree
   that `crew-lead` made;
 - a Bash command with a Git or GitHub action (SPEC §6.6) that the project's modes set to `deny`, every such action
-  of a worker, reviewer or judge, and their changes to branches outside their own attempt;
+  of a worker, reviewer or judge, and their changes to branches outside their own attempt, in the repositories of
+  the project;
 - a merge by another method than the project's `merge-method`, or by one the hook cannot tell;
 - an action on a GitHub repository that no remote of the project names, or on one the hook cannot tell, each other
   repository of the project having modes of its own;
@@ -983,7 +984,17 @@ def git_actions(args: list[str], directory: str) -> set[str]:
         found = worktree_actions(rest, directory)
     else:
         found = changed(rewritten(command, rest, directory), directory)
+    if found and not of_project(directory):
+        return set()
     return tagged(found, directory_repository(directory)) if found & set(ACTIONS) else found
+
+
+def of_project(directory: str) -> bool:
+    """Whether the repository at `directory` is the project's or one in it, by the Git directory that its worktrees
+    share. Without `CREW_PROJECT`, and where Git cannot tell, every repository counts as the project's."""
+    project = os.environ.get("CREW_PROJECT", "")
+    common = git(directory, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return not project or not common or inside(os.path.realpath(project), common)
 
 
 def changed(targets: list[str], directory: str) -> set[str]:

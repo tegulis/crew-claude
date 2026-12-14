@@ -547,7 +547,8 @@ change only the branches of their own attempt, those under `crew-tmp/<run id>/<n
 remote-tracking branches, as `git fetch <remote>` does. They add and remove worktrees only below their attempt's
 directory, `$CREW_WT_DIR/<run id>/<n>`, detached or on their own branches, and change no other worktree. The guard hook
 takes the attempt from the branch checked out where a command runs. An agent that needs more names it in its report, and
-`crew-lead` does it and tells the agent.
+`crew-lead` does it and tells the agent. A repository whose Git directory lies outside the project, such as a probe in a
+temporary directory, is the agent's own: changing its branches takes no mode.
 
 | Action | Covers |
 |---|---|

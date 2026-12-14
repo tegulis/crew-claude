@@ -596,6 +596,18 @@ def test_an_agent_commits_on_no_branch_of_the_user(run, repo, attempt):
     assert "sets `rewrite` to `deny`" in bash(run, "git revert HEAD", repo)
 
 
+def test_a_repository_outside_the_project_is_the_agent_s_own(run, repo, attempt, tmp_path):
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path / "probe")], env=env, check=True)
+    variables = {"CREW_PROJECT": str(repo), "CREW_WT_DIR": str(tmp_path)}
+    probe = f"cd {tmp_path / 'probe'} && git commit -m x && git reset --hard HEAD~1 && git branch -D main"
+    assert bash(run, probe, repo, "crew-worker-standard", **variables) is None
+    assert "Only crew-lead" in bash(run, "git commit -m x", repo, "crew-worker-standard", **variables)
+    assert "own attempt" in bash(run, f"git -C {attempt} branch -D crew-tmp/run/2/main", repo, "crew-worker-standard",
+                                 **variables)
+    assert "Only crew-lead" in bash(run, "W=/x; git -C $W commit -m x", repo, "crew-worker-standard", **variables)
+
+
 def test_variables_of_the_environment_name_the_directory(repo, tmp_path, monkeypatch):
     monkeypatch.setenv("CREW_WT_DIR", str(tmp_path))
     assert guard.actions('git -C "$CREW_WT_DIR/wt" commit --amend --no-edit', str(repo)) == set()
