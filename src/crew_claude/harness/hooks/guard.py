@@ -150,8 +150,9 @@ def subagent_reason(named: str, outside: list[str]) -> str:
         listed = ", ".join(f"`{name}`" for name in outside)
         reason += (
             " A worker, reviewer or judge changes only the branches of its own attempt, those under "
-            "`crew-tmp/<run id>/<n>/`, in a worktree on one of them, and fetches only into them or into remote-tracking "
-            f"branches, as `git fetch <remote>` does ({listed})."
+            "`crew-tmp/<run id>/<n>/`, in a worktree on one of them. It fetches only into them or into remote-tracking "
+            "branches, as `git fetch <remote>` does, and adds and removes worktrees only below its attempt's "
+            f"directory, `$CREW_WT_DIR/<run id>/<n>` ({listed})."
         )
     return (
         reason.strip() + " Write the worktree's path out in `git -C` or `cd`: the hook reads no variable that the "
@@ -861,8 +862,8 @@ def git_actions(args: list[str], directory: str) -> set[str]:
     if index >= len(args):
         return set()
     command = args[index]
-    if command not in ("push", "merge", "pull", "fetch", *REWRITE_VALUES, *COMMITS, "filter-branch", "filter-repo",
-                       "replace"):
+    if command not in ("push", "merge", "pull", "fetch", "worktree", *REWRITE_VALUES, *COMMITS, "filter-branch",
+                       "filter-repo", "replace"):
         return set()
     rest = args[index + 1 :]
     if rest[:1] in (["--help"], ["-h"]):
@@ -874,6 +875,8 @@ def git_actions(args: list[str], directory: str) -> set[str]:
         return merge_actions(command, rest, directory)
     if command == "fetch":
         return fetch_actions(rest, directory)
+    if command == "worktree":
+        return worktree_actions(rest, directory)
     return changed(rewritten(command, rest, directory), directory)
 
 
@@ -1005,6 +1008,56 @@ def fetch_actions(args: list[str], directory: str) -> set[str]:
         else:
             found.add("pull")
     return found
+
+
+WORKTREE_VALUES = {"add": {"-b", "-B", "--reason"}, "lock": {"--reason"}, "prune": {"--expire"}}
+LONG_OPTIONS["worktree add"] = ("checkout detach force guess-remote lock no-checkout no-detach no-force no-guess-remote "
+                                "no-lock no-orphan no-quiet no-reason no-track orphan quiet reason track")
+LONG_OPTIONS["worktree prune"] = "dry-run expire no-dry-run no-expire no-verbose verbose"
+
+
+def worktree_actions(args: list[str], directory: str) -> set[str]:
+    """`rewrite` for `git worktree add -B` of a branch outside crew-tmp/ that exists. `OUTSIDE` for what an attempt
+    does not own: a worktree outside its directory, a branch outside its own, and a change other than adding or
+    removing a worktree, `list` and `prune --dry-run` aside."""
+    command, rest = (args[0], args[1:]) if args else ("", [])
+    flags, positional, values = options(rest, WORKTREE_VALUES.get(command, set()), f"worktree {command}")
+    if command in ("", "list") or command == "prune" and flags & {"-n", "--dry-run"}:
+        return set()
+    space = namespace(directory)
+    if command not in ("add", "remove"):
+        return {OUTSIDE + f"git worktree {command}"}
+    found = set()
+    path = positional[0] if positional else ""
+    if not within(attempt_directory(space), path_in(directory, path)):
+        found.add(OUTSIDE + path)
+    if command == "remove":
+        return found
+    created = last(rest, WORKTREE_VALUES["add"], {"-b", "-B"}, "worktree add")
+    if created[0] == "-B" and exists(directory, f"refs/heads/{created[1]}"):
+        return found | changed([created[1] or ""], directory)
+    if created[0]:
+        branch = created[1] or ""
+    elif flags & {"-d", "--detach"}:
+        return found
+    elif len(positional) < 2:
+        branch = os.path.basename(os.path.normpath(path))  # Git checks out or creates the branch of that name.
+    elif exists(directory, f"refs/heads/{positional[1]}") or not exists(directory, f"{positional[1]}^{{commit}}"):
+        branch = positional[1]  # A branch, or one that Git creates from the remote-tracking branch of that name.
+    else:
+        return found  # A detached HEAD
+    return found if owns(space, branch) else found | {OUTSIDE + branch}
+
+
+def attempt_directory(space: str) -> str:
+    """The directory of the attempt of `space`, `$CREW_WT_DIR/<run id>/<n>`, or empty."""
+    root = os.environ.get("CREW_WT_DIR", "")
+    return os.path.realpath(os.path.join(root, *space.split("/")[1:])) if root and space else ""
+
+
+def within(root: str, path: str) -> bool:
+    """Whether `path` lies below `root`."""
+    return bool(root) and os.path.realpath(path) != root and inside(root, path)
 
 
 def remotes(directory: str) -> list[str]:

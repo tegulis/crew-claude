@@ -542,12 +542,14 @@ Each action of the table has a mode for the project: `deny` (nobody does it), `a
 or `auto` (`crew-lead` does it when the work calls for it, and reports it). Work on a run's worktrees and `crew-tmp/...`
 branches, and creating a branch or a tag, need no mode. Workers, reviewers and the judge do none of these actions. They
 change only the branches of their own attempt, those under `crew-tmp/<run id>/<n>/`, and fetch only into those or into
-remote-tracking branches, as `git fetch <remote>` does. The guard hook takes the attempt from the branch checked out
-where a command runs. An agent that needs another fetch names it in its report, and `crew-lead` fetches and tells it.
+remote-tracking branches, as `git fetch <remote>` does. They add and remove worktrees only below their attempt's
+directory, `$CREW_WT_DIR/<run id>/<n>`, detached or on their own branches, and change no other worktree. The guard hook
+takes the attempt from the branch checked out where a command runs. An agent that needs more names it in its report, and
+`crew-lead` does it and tells the agent.
 
 | Action | Covers |
 |---|---|
-| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: a commit on it (`git commit`, `cherry-pick`, `revert`, `am`), a fetch into it other than a pull (`+`, `--force`, another source or a URL, `--prune-tags`), rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
+| `rewrite` | changing a local branch or tag that is not a run's scratch, other than by creating it, pulling or merging: a commit on it (`git commit`, `cherry-pick`, `revert`, `am`), a fetch into it other than a pull (`+`, `--force`, another source or a URL, `--prune-tags`), `git worktree add -B` of it, rebase (`git pull --rebase` of its own remote branch too), squash, amend, reset, rename or delete it, move or delete a tag |
 | `pull` | fast-forwarding such a branch to its own remote branch: `git pull --ff-only` of no other branch, `git merge --ff-only` of `@{u}` or `<remote>/<branch>`, and `git fetch <remote> <branch>:<branch>` |
 | `merge` | any other merge into such a branch: `git merge`, and `git pull` of another branch or without `--ff-only`, since it can make a merge commit |
 | `push-new` | pushing a branch that the remote lacks |

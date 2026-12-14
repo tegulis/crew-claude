@@ -20,10 +20,11 @@ def run(tmp_path):
     home = tmp_path / "home"
     (home / ".crew-claude/notes").mkdir(parents=True)
 
-    def run(call, repo="tegulis/api") -> str | None:
+    def run(call, repo="tegulis/api", **variables) -> str | None:
         """The reason of a denial, or None when the call may proceed."""
         stdin = call if isinstance(call, str) else json.dumps(call)
         env = {"HOME": str(home), "PATH": os.environ["PATH"], "GIT_CONFIG_NOSYSTEM": "1", "CREW_REPO": repo}
+        env |= variables
         result = subprocess.run([sys.executable, str(GUARD)], input=stdin, capture_output=True, text=True, env=env)
         if result.returncode == 2:
             return result.stderr
@@ -209,6 +210,9 @@ def repo(tmp_path):
         ("git update-ref refs/heads/feature HEAD~1", {"rewrite"}),
         ("git update-ref -d refs/heads/crew-tmp/run/1/main", set()),
         ("git filter-branch --all", {"rewrite"}),
+        ("git worktree add -B feature /tmp/x HEAD", {"rewrite"}),
+        ("git worktree add -B new /tmp/x && git worktree add -b crew-tmp/r/1/main /tmp/r/1 HEAD", set()),
+        ("git worktree add -B crew-tmp/run/1/main /tmp/x && git worktree remove /tmp/x && git worktree prune", set()),
         ("gh pr view 3 && gh pr list", set()),
         ("gh pr create --title t --body-file - <<'EOF'\ngit push --force origin main\nEOF", {"pr-open"}),
         ("gh pr edit 3 --add-label x", {"pr-edit"}),
@@ -527,6 +531,48 @@ def test_an_agent_leaves_other_fetches_to_the_lead(run, repo, attempt, command):
     command = command.format(wt=attempt)
     assert "fetches only into them or into remote-tracking branches" in bash(run, command, repo, "crew-judge-standard")
     assert bash(run, command, repo, "crew-lead") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C {wt} worktree add -b crew-tmp/run/3/c {wt}/c HEAD && git -C {wt} worktree add {wt}/d crew-tmp/run/3/b",
+        "git -C {wt} worktree add --detach {wt}/e HEAD && git -C {wt} worktree add {wt}/f v1",
+        "cd {wt} && git worktree add -B crew-tmp/run/3/b g && git worktree remove --force g",
+        "git worktree list && git -C {wt} worktree prune --dry-run",
+    ],
+)
+def test_an_agent_adds_and_removes_worktrees_in_its_own_directory(run, repo, attempt, tmp_path, command):
+    modes(run, {"modes": {action: "deny" for action in guard.ACTIONS}})
+    command = command.format(wt=attempt)
+    assert bash(run, command, repo, "crew-reviewer-standard", CREW_WT_DIR=str(tmp_path)) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C {wt} worktree add -b crew-tmp/run/3/c {tmp}/x HEAD",
+        "git -C {wt} worktree add -b other {wt}/c HEAD",
+        "git -C {wt} worktree add {wt}/c feature",
+        "git -C {wt} worktree add {wt}/c",
+        "git -C {wt} worktree add -B crew-tmp/run/2/main {wt}/c",
+        "git -C {wt} worktree add {wt}",
+        "git -C {wt} worktree remove {tmp}/wt",
+        "git -C {wt} worktree prune",
+        "git -C {wt} worktree move {wt}/c {wt}/d && git -C {wt} worktree lock {wt}/c",
+        "git worktree add -b crew-tmp/run/3/c {wt}/c HEAD",
+    ],
+)
+def test_an_agent_leaves_other_worktrees_to_the_lead(run, repo, attempt, tmp_path, command):
+    command = command.format(wt=attempt, tmp=tmp_path)
+    reason = bash(run, command, repo, "crew-worker-standard", CREW_WT_DIR=str(tmp_path))
+    assert "adds and removes worktrees only below its attempt's directory" in reason
+    assert bash(run, command, repo, "crew-lead", CREW_WT_DIR=str(tmp_path)) is None
+
+
+def test_an_agent_needs_the_run_directory_for_a_worktree(run, repo, attempt):
+    command = f"git -C {attempt} worktree add -b crew-tmp/run/3/c {attempt}/c HEAD"
+    assert "below its attempt's directory" in bash(run, command, repo, "crew-worker-standard")
 
 
 def test_a_fetch_into_a_branch_of_the_user_is_refused_to_an_agent(run, repo):

@@ -55,8 +55,9 @@ repository and a setting in the project's file. No file changes these limits:
   `crew-tmp/<run id>/<n>/main`, and it may reorder and squash its own commits until it reports. Workers, reviewers and
   the judge change only the branches of their own attempt, those under `crew-tmp/<run id>/<n>/`: the guard hook takes
   the attempt from the branch of the worktree a command runs in. They fetch only into those branches or into
-  remote-tracking branches (`git fetch <remote>`). An agent that needs another fetch names it in its report, and
-  `crew-lead` does it. `crew-lead` creates the delivery branch and the tags that the project's rules ask for.
+  remote-tracking branches (`git fetch <remote>`), and add and remove worktrees only below their attempt's directory,
+  `$CREW_WT_DIR/<run id>/<n>`. An agent that needs more names it in its report, and `crew-lead` does it. `crew-lead`
+  creates the delivery branch and the tags that the project's rules ask for.
 - `crew-lead` makes worktrees with `git worktree add` under `$CREW_WT_DIR`. Nobody uses Claude Code's worktree
   isolation or `EnterWorktree`.
 - The worktrees of a run and its `crew-tmp/...` branches are crew's scratch space. `crew-lead` removes them at
