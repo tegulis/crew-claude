@@ -14,7 +14,7 @@ The host needs Linux, Docker, Git, [uv](https://docs.astral.sh/uv/), Python 3.11
 subscription. It does not need Claude Code.
 
 ```sh
-uv tool install .
+uv tool install --reinstall .
 ```
 
 ## Use
