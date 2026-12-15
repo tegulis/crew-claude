@@ -15,6 +15,13 @@ GUARD = harness.PACKAGED / "hooks/guard.py"
 guard = harness.guard()
 
 
+@pytest.fixture(autouse=True)
+def no_jail_variables(monkeypatch):
+    """The in-process calls of the hook read `CREW_*` from the environment, which a jail sets."""
+    for name in [name for name in os.environ if name.startswith("CREW_")]:
+        monkeypatch.delenv(name)
+
+
 @pytest.fixture
 def run(tmp_path):
     home = tmp_path / "home"
