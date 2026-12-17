@@ -18,7 +18,8 @@ git branch --list 'crew-tmp/*' --format='%(refname:short) %(objectname:short) %(
 
 For each run directory, show the user the attempts in it, whether each worktree has uncommitted files
 (`git -C <worktree> status --short`), and the last commit of its branch. A coding run with a second opinion holds
-its plans, `plan-<n>.md`, and a worktree only for the plan that was implemented and for an attempt that stopped. A
+its plans, `plan-<n>.md`, and a worktree only for the plan that was implemented and for an attempt that stopped. Each
+attempt of a coding run has a review worktree, `review-<n>`, which is detached and has no branch of its own. A
 research run holds `answer.md` files and no worktree.
 
 ## Remove
@@ -27,6 +28,7 @@ Remove only what the user confirmed, one run at a time:
 
 ```bash
 git worktree remove <run>/<n>
+git worktree remove <run>/review-<n>
 git branch --list 'crew-tmp/<run id>/*'
 git branch -D crew-tmp/<run id>/<n>/main
 rm <run>/plan-<n>.md

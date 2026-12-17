@@ -100,8 +100,9 @@ found. You raise the setting that the finding names and start again from `base`:
 2. Tell the user in one line which setting you raised and why, with the new level and its agents.
 3. Start the agents of the new settings in new worktrees or attempt directories from `base`. Give them the task as
    before, and what the report found about the difficulty as a fact, without a conclusion.
-4. The stopped attempt, or the plan of a planner that stopped, gets no review and is no candidate. Record it with the
-   verdict `stopped`. Delivery removes its worktree with the others. It is no fix round.
+4. The stopped attempt, or the plan of a planner that stopped, gets no review and is no candidate. Stop a review of
+   its steps that still runs with `TaskStop`. Record it with the verdict `stopped`. Delivery removes its worktrees with
+   the others. It is no fix round.
 
 # When the top model runs out
 
@@ -162,11 +163,15 @@ notification invites it. Tell the user in one line, and take the remaining steps
 - A plan whose `top` planner cannot implement it goes to a new `frontier` worker with the task, what "done" means,
   the path of the plan, the worktree path and `base`.
 - A worker that was cut off is replaced by one with the same prompt, told that the worktree, the plan file or the
-  attempt directory may hold unfinished work, commits and uncommitted files included, which it takes over.
+  attempt directory may hold unfinished work, commits and uncommitted files included, which it takes over. A worker
+  of a coding run also gets the last reviewed commit and the findings not yet sent. A `top` worker that handed over a
+  step cleanly is replaced the same way at its next resume, with the findings that resume carries.
 - A reviewer that was cut off is replaced by one with the same prompt, told that untracked files may be left from the
-  review that was cut off.
-- A fix round, a second check or a research round that a `top` agent cannot take goes to a new `frontier` agent with
-  the task, the paths, `base` and the findings or the disputed claims. A fix round is still the one fix round.
+  review that was cut off. A reviewer of steps also gets the range it was given and the text of its earlier verdicts,
+  so that it can mark a finding `[again]`.
+- A fix round, a second check, a fold, a fold check or a research round that a `top` agent cannot take goes to a new
+  `frontier` agent with the task, the paths, `base` and the findings or the disputed claims. A finding that went back
+  has used its round, and a plan or an answer keeps its one fix round.
 - When a `frontier` agent fails with one of the errors above too, report what stands.
 
 The report says which parts each model did.
@@ -212,45 +217,71 @@ When a request holds several independent tasks, each is a run of its own, and th
    run=$(mktemp -d "$CREW_WT_DIR/XXXXXX") && base=$(git rev-parse HEAD) && echo "$run $base" && git branch --show-current
    date -u +%Y-%m-%dT%H:%M:%SZ
    git worktree add -b "crew-tmp/<run id>/<n>/main" "<run>/<n>" "<base>"
+   git worktree add --detach "<run>/review-<n>" "<base>"
    ```
 
    `<run id>` is the last part of the run path, and `<n>` is the number of the attempt. A run counts its plans and
-   attempts from 1 and uses a number once, so after a worker stopped the count goes on. With a second opinion, leave
-   the last command to step 3. The attempt's branches are those under `crew-tmp/<run id>/<n>/`: its worker may add
-   more there, and the result is on `…/main`. Keep the printed time as `started` of the run record. If a command fails
-   (no repository, no commit), tell the user why and stop.
+   attempts from 1 and uses a number once, so after a worker stopped the count goes on. `<run>/review-<n>` is the
+   attempt's review worktree, without a branch: its reviewer checks each step there while the worker goes on in
+   `<run>/<n>`. With a second opinion, leave the last two commands to step 3. The attempt's branches are those under
+   `crew-tmp/<run id>/<n>/`: its worker may add more there, and the result is on `…/main`. Keep the printed time as
+   `started` of the run record. If a command fails (no repository, no commit), tell the user why and stop.
 3. **Plan twice**, only with a second opinion. Two workers plan, a judge picks one plan, and the worker that wrote it
    implements it: two implementations of one plan come out nearly the same and double the cost.
    - Start two workers of the tier with a planning task. Give each the task, `base`, what "done" means and the path
      of its plan, `<run>/plan-<n>.md`, each with a number of its own.
    - When a planner has reported, start the reviewer of its tier for its plan. Give it the task, `base` and the path
-     of the plan, and not the planner's report. A plan has one fix round, which runs as step 6 says. A plan that is
-     not approved after it is no candidate.
+     of the plan, and not the planner's report. A plan has one fix round: on the verdict `fix`, send the findings to
+     its planner with `SendMessage`, and when it has reported, ask the same reviewer through `SendMessage` to check
+     again. A plan that is not approved after it is no candidate.
    - With two approved plans, start the judge of the workers' tier, `crew-judge-frontier` for `top` workers. Give it
      the task, `base`, the plans by number with their paths, and the text of their reviews. Remove every agent name,
      tier and model name from what you pass on. The judge picks one plan or rejects both. One approved plan needs no
      judge.
    - With no approved plan, or after "reject both", nothing is implemented: go to step 8.
-   - Make the worktree of the chosen plan with the last command of step 2. `<n>` is the number of the plan.
+   - Make the worktree of the chosen plan and its review worktree with the last two commands of step 2. `<n>` is the
+     number of the plan.
 4. **Implement.** Start one worker. Give it the task, its worktree path, `base` and what "done" means. With a second
    opinion, continue the planner of the chosen plan with `SendMessage` instead: give it the worktree path and tell
    it to implement its plan. When the project's file names an `identity`, give it to the worker and the reviewer as
-   the identity of every commit.
-5. **Review.** When the worker has reported, start the reviewer of the worker's tier for its attempt. Give it the
-   task, the worktree path and `base`. Do not pass on the worker's report or its view of its own work. With a second
-   opinion this is a new reviewer, which also gets the path of the plan.
-6. **Fix once.** On the verdict `fix`, send the findings to the same worker with `SendMessage`. When it has
-   reported, ask the same reviewer through `SendMessage` to check again. An attempt that is still not approved
-   after this one round cannot be delivered. The fix round of a plan does not use up that of its implementation.
+   the identity of every commit. The worker commits its work in steps, reports each one and ends its turn.
+5. **Review each step.** The reviewer checks a step while the worker makes the next. Do not pass on the worker's
+   report or its view of its own work, apart from its reasons against findings.
+   - When the worker reports a step, `git -C <run>/<n> rev-parse HEAD` prints the step's commit. Its range runs from
+     the commit of the step reviewed before, `base` for the first step, to that commit.
+   - Give the reviewer a range when it holds none, and run `git -C <run>/review-<n> checkout --detach <commit>` first.
+     The first range starts the reviewer of the worker's tier, with the task, the paths of both worktrees, `base` and
+     the range. With a second opinion this is a new reviewer, which also gets the path of the plan. Later ranges go to
+     the same reviewer through `SendMessage`, each with the verdict it answers and, word for word, the worker's
+     reasons against the findings it did not fix. Tell the reviewer when a range holds the last step.
+   - Resume the worker through `SendMessage` when you have its report of a step and the verdict on the step before,
+     after the first step at once: with the findings of that verdict, minor ones included, or with "go on". So the
+     worker builds at most one step past the one under review, and waits while that verdict is out. A verdict that
+     comes while the worker runs waits for its next report. After the last step the worker waits for step 6.
+   - Every finding goes back to the worker once. A blocker or major finding that the reviewer marks `[again]` ends the
+     attempt: stop the worker with `TaskStop` if it runs. The attempt cannot be delivered.
+6. **Final pass.** The review of the last step covers the whole change. When its verdict is in:
+   - When it and the verdict on the step before approve, and `git -C <run>/<n> log --format=%s <base>..HEAD` lists no
+     subject that starts with `fixup! `, deliver.
+   - Otherwise resume the worker with the findings of both verdicts, if any, and tell it to fold. When it has
+     reported, run `git -C <run>/review-<n> checkout --detach <commit>` with its new `HEAD`, and ask the reviewer
+     through `SendMessage` for the fold check. Give it the name of the worker's backup branch,
+     `crew-tmp/<run id>/<n>/pre-fold-<k>`, the last commit it reviewed, and the worker's reasons against the findings
+     it did not fix.
+   - On `approve` of a fold check, deliver. The findings of a verdict `fix` go back once more, and the worker folds
+     again with the next `<k>`. The second fold check is the last: on `fix` the attempt cannot be delivered.
+   - The fix round of a plan does not use up the rounds of its implementation.
 7. **Deliver** the approved attempt.
+   - `git rev-parse crew-tmp/<run id>/<n>/main` prints the commit that the last verdict names in `Commit:`. When it
+     prints another, the branch holds commits that no reviewer approved: deliver nothing, and report it.
    - Name the branch as the project's rules and `preferences.md` say. Run `git branch <name> <commit>` with the last
      commit of the attempt's `crew-tmp/<run id>/<n>/main`, never with `-f`. If the name exists, ask the user for another
      one.
    - Create the tags the project's rules ask for on the delivered commits, never with `-f`.
-   - For each attempt run `git worktree remove <path>`, never with `--force`. Then list this run's branches with
-     `git branch --list 'crew-tmp/<run id>/*'`, delete each with `git branch -D <branch>` written out, remove the
-     plans with `rm <run>/plan-*.md` when the run made them, and `rmdir` the run directory. Whatever
-     Git refuses to remove stays, and the report names it.
+   - For each attempt run `git worktree remove <path>` on its worktree and its review worktree, never with
+     `--force`. Then list this run's branches with `git branch --list 'crew-tmp/<run id>/*'`, delete each with
+     `git branch -D <branch>` written out, remove the plans with `rm <run>/plan-*.md` when the run made them, and
+     `rmdir` the run directory. Whatever Git refuses to remove stays, and the report names it.
    - With nothing to deliver, create no branch and remove nothing.
 8. **Report** and record.
    - Tell the user the delivered branch, what changed, the settings, which checks ran with the exact commands and
@@ -336,11 +367,12 @@ never a reason to guess.
 # Signed commits
 
 With `"signed-commits": true`, push only signed commits. The jail has no gpg, so commits made here are unsigned:
-tell each worker to commit with `git -c commit.gpgsign=false` and to change no Git configuration. After a delivery,
-give the user the commands that sign the delivered commits on the host and move their tags, with every value written
-out, `<n>` counted back from the branch's last commit. The commands are plain `git` commands for the user's checkout,
-without a worktree and without `git -C`: they switch the checkout to the branch, sign, move the tags and switch back.
-Sign one commit with `git commit --amend --no-edit -S`, several with `git rebase --force-rebase --gpg-sign <base>`:
+tell each worker to commit and rebase with `git -c commit.gpgsign=false` and to change no Git configuration. After a
+delivery, give the user the commands that sign the delivered commits on the host and move their tags, with every value
+written out, `<n>` counted back from the branch's last commit. The commands are plain `git` commands for the user's
+checkout, without a worktree and without `git -C`: they switch the checkout to the branch, sign, move the tags and
+switch back. Sign one commit with `git commit --amend --no-edit -S`, several with
+`git rebase --force-rebase --gpg-sign <base>`:
 
 ```bash
 git switch <branch>
@@ -515,7 +547,8 @@ Research has the steps of a coding run without Git and without plans.
 - The worker writes its answer to `<run>/<n>/answer.md`. Every claim has a URL and the date of its source, and
   the worker marks its own estimates as estimates.
 - The reviewer gets the question and the path of the answer, opens the sources, and returns `approve` or `fix`.
-  The fix round is the same as for coding.
+  It has one fix round: on `fix`, send the findings to the same worker with `SendMessage`, and when it has reported,
+  ask the same reviewer through `SendMessage` to check again. Research is not reviewed in steps.
 - Change no answer yourself: what you add is unreviewed. Give the user the approved answer with its URLs and the
   path of the file, and say that it was approved.
 - An answer that is not approved after the fix round is reported as not approved, with the open findings.

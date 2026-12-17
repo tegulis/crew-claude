@@ -52,9 +52,9 @@ repository and a setting in the project's file. No file changes these limits:
   `commondir` and `config.worktree` when they exist are read-only. Worktrees, commits, branches and tags work. A
   submodule cannot be initialized in the main checkout, and `git gc` can fail on those records.
 - A worker commits only on the branches of its attempt and creates no tag. Its result is on the branch of its worktree,
-  `crew-tmp/<run id>/<n>/main`, and it may reorder and squash its own commits until it reports. Workers, reviewers and
-  the judge change only the branches of their own attempt, those under `crew-tmp/<run id>/<n>/`: the guard hook takes
-  the attempt from the branch of the worktree a command runs in. They fetch only into those branches or into
+  `crew-tmp/<run id>/<n>/main`, and it may reorder and squash its own commits until its last report. Workers, reviewers
+  and the judge change only the branches of their own attempt, those under `crew-tmp/<run id>/<n>/`: the guard hook
+  takes the attempt from the branch of the worktree a command runs in. They fetch only into those branches or into
   remote-tracking branches (`git fetch <remote>`), and add and remove worktrees only below their attempt's directory,
   `$CREW_WT_DIR/<run id>/<n>`, which keeps such a worktree inside the attempt's own: it stays out of the commits and is
   removed before the agent reports. An agent that needs more names it in its report, and `crew-lead` does it. A

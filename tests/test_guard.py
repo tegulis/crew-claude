@@ -493,12 +493,46 @@ def attempt(repo, tmp_path):
         "git -C {wt} rebase main crew-tmp/run/3/b && git -C {wt} branch -f crew-tmp/run/3/b HEAD",
         "git -C {wt} branch -D crew-tmp/run/3/b && git -C {wt} update-ref -d refs/heads/crew-tmp/run/3/b",
         "git -C {wt} merge --no-ff crew-tmp/run/3/b && git -C {wt} checkout -B crew-tmp/run/3/b",
+        "git -C {wt} commit --fixup=HEAD -m x && git -C {wt} branch crew-tmp/run/3/pre-fold-1 && "
+        "git -C {wt} -c commit.gpgsign=false rebase --autosquash main",
     ],
 )
 def test_an_agent_changes_the_branches_of_its_own_attempt(run, repo, attempt, command):
     modes(run, {"modes": {action: "deny" for action in guard.ACTIONS}})
     for agent in ("crew-worker-standard", "crew-reviewer-standard", "crew-lead"):
         assert bash(run, command.format(wt=attempt), repo, agent) is None, agent
+
+
+def test_a_worker_goes_on_with_a_fold_that_stopped_at_a_conflict(run, repo, attempt, tmp_path):
+    """The fold of a fixup commit into a step that a later step changed again stops at a conflict."""
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    env |= {"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com"}
+    env |= {"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com"}
+
+    def git(*args, check=True):
+        return subprocess.run(["git", "-C", str(attempt), *args], env=env, check=check, capture_output=True)
+
+    base = git("rev-parse", "HEAD").stdout.decode().strip()
+    for text, args in (("1", ["-m", "Step one"]), ("2", ["-m", "Step two"]), ("3", ["--fixup=HEAD~1"])):
+        (attempt / "f").write_text(text + "\n")
+        git("add", "f")
+        git("commit", "-q", *args)
+    assert git("rebase", "--autosquash", base, check=False).returncode != 0
+    git("add", "f")
+    modes(run, {"modes": {action: "deny" for action in guard.ACTIONS}})
+    command = f"git -C {attempt} -c commit.gpgsign=false rebase --continue"
+    assert bash(run, command, repo, "crew-worker-standard") is None
+
+
+def test_the_lead_moves_the_review_worktree_of_an_attempt(run, repo, attempt, tmp_path):
+    modes(run, {"modes": {action: "deny" for action in guard.ACTIONS}})
+    review = tmp_path / "run/review-3"
+    for command in (
+        f"git worktree add --detach {review} crew-tmp/run/3/main",
+        f"git -C {review} checkout -q --detach crew-tmp/run/3/main",
+        f"git worktree remove {review}",
+    ):
+        assert bash(run, command, repo, "crew-lead", CREW_WT_DIR=str(tmp_path)) is None, command
 
 
 @pytest.mark.parametrize(

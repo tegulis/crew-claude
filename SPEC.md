@@ -83,10 +83,16 @@ D10, D11 and D25 are retired.
 - **[D40]** A worker checks its work by its reviewer's questions and runs the project's checks before it reports, and
   fixes what it finds, so fewer attempts need a fix round, which costs a second stretch of the worker and a second
   review in sequence. The questions are written once and rendered into both prompts (§5.2). The reviewer still runs
-  the checks itself and never gets the worker's account.
+  the checks itself, and of the worker's account it gets only the reasons against its findings [D42].
 - **[D41]** Independent tasks of one request run as separate runs at the same time, each with its own settings, run
   directory, worktrees, delivery branch and run record, and nothing integrates them (§6). Tasks that touch the same
   files are not independent.
+- **[D42]** An attempt at code is reviewed one commit at a time while its worker makes the next, at every level that
+  codes, so a finding comes back while the worker still has its context (§6.2). The worker is at most one step ahead
+  of the step under review. Every finding goes back to the worker once, and a blocker or major finding that comes
+  back ends the attempt. The worker folds its fix commits into the commits they fix after the last step, and the
+  reviewer approves that history. A fix commit takes no version bump of its own, since it becomes part of the commit
+  it fixes. Plans and research answers keep one review with one fix round.
 
 ## 1. Goal
 
@@ -400,6 +406,11 @@ scope.
   reports. The reviewer's prompt does not say that the worker checked.
 - **Background.** Subagents that the lead starts run in the background by default, so two workers run in parallel
   [subagents]. They cannot ask you questions, so an open question goes into their report.
+- **Hand-over of a step [D42].** The lead learns of an agent's work only from the notification that ends its turn,
+  and `SendMessage` to an agent that has ended resumes it with its context [subagents]. So a worker of code ends its
+  turn after each commit, and the lead resumes it at once and gives the commit to the reviewer. No message goes to an
+  agent that is running: how a running agent takes one is not documented beyond course corrections, and a fix that
+  arrived in the middle of a step would mix with unfinished work.
 - **No nesting.** Workers, reviewers and judges have no `Agent` tool.
 - **Permissions [D6].** Sessions run in `bypassPermissions` mode. The jail is the boundary. Deny rules and hooks
   still apply in this mode [permission-modes]. Claude Code refuses this mode as root, and the jail user is not
@@ -458,13 +469,14 @@ A level names a pair of settings. Level 1 is outside both.
   one place or a few files, says what to do, a check of the repository would catch a mistake, and the change is cheap
   to undo. The table says when each setting rises. For code that is hard to undo the lead raises a setting it is in
   doubt about.
-- **A worker that finds the task harder than it looked** stops, commits what stands and opens its report with
-  `Harder than it looked:`. `crew-lead` raises the setting the finding names (the tier for mistakes that would be
-  subtle or a change that touches many parts, the second opinion for open design choices), tells you in a line, and
-  starts the agents of the new settings from `base` in new worktrees (or attempt directories), with what the report
-  found. The stopped attempt or plan is no candidate, has no review and is recorded with the verdict `stopped`. It is
-  no fix round. A stop goes to you when the lead may not raise what it names: the tier above `frontier`, a setting of
-  a run on `top`, or the second opinion of a run that has one.
+- **A worker that finds the task harder than it looked** stops, also between the steps of an attempt, commits what
+  stands and opens its report with `Harder than it looked:`. `crew-lead` raises the setting the finding names (the tier
+  for mistakes that would be subtle or a change that touches many parts, the second opinion for open design choices),
+  tells you in a line, and starts the agents of the new settings from `base` in new worktrees (or attempt directories),
+  with what the report found. The stopped attempt or plan is no candidate, has no review and is recorded with the
+  verdict `stopped`; a review of its steps that still runs is stopped. It is no fix round. A stop goes to you when the
+  lead may not raise what it names: the tier above `frontier`, a setting of a run on `top`, or the second opinion of a
+  run that has one.
 - **`top`** is the highest tier. Levels 6 and 7 run only when you name them or ask for Fable, because Fable uses
   quota fastest. When `crew-lead` thinks a task needs `top`, it says so and asks. A second opinion on `top` needs
   your word of its own **[D37]**: a request for `top`, level 6 or Fable that names none runs at level 6, and
@@ -475,49 +487,65 @@ A level names a pair of settings. Level 1 is outside both.
   each one the same task with no hints.
 - **When Fable runs out [D26].** On the `top` tier, `crew-lead` takes as the end of Fable for the request a `top`
   agent's failure at its model's limit or at a usage limit the error does not name, on usage credits, at a spend limit
-  or on what an admin allows, or a transcript that shows another model with neither a safety switch nor an
-  availability fallback to explain it. Its prompt lists the errors. Some of them refuse every model, and then the
-  frontier agent fails too and the run ends. It starts and messages no `top` agent after that. Frontier agents take
-  over the worktree, plan or answer as it stands, so an Opus reviewer can check work that Fable did, and an Opus
-  worker implements the picked plan of a Fable planner. A finished verdict
-  stands, and the fix round stays the only one. The work of an agent that a safety switch or an availability fallback
-  moved stands too, and the request stays with the `top` tier. The 5-hour and weekly limits hold for every model and
-  end the run. §4 says what Claude Code does at the limit.
+  or on what an admin allows, or a transcript that shows another model with neither a safety switch nor an availability
+  fallback to explain it. Its prompt lists the errors. Some of them refuse every model, and then the frontier agent
+  fails too and the run ends. It starts and messages no `top` agent after that. Frontier agents take over the worktree,
+  plan or answer as it stands, so an Opus reviewer can check work that Fable did, and an Opus worker implements the
+  picked plan of a Fable planner, or takes over the steps of a Fable worker at its next resume. A finished verdict
+  stands, and a finding that went back has used its round. The work of an agent that a safety switch or an availability
+  fallback moved stands too, and the request stays with the `top` tier. The 5-hour and weekly limits hold for every
+  model and end the run. §4 says what Claude Code does at the limit.
 
 ### 6.2 Coding
 
 1. **Prepare.** Read the relevant notes; `preferences.md` is already loaded (§7). Choose the settings. Ask only for
    what is missing and needed, and remember the answer.
 2. **Set up.** `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, `base=$(git rev-parse HEAD)`, a note of the branch the checkout
-   is on, and for the attempt `git worktree add -b crew-tmp/<run>/<n>/main "$run/<n>" "$base"`. The attempt's branches
-   are those under `crew-tmp/<run>/<n>/`, so its agents can hold several, and the result is on `…/main`. If this fails
-   (no repository, no commit), say why and stop. Crew does not use Claude Code's `isolation: worktree` **[D7]**, which
-   creates worktrees inside the repository under `.claude/worktrees/`, branches from the default branch and takes no
-   branch name [worktrees].
+   is on, and for the attempt `git worktree add -b crew-tmp/<run>/<n>/main "$run/<n>" "$base"` and its review worktree
+   `git worktree add --detach "$run/review-<n>" "$base"`, where the reviewer checks each step while the worker goes on.
+   The attempt's branches are those under `crew-tmp/<run>/<n>/`, so its agents can hold several, and the result is on
+   `…/main`. If this fails (no repository, no commit), say why and stop. Crew does not use Claude Code's
+   `isolation: worktree` **[D7]**, which creates worktrees inside the repository under `.claude/worktrees/`, branches
+   from the default branch and takes no branch name [worktrees].
 3. **Plan twice [D38].** Only with a second opinion, before the attempt has a worktree. Two workers of the tier each
    write a plan to `<run>/plan-<n>.md`. They read the checkout and change nothing in it: the guard hook refuses their
-   commits there, and the rest is prompted. A reviewer of the tier checks each plan against the task and the code,
-   with one fix round as in step 6. With two approved plans the judge (§5.1) gets the task, the plans by number and
-   their reviews, but never agent or model names, and picks one or rejects both, with reasons. One approved plan
-   needs no judge. Without an approved plan, or after the judge rejected both, nothing is implemented. The lead then
-   makes the worktree of the chosen plan, with the plan's number as `<n>`.
+   commits there, and the rest is prompted. A reviewer of the tier checks each plan against the task and the code, with
+   one fix round: the findings go to the planner, and the same reviewer checks again. With two approved plans the judge
+   (§5.1) gets the task, the plans by number and their reviews, but never agent or model names, and picks one or rejects
+   both, with reasons. One approved plan needs no judge. Without an approved plan, or after the judge rejected both,
+   nothing is implemented. The lead then makes the worktrees of the chosen plan, with the plan's number as `<n>`.
 4. **Implement.** Launch one worker with the task, its worktree path and what "done" means. With a second opinion
    the worker is the planner of the chosen plan, continued with `SendMessage` and its agent ID [subagents], so the
    implementation starts from what the planner read. A worker works only inside its worktree, commits, runs the
    project's own checks, answers its reviewer's questions about its change **[D40]**, fixes and commits what they
-   find, and reports what changed and what it is unsure about. A planner checks its plan, and a researcher its
-   answer, the same way.
-5. **Review.** Launch the reviewer of the worker's tier with the task, the worktree path and `base`, but not the
-   worker's self-assessment. With a second opinion it is a new reviewer, which also gets the plan. The reviewer reads
-   the diff and runs the repository's checks itself. It returns `approve` or `fix`, with findings by severity and the
-   exact commands it ran, with their results.
-6. **Fix once.** On `fix`, send the findings to the same worker with `SendMessage` and its agent ID. Then the same
-   reviewer checks again, also through `SendMessage`. If the attempt is still not approved after one round, it
-   cannot be delivered. A plan's fix round and that of its implementation are separate.
+   find, and reports what changed and what it is unsure about. It does so in steps **[D42]**: a step is one commit
+   with one independent change, and after each one the worker reports it and ends its turn. A planner checks its
+   plan, and a researcher its answer, the same way, in one piece.
+5. **Review each step [D42].** For each step the lead checks the review worktree out at the step's commit and gives
+   the reviewer of the worker's tier the range from the commit it reviewed last, `base` at first, to the step's. The
+   first range starts the reviewer, with the task, both worktree paths and `base`, but not the worker's
+   self-assessment; with a second opinion it is a new reviewer, which also gets the plan. Later ranges go to the same
+   reviewer through `SendMessage`, with the worker's reasons against findings it did not fix. The reviewer reads the
+   range, runs the checks that cover it, and returns `approve` or `fix` with the commit it reviewed, findings by
+   severity and the exact commands it ran, with their results. It asks whether the work is complete only at the last
+   step. The lead resumes the worker after a step once the verdict on the step before is in, with its findings, so
+   the worker builds at most one step past the one under review. The worker fixes a finding in a `--fixup` commit of
+   the step it concerns, without a version bump, before it goes on. Every finding goes back once. A blocker or major
+   finding that the reviewer marks `[again]`, because the worker's fix or reasons did not settle it or because it is
+   in a fix, ends the attempt, and the lead stops the worker.
+6. **Final pass.** The review of the last step covers the whole change and every check. When it and the verdict on
+   the step before approve and the attempt has no fixup commit, the attempt is delivered. Otherwise the worker fixes
+   the last findings, keeps a backup branch `crew-tmp/<run>/<n>/pre-fold-<k>`, folds the fixups into their steps
+   with `git rebase --autosquash`, and checks that the fold changed no content. The reviewer then checks the folded
+   history: the fixes against its findings, the empty diff to the backup, the log without fixups and with the version
+   bumps the project asks for, and every check. Its findings go back once more, and the second fold check is the
+   last. A plan's fix round and the rounds of its implementation are separate.
 7. **Deliver.**
+   - The attempt's branch must point at the commit that the last verdict names; otherwise it holds unreviewed commits
+     and nothing is delivered.
    - Run `git branch <name> <commit>`, never with `-f`. If the name exists, ask for another one.
-   - Run `git worktree remove` on the attempt, never with `--force`, delete this run's branches, those under
-     `crew-tmp/<run>/`, and remove its plans. Whatever Git refuses to remove stays and is reported.
+   - Run `git worktree remove` on the attempt and its review worktree, never with `--force`, delete this run's branches,
+     those under `crew-tmp/<run>/`, and remove its plans. Whatever Git refuses to remove stays and is reported.
    - Workers create no tags. `crew-lead` creates the tags that the project's rules ask for.
    - With nothing deliverable, create no branch, leave every worktree, branch and plan in place, and report where
      they are. A plan that was not chosen is not implemented in the same run.
@@ -564,11 +592,12 @@ A level names a pair of settings. Level 1 is outside both.
 
 ### 6.3 Research
 
-Research has the same shape without Git and without plans. The attempt directory holds the worker's answer as a
-file. Every claim has a URL and the date of its source, and the worker's own estimates are marked as estimates. The
-reviewer opens the sources. `crew-lead` changes no answer itself, because anything it added would be unreviewed. An
-answer that is not approved after the fix round is reported as not approved, with the open findings. The run
-directory stays until you ask `crew-lead` to remove it.
+Research has the shape of coding without Git, without plans and without steps: the reviewer checks the whole answer,
+which has one fix round. The attempt directory holds the worker's answer as a file. Every claim has a URL and the date
+of its source, and the worker's own estimates are marked as estimates. The reviewer opens the sources. `crew-lead`
+changes no answer itself, because anything it added would be unreviewed. An answer that is not approved after the fix
+round is reported as not approved, with the open findings. The run directory stays until you ask `crew-lead` to remove
+it.
 
 **With a second opinion [D39]** two workers answer independently, and the judge compares the two approved answers.
 It picks one, or it reports a disagreement and lists the disputed claims: what each answer says and which source
@@ -736,12 +765,12 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
   runs in, so an agent can commit in another attempt's worktree, or switch its own worktree to another attempt's branch,
   and the hook takes that attempt for its own. It may also take a word of an unquoted argument, such as `echo git push`,
   for a command.
-- **Signed commits [D30].** With `signed-commits`, workers commit with `git -c commit.gpgsign=false`, and after the
-  delivery `crew-lead` gives you the commands that re-sign the delivered commits on the host and move their tags.
-  They are plain `git` commands in your checkout, without a worktree and without `git -C`: switch to the branch, sign
-  (`git commit --amend --no-edit -S` or `git rebase --force-rebase --gpg-sign`), move the tags, switch back.
-  Before a push `crew-lead` checks that the branch holds the reviewed trees and messages, and that every commit to
-  push has a signature.
+- **Signed commits [D30].** With `signed-commits`, workers commit and rebase with `git -c commit.gpgsign=false`, and
+  after the delivery `crew-lead` gives you the commands that re-sign the delivered commits on the host and move their
+  tags. They are plain `git` commands in your checkout, without a worktree and without `git -C`: switch to the branch,
+  sign (`git commit --amend --no-edit -S` or `git rebase --force-rebase --gpg-sign`), move the tags, switch back. Before
+  a push `crew-lead` checks that the branch holds the reviewed trees and messages, and that every commit to push has a
+  signature.
 
 ## 7. Memory
 
@@ -882,8 +911,8 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
    the planner of the picked plan implements it in the run's one worktree, which another `standard` reviewer checks.
    Either produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's
    working tree is unchanged and contains no Crew files.
-8. A deliberately flawed attempt gets `fix`, is revised once in the same worktree by the same worker, and is
-   reviewed again.
+8. A deliberately flawed step gets `fix`. The same worker fixes it in a fixup commit in the same worktree while it
+   builds the next step, the reviewer checks the fix, and the delivered history holds no fixup commit.
 9. The judge prompt contains no agent or model names, and at most one plan is implemented.
 10. Asking for an existing branch name leaves that branch unchanged and leads to a question. A worktree with an
     uncommitted file survives cleanup and appears in the summary.
@@ -910,6 +939,8 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 18. Research with a second opinion whose answers contradict each other sends the disputed claims back to both
     workers, at most twice, and no other part of an answer changes in a round. The report lists the claims that stay
     open, and `runs.jsonl` has `rounds` and `open_claims`.
+19. A worker of a coding run reports each step and goes on while the reviewer checks it. It never builds more than
+    one step past the step under review, and a blocker or major finding that comes back ends the attempt.
 
 ## 10. Sources
 

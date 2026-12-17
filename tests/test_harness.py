@@ -83,6 +83,7 @@ def test_only_the_lead_acts_on_git_and_github_and_each_action_has_a_mode():
     assert "no file of the repository sets it" in rules
     assert "When a project's rule names another identity, `crew-lead` stops and asks the user" in rules
     assert "The guard hook refuses a Bash command that names `git` or `gh` and that it cannot read, for every" in rules
+    assert "it may reorder and squash its own commits until its last report" in rules
 
 
 def test_the_project_rules_come_first_within_the_limits_of_the_jail():
@@ -171,7 +172,7 @@ def test_signed_projects_get_host_commands_and_only_signed_pushes():
     section = lead_section("Signed commits")
     assert not mentions(
         section,
-        "git -c commit.gpgsign=false",
+        "commit and rebase with `git -c commit.gpgsign=false`",
         "git rebase --force-rebase --gpg-sign <base>",
         "git commit --amend --no-edit -S",
         "git tag -f <tag> <branch>~<n>",
@@ -346,7 +347,7 @@ def test_code_with_a_second_opinion_is_planned_twice_and_implemented_once():
     files = harness.packaged_files()
     run = lead_section("Coding run")
     steps = re.findall(r"(\d)\. \*\*([A-Z][a-z ]+?)\.?\*\*", run)
-    names = ["Prepare", "Set up", "Plan twice", "Implement", "Review", "Fix once", "Deliver", "Report"]
+    names = ["Prepare", "Set up", "Plan twice", "Implement", "Review each step", "Final pass", "Deliver", "Report"]
     assert steps == [(str(number), name) for number, name in enumerate(names, 1)]
     plan = run.split("3. **Plan twice**")[1].split("4. **Implement.**")[0]
     assert not mentions(plan, "only with a second opinion", "`<run>/plan-<n>.md`", "reviewer of its tier")
@@ -367,6 +368,37 @@ def test_code_with_a_second_opinion_is_planned_twice_and_implemented_once():
         "When the top model runs out"
     )
     assert not mentions(worker, "a plan another worker wrote", "no reason to stop a planning task")
+
+
+def test_an_attempt_is_reviewed_one_commit_at_a_time_while_its_worker_goes_on():
+    files = harness.packaged_files()
+    run = lead_section("Coding run")
+    assert 'git worktree add --detach "<run>/review-<n>" "<base>"' in run
+    assert "worktree of the chosen plan and its review worktree with the last two commands of step 2" in run
+    steps = run.split("5. **Review each step.**")[1].split("7. **Deliver**")[0]
+    assert not mentions(steps, "`git -C <run>/<n> rev-parse HEAD`", "`git -C <run>/review-<n> checkout --detach")
+    assert not mentions(steps, "the verdict on the step before", "at most one step past the one under review")
+    assert not mentions(steps, "word for word, the worker's reasons", "`[again]`", "`TaskStop`", "`fixup! `")
+    assert not mentions(steps, "fold check", "`crew-tmp/<run id>/<n>/pre-fold-<k>`", "second fold check is the last")
+    assert "On `approve` of a fold check, deliver" in steps
+    deliver = run.split("7. **Deliver**")[1].split("8. **Report**")[0]
+    assert "`Commit:`" in deliver and "its worktree and its review worktree" in deliver
+    worker = " ".join(files["prompts/worker.md"].decode().split())
+    assert not mentions(worker, "Work in steps", "end your turn", "`Last step: yes | no`", "commit --fixup=")
+    assert not mentions(worker, "A fixup commit takes no version bump and no tag", "crew-tmp/<run id>/<n>/pre-fold-<k>")
+    assert not mentions(worker, "gpgsign=false rebase --autosquash <base>", "gpgsign=false rebase --continue")
+    assert "ask the first question below only of what the step does" in worker
+    reviewer = files["prompts/reviewer.md"].decode()
+    assert not mentions(reviewer, "## A step", "## The last step", "## Fold check", "Commit: <", "[again]")
+    words = " ".join(reviewer.split())
+    assert not mentions(words, "in the range of step `j+2`", "Ask the first question only at the last step")
+    assert not mentions(words, "A fixup that bumped the version, or a step without its bump, is a finding")
+    assert not mentions(words, "`git -C <review worktree> rev-parse HEAD`", "A `fixup!` commit takes no version bump")
+    assert "Run the commands of these questions in the review worktree on the range" in words
+    assert "git worktree remove <run>/review-<n>" in files["skills/crew-runs/SKILL.md"].decode()
+    spec = " ".join((harness.PACKAGED.parents[2] / "SPEC.md").read_text().split())
+    assert "a blocker or major finding that comes back ends the attempt" in spec
+    assert "A fix commit takes no version bump of its own" in spec
 
 
 def test_independent_tasks_of_one_request_run_apart_at_the_same_time():
@@ -391,6 +423,8 @@ def test_research_with_a_second_opinion_goes_back_to_the_disputed_claims_at_most
     assert "before a further round changes them" in lead_section("Run record")
     assert "the text of the new reviews and no agent name, tier or model name" in research
     assert "research round that a `top` agent cannot take" in lead_section("When the top model runs out")
+    assert "It has one fix round" in research and "the same as for coding" not in research
+    assert "Research is not reviewed in steps" in research
     worker = " ".join(files["prompts/worker.md"].decode().split())
     assert not mentions(worker, "Research only those claims again", "kept or changed")
     reviewer = files["prompts/reviewer.md"].decode()
@@ -417,6 +451,7 @@ def test_coding_and_research_start_at_level_2_and_top_needs_the_user():
 def test_a_stopped_worker_raises_the_setting_its_finding_names():
     stop = lead_section("When a worker stops for a higher level")
     assert not mentions(stop, "`Harder than it looked:`", "`base`", "`stopped`", "fix round", "user's word")
+    assert "`TaskStop`" in stop
     assert not mentions(stop, "Raise the tier when", "the second opinion when it names open design choices")
     assert not mentions(stop, "the tier above `frontier`", "any setting of a run on `top`")
 
@@ -455,6 +490,8 @@ def test_the_lead_finishes_a_top_request_on_frontier_agents_when_the_top_model_r
         words, "5-hour", "weekly", "`safety switch`", "`message`", "`crew-worker-frontier`",
         "`crew-reviewer-frontier`", "fix round", "`top`",
     )
+    assert not mentions(words, "the last reviewed commit", "at its next resume", "earlier verdicts", "`[again]`")
+    assert not mentions(words, "a fold, a fold check", "A finding that went back has used its round")
     assert recorded_run(prompt)["top_ran_out"] is False
 
 
