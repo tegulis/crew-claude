@@ -70,7 +70,7 @@ def _project(home: Home, project: Path, requested: str | None, shell: bool) -> i
     jail.prepare(home, name, slug)
     host = jail.Host.probe(project)
     if (not host.git_name or not host.git_email) and not _names_identity(home, name, host.github or slug):
-        _warn(f"Git has no user.name or user.email for {project}, so commits in the jail will fail until you set them.")
+        _say(f"Git has no user.name or user.email for {project}, so commits in the jail will fail until you set them.")
     built = jail.project_jail(home, name, project, slug, tag, host, SHELL if shell else LEAD)
     repository.prepare(project)
     return _run(built)
@@ -87,7 +87,7 @@ def _maintain(home: Home, requested: str | None, shell: bool) -> int:
 
     # The session may have changed any context file or the harness.
     for broken, error in render_all(home).items():
-        _warn(f"The context '{broken}' was not rendered: {error}")
+        _say(f"The context '{broken}' was not rendered: {error}")
     return status
 
 
@@ -108,6 +108,7 @@ def _choose(home: Home, purpose: str) -> str:
 
 
 def _run(built: jail.Jail) -> int:
+    _say(f"Starting the jail {built.name}.")
     tty = sys.stdin.isatty() and sys.stdout.isatty()
     return subprocess.run(built.argv(tty=tty)).returncode
 
@@ -122,6 +123,6 @@ def _names_identity(home: Home, context: str, key: str) -> bool:
     return harness.guard().invalid(data) is None and "identity" in data
 
 
-def _warn(message: str | None) -> None:
+def _say(message: str | None) -> None:
     if message:
         click.echo(f"crew-claude: {message}", err=True)

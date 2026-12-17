@@ -60,8 +60,9 @@ def test_first_launch_sets_everything_up_and_starts_the_lead(home, project, dock
 
 
 def test_the_session_checks_the_login_of_the_project_in_its_own_jail(home, project, docker):
-    crew(project)
+    result = crew(project)
     (session,) = docker.runs()
+    assert f"crew-claude: Starting the jail crew-claude-{slug_for(project)}." in result.output
     assert f"CREW_LOGIN_SUBJECT=the project {project} in the context 'default'" in session
     assert f"CREW_LOGIN_RENEW=Log in with `crew-claude --login {project}` or with /login in the session." in session
 
