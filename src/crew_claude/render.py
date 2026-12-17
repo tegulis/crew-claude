@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 from . import CrewError, contexts
@@ -30,6 +31,7 @@ def render(home: Home, context: Context) -> None:
 
     for agent in AGENTS:
         prompt = _read(shared / "prompts" / f"{agent.role}.md").replace("{{models}}", _model_table(context))
+        prompt = _insert_checklists(prompt, shared / "prompts" / "checklists")
         files[f".claude/agents/{agent.name}.md"] = agent.render(context, prompt).encode()
 
     for source, target in (("hooks", "hooks"), ("skills", ".claude/skills")):
@@ -68,6 +70,20 @@ def merge(base: dict, extra: dict) -> dict:
 def _model_table(context: Context) -> str:
     rows = [f"| {tier} | `{context.models[tier]}` |" for tier in contexts.TIERS if tier in context.models]
     return "\n".join(["| Tier | Model |", "|---|---|", *rows])
+
+
+def _insert_checklists(prompt: str, directory: Path) -> str:
+    """Replace each line `{{checklist:<name>}}` with `<directory>/<name>.md`, indented as the line is.
+
+    A worker checks its work by the questions its reviewer asks, and each list is written once (SPEC §5.2).
+    """
+
+    def insert(match: re.Match) -> str:
+        indent, name = match.groups()
+        lines = _read(directory / f"{name}.md").strip().splitlines()
+        return "\n".join(indent + line if line else line for line in lines)
+
+    return re.sub(r"^( *)\{\{checklist:([a-z-]+)\}\}$", insert, prompt, flags=re.MULTILINE)
 
 
 def _read(path: Path) -> str:

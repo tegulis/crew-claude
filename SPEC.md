@@ -80,6 +80,10 @@ D10, D11 and D25 are retired.
 - **[D39]** Research with a second opinion settles what two answers dispute in at most two further rounds on the
   disputed claims alone, by the same workers and reviewers (§6.3). What is still disputed then is reported as open:
   a third answer would cost a full run and need not settle it.
+- **[D40]** A worker checks its work by its reviewer's questions and runs the project's checks before it reports, and
+  fixes what it finds, so fewer attempts need a fix round, which costs a second stretch of the worker and a second
+  review in sequence. The questions are written once and rendered into both prompts (§5.2). The reviewer still runs
+  the checks itself and never gets the worker's account.
 
 ## 1. Goal
 
@@ -123,7 +127,8 @@ HOST
 ├─ ~/.crew-claude/projects/<slug>          one line: the project's context
 ├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, rules.md,
 │                                          managed-settings.json, hooks/, skills/,
-│                                          prompts/{lead,maintain,worker,reviewer,judge}.md
+│                                          prompts/{lead,maintain,worker,reviewer,judge}.md,
+│                                          prompts/checklists/{code,plan,research}.md
 ├─ ~/.crew-claude/build/<context>/etc/     rendered by the launcher from the harness and the context file:
 │     ├─ managed-settings.json, CLAUDE.md, hooks/
 │     ├─ .claude/agents/                   crew-*.md (one file for each role and tier)
@@ -249,7 +254,8 @@ needed on the host.
   replaces the whole copy without asking. A change that should last goes into the crew-claude repository. Your
   context files and your memory live outside the harness, so updates never touch them.
 - **Render.** The launcher builds `build/<context>/etc/` from the harness and the context file:
-  - each agent file in §5 is a prompt from `prompts/` plus the frontmatter for its role and tier;
+  - each agent file in §5 is a prompt from `prompts/`, with the lists of `prompts/checklists/` inserted, plus the
+    frontmatter for its role and tier;
   - `managed-settings.json` comes from the harness with the lead's model as `model`, and the context's
     `settings` are merged on top: objects merge key by key, lists are joined without duplicates, other values replace;
   - `CLAUDE.md` is the harness file with `rules.md` inserted (§7);
@@ -385,6 +391,10 @@ scope.
   `medium`, workers `medium`, reviewers `high`, judges `high`. The context file can change them.
 - **Shared prompts.** The tiers of a role share its prompt file, such as `prompts/worker.md`. Claude Code has no
   file include in frontmatter, so the renderer copies the prompt into each of their agent files.
+- **Shared questions [D40].** The questions a reviewer asks of code, a plan and an answer are one file each under
+  `prompts/checklists/`. The renderer inserts each at its `{{checklist:<name>}}` line in `worker.md` and
+  `reviewer.md`, with the line's indentation, so a worker checks its own work by the same questions before it
+  reports. The reviewer's prompt does not say that the worker checked.
 - **Background.** Subagents that the lead starts run in the background by default, so two workers run in parallel
   [subagents]. They cannot ask you questions, so an open question goes into their report.
 - **No nesting.** Workers, reviewers and judges have no `Agent` tool.
@@ -480,8 +490,10 @@ A level names a pair of settings. Level 1 is outside both.
    makes the worktree of the chosen plan, with the plan's number as `<n>`.
 4. **Implement.** Launch one worker with the task, its worktree path and what "done" means. With a second opinion
    the worker is the planner of the chosen plan, continued with `SendMessage` and its agent ID [subagents], so the
-   implementation starts from what the planner read. A worker works only inside its worktree, runs the project's own
-   checks, commits, and reports what changed and what it is unsure about.
+   implementation starts from what the planner read. A worker works only inside its worktree, commits, runs the
+   project's own checks, answers its reviewer's questions about its change **[D40]**, fixes and commits what they
+   find, and reports what changed and what it is unsure about. A planner checks its plan, and a researcher its
+   answer, the same way.
 5. **Review.** Launch the reviewer of the worker's tier with the task, the worktree path and `base`, but not the
    worker's self-assessment. With a second opinion it is a new reviewer, which also gets the plan. The reviewer reads
    the diff and runs the repository's checks itself. It returns `approve` or `fix`, with findings by severity and the

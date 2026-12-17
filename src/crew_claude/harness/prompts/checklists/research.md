@@ -1,0 +1,3 @@
+- Does every claim have a source that opens and says what the claim says, with a date that fits the claim?
+- Is every estimate marked as one?
+- Does the answer answer the question that was asked?

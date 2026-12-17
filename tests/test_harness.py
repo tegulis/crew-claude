@@ -25,6 +25,7 @@ def test_packaged_harness_is_complete():
         "skills/crew-runs/SKILL.md",
         "skills/crew-notes/SKILL.md",
         *(f"prompts/{name}.md" for name in ("lead", "maintain", "worker", "reviewer", "judge")),
+        *(f"prompts/checklists/{name}.md" for name in ("code", "plan", "research")),
     }
     assert expected <= set(files)
     # This repository's own rules stay out of the jails.

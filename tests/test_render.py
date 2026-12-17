@@ -151,7 +151,31 @@ def test_the_team_of_the_lead_prompt_is_the_rendered_one(home):
 def test_roles_share_one_prompt(home):
     render(home, contexts.load(home, "default"))
     bodies = {agent_file(home, f"crew-worker-{tier}")[1] for tier in ("fast", "standard", "frontier", "top")}
-    assert bodies == {(home.shared / "prompts/worker.md").read_text().strip() + "\n"}
+    prompt = (home.shared / "prompts/worker.md").read_text()
+    for name in ("code", "plan", "research"):
+        questions = (home.shared / f"prompts/checklists/{name}.md").read_text().strip()
+        prompt = prompt.replace(f"{{{{checklist:{name}}}}}", questions)
+    assert bodies == {prompt.strip() + "\n"}
+
+
+@pytest.mark.parametrize("name", ["code", "plan", "research"])
+def test_workers_check_their_work_by_the_questions_of_their_reviewer(home, name):
+    render(home, contexts.load(home, "default"))
+    questions = (home.shared / f"prompts/checklists/{name}.md").read_text().strip()
+    worker = agent_file(home, "crew-worker-standard")[1]
+    reviewer = agent_file(home, "crew-reviewer-standard")[1]
+    assert f"\n\n{questions}\n\n" in worker
+    nested = "\n".join("   " + line if line else line for line in questions.splitlines())
+    assert f":\n{nested}\n" in reviewer
+    assert "{{" not in worker and "{{" not in reviewer
+    # The reviewer stays independent: nothing tells it that the worker checked its own work.
+    assert "Check before you report" not in reviewer
+
+
+def test_a_missing_checklist_stops_the_render(home):
+    (home.shared / "prompts/checklists/plan.md").unlink()
+    with pytest.raises(CrewError, match="checklists/plan.md cannot be read"):
+        render(home, contexts.load(home, "default"))
 
 
 def test_lead_prompt_lists_the_models_of_the_context(home):

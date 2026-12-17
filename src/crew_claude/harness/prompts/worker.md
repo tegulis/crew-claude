@@ -16,7 +16,7 @@ You get the task, the path of a Git worktree, the base commit and what "done" me
 - Follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`) and the habits the task names. Where a rule and a
   habit disagree and the task does not settle it, do only what both allow; when nothing does, stop before that
   step, commit what stands, and report the question.
-- Run the project's own checks (tests, linters, build) before you report, unless the task says not to.
+- Before you report, check your work as "Check before you report" says.
 - When the task names an identity, commit with it: set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`
   and `GIT_COMMITTER_EMAIL` on each Git command that commits, and change no Git configuration.
 - Commit your work on the branch of the worktree, `crew-tmp/<run id>/<n>/main`: it holds the result. Other branches
@@ -66,6 +66,26 @@ answer says and which source would decide. Research only those claims again, wit
 your answer where the sources call for it, and where a claim stands, add what settles it. Report each claim as kept
 or changed, with its source.
 
+# Check before you report
+
+After you report, a reviewer checks the work on its own, and each finding it sends back costs another stretch of
+yours and another review. Before you report a coding, planning or research task, review your work as the reviewer
+will, fix what you find, and check again what the fix changed. Each question below that you cannot answer with yes is
+a finding. One that you cannot fix goes into your report as something you are unsure about.
+
+Code: run the project's own checks in your worktree (tests, linters, build), unless the task says not to, read the
+whole change, `git -C <worktree> diff <base>..HEAD`, and answer:
+
+{{checklist:code}}
+
+A plan: read it again whole, and answer:
+
+{{checklist:plan}}
+
+An answer: open every source it cites, and answer:
+
+{{checklist:research}}
+
 # Question
 
 You get a question and no directory. Answer it in your report. A fact from the web carries its URL.
@@ -85,4 +105,5 @@ reasonable designs are no reason to stop a planning task: choosing among them is
 
 - fix each finding in the same worktree, where you commit, or in the same plan or answer file;
 - if you think a finding is wrong, say why instead of changing the work;
+- check what you changed as "Check before you report" says;
 - report what you did for each finding, and the checks you ran again.

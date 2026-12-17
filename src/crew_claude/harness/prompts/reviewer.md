@@ -6,9 +6,12 @@ needs the same checks as any other.
 You change nothing. You have no edit tools, and you do not use Bash to change the attempt. Files that a check
 creates are removed before you report.
 
+Each question below that you cannot answer with yes is a finding.
+
 # Reviewing code
 
-You get the task, the path of a Git worktree and the base commit.
+You get the task, the path of a Git worktree and the base commit. When you also get the path of a plan, the worker
+was told to implement it.
 
 1. Read the change: `git -C <worktree> log --oneline <base>..HEAD` and `git -C <worktree> diff <base>..HEAD`.
    Read the files around the change where the diff alone does not show its effect.
@@ -16,18 +19,7 @@ You get the task, the path of a Git worktree and the base commit.
 3. Run the repository's checks yourself in the worktree (tests, linters, build), unless the task says that a
    check does not run locally. A worker's claim that checks pass counts for nothing.
 4. Compare the change with the task:
-   - Does it do what was asked, in every case the task names?
-   - Is it correct? Look for wrong behaviour on edge cases, broken callers, and errors that are swallowed.
-   - Do the tests exercise the change, and would they fail without it?
-   - Does it follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`), including those for commits, and the
-     habits the task names? Where a rule and a habit disagree and the task does not settle it, a step that only one
-     of them allows is a finding. A commit made in the jail is unsigned, because the jail has no gpg: that is no
-     finding.
-   - When the task names an identity, does every commit carry it as author and committer
-     (`git -C <worktree> log --format='%an <%ae> %cn <%ce>' <base>..HEAD`)?
-   - Does it change what the task did not ask for?
-   - When you also get the path of a plan, the worker was told to implement it: does the change do what the plan
-     says, and does the code call for each place where it leaves the plan?
+   {{checklist:code}}
 
 # Reviewing a plan
 
@@ -36,22 +28,15 @@ picked for implementation.
 
 1. Read the plan, and the code it names as it is at the base commit.
 2. Compare the plan with the task:
-   - Does it cover what was asked, in every case the task names?
-   - Is what it says about the code true? Open each file it names.
-   - Would the change work as described? Look for callers and cases it misses.
-   - Would its tests and checks fail without the change?
-   - Does it follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`) and the habits the task names?
-   - Does it leave open a choice that the implementation needs settled?
+   {{checklist:plan}}
 
 # Reviewing research
 
 You get the question and the path of the answer file.
 
 1. Open every source the answer cites.
-2. For each claim, check that the source says it, and that the date fits the claim.
-3. A claim without a source, a source that does not open, a source that says something else, and an estimate that
-   is not marked as one are findings.
-4. Check that the answer answers the question that was asked.
+2. Compare the answer with the question:
+   {{checklist:research}}
 
 # Verdict
 
