@@ -104,7 +104,7 @@ ARG CLAUDE_CODE_VERSION=2.1.332
 RUN npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
     && npm cache clean --force
 
-COPY --chmod=755 crew-enter /usr/local/bin/crew-enter
+COPY --chmod=755 crew-enter crew-login /usr/local/bin/
 
 # The launcher passes the uid and gid of the host user, so files written in the jail belong to that user.
 ARG UID=1000

@@ -97,6 +97,8 @@ def test_project_jail_environment(home, project):
         "CREW_REPO": slug,
         "CREW_WT_DIR": str(home.worktrees(slug)),
         "TOKENSAVE_STATE_DIR": "/home/crew/.tokensave-state",
+        "CREW_LOGIN_SUBJECT": f"the project {project} in the context 'company'",
+        "CREW_LOGIN_RENEW": f"Log in with `crew-claude --login {project}` or with /login in the session.",
         "NPM_CONFIG_CACHE": "/var/cache/crew-claude/npm",
         "GIT_CONFIG_COUNT": "6",
         "GIT_CONFIG_KEY_0": "gc.auto",
@@ -312,7 +314,7 @@ def test_maintain_jail_mounts_state_and_no_project(home):
     }
     assert argv[argv.index("--workdir") + 1] == "/home/crew/.crew-claude"
     assert "CREW_WT_DIR" not in env(argv)
-    assert argv[-3:] == ["claude", "--agent", "crew-maintain"]
+    assert argv[-4:] == ["crew-login", "claude", "--agent", "crew-maintain"]
 
 
 def test_account_jail_holds_the_login_and_the_managed_scope_only(home):

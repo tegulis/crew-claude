@@ -9,7 +9,7 @@ from pathlib import Path
 
 import click
 
-from . import CrewError, __version__, contexts, harness, image, jail, login, repository
+from . import CrewError, __version__, contexts, harness, image, jail, repository
 from .paths import MAINTAIN_CONFIG, Home, slug_for
 from .render import render, render_all
 
@@ -69,8 +69,6 @@ def _project(home: Home, project: Path, requested: str | None, shell: bool) -> i
         )
     jail.prepare(home, name, slug)
     host = jail.Host.probe(project)
-    renew = f"Log in with `crew-claude --login {project}` or with /login in the session."
-    _warn(login.status(home, name, slug, tag, host, f"the project {project} in the context '{name}'", renew))
     if (not host.git_name or not host.git_email) and not _names_identity(home, name, host.github or slug):
         _warn(f"Git has no user.name or user.email for {project}, so commits in the jail will fail until you set them.")
     built = jail.project_jail(home, name, project, slug, tag, host, SHELL if shell else LEAD)
@@ -85,10 +83,7 @@ def _maintain(home: Home, requested: str | None, shell: bool) -> int:
     if jail.is_running("crew-claude-maintain"):
         raise CrewError("A maintain session is running already (container crew-claude-maintain).")
     jail.prepare(home, name, MAINTAIN_CONFIG)
-    host = jail.Host.probe()
-    subject = f"the maintain session of the context '{name}'"
-    _warn(login.status(home, name, MAINTAIN_CONFIG, tag, host, subject, "Log in with /login in the session."))
-    status = _run(jail.maintain_jail(home, name, tag, host, SHELL if shell else MAINTAIN))
+    status = _run(jail.maintain_jail(home, name, tag, jail.Host.probe(), SHELL if shell else MAINTAIN))
 
     # The session may have changed any context file or the harness.
     for broken, error in render_all(home).items():

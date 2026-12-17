@@ -87,7 +87,8 @@ def test_build_context_pins_every_tool():
     assert "playwright install --with-deps chromium chromium-headless-shell" in dockerfile
     assert "ENV PLAYWRIGHT_BROWSERS_PATH=" in dockerfile
     assert "USER crew" in dockerfile
-    assert os.access(image.CONTEXT / "crew-enter", os.X_OK)
+    for script in ("crew-enter", "crew-login"):
+        assert os.access(image.CONTEXT / script, os.X_OK)
 
 
 LAYERS = (

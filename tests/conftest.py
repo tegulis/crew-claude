@@ -40,9 +40,6 @@ elif argv[0] == "build":
         state["image_user"] = next(arg.split("=", 1)[1] for arg in argv if arg.startswith("crew-claude.user="))
         json.dump(state, open(state_file, "w"))
     sys.exit(state["build_status"])
-elif argv[0] == "run" and argv[-3:] == ["auth", "status", "--text"]:
-    print(state["auth_text"])
-    sys.exit(state["auth_status"])
 elif argv[0] == "run":
     sys.exit(state["run_status"])
 '''
@@ -58,8 +55,6 @@ class Docker:
             build_status=0,
             context="default",
             selected_builder="default",
-            auth_text="Logged in with a Claude account\nSign-in ends: between 2099-01-01 and 2099-01-04 (2099-01-04T00:00:00.000Z)",
-            auth_status=0,
             run_status=0,
         )
 
@@ -73,10 +68,6 @@ class Docker:
 
     def runs(self) -> list[list[str]]:
         return [call for call in self.calls if call[0] == "run"]
-
-    def sessions(self) -> list[list[str]]:
-        """The `docker run` calls other than the login check."""
-        return [call for call in self.runs() if call[-3:] != ["auth", "status", "--text"]]
 
 
 @pytest.fixture

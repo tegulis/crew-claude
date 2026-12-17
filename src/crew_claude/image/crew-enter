@@ -1,9 +1,9 @@
 #!/bin/sh
-# Entry of a project jail: have Claude Code load the context's preferences, bring Tokensave's index of the project
-# up to date, then run the command.
+# Entry of a project jail: have Claude Code load the context's preferences, check the Claude login while Tokensave
+# brings its index of the project up to date, then run the command.
 # A checkout with its own index (.tokensave/) keeps it, and the jail updates that one. Any other project is
 # indexed under $TOKENSAVE_STATE_DIR in the jail's home, so the checkout stays as it is.
-# A failure of either step never stops the session.
+# A failure of any step never stops the session.
 
 # A user-scope rule imports the preferences. Claude Code loads such an import without asking, and one in the managed
 # CLAUDE.md only after the user approves external imports for the project (SPEC §7). The jail writes the rule, so a
@@ -14,11 +14,16 @@ mkdir -p "${rule%/*}" && rm -f "$rule" &&
     printf '%s\n' '# Preferences of this context' '' '@~/.crew-claude/preferences.md' >"$rule" ||
     echo "crew-claude: $rule cannot be written, so preferences.md may not load." >&2
 
+echo "crew-claude: Checking the Claude login and updating Tokensave's index of the project." >&2
+crew-login &
+login=$!
+
 # `tokensave sync` finds the index in either place, and in a Git repository it creates a missing one. Elsewhere
 # it reports that there is no index, and `init` creates one.
 if tokensave sync </dev/null 2>&1 | grep -q "no TokenSave index"; then
-    echo "Tokensave indexes the project." >&2
+    echo "crew-claude: Tokensave indexes the project." >&2
     tokensave init --no-git-hook </dev/null >/dev/null 2>&1 || true
 fi
 
+wait "$login"
 exec "$@"

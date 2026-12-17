@@ -152,6 +152,7 @@ def _account_mounts(home: Home, context: str, name: str) -> tuple[Mount, ...]:
 def project_jail(
     home: Home, context: str, project: Path, slug: str, image: str, host: Host, command: tuple[str, ...]
 ) -> Jail:
+    """`crew-enter` checks the login (SPEC §4) and syncs Tokensave's index before it runs `command`."""
     worktrees = home.worktrees(slug)
     _check_project(home, project, worktrees)
 
@@ -171,6 +172,10 @@ def project_jail(
         "CREW_REPO": host.github or slug,
         "CREW_WT_DIR": str(worktrees),
         "TOKENSAVE_STATE_DIR": TOKENSAVE_STATE,
+        **_login_env(
+            f"the project {project} in the context '{context}'",
+            f"Log in with `crew-claude --login {project}` or with /login in the session.",
+        ),
         **SHARED_CACHES,
         **_git_settings(GIT_SETTINGS),
     }
@@ -180,6 +185,11 @@ def project_jail(
         env |= {"GIT_AUTHOR_EMAIL": host.git_email, "GIT_COMMITTER_EMAIL": host.git_email}
 
     return Jail(image, tuple(mounts), env, str(project), ("crew-enter", *command), host, container_name(slug))
+
+
+def _login_env(subject: str, renew: str) -> dict[str, str]:
+    """What the login check `crew-login` of the image tells the user: what is logged in and how to log it in."""
+    return {"CREW_LOGIN_SUBJECT": subject, "CREW_LOGIN_RENEW": renew}
 
 
 def _git_settings(settings: tuple[tuple[str, str], ...]) -> dict[str, str]:
@@ -206,21 +216,24 @@ def _check_project(home: Home, project: Path, worktrees: Path) -> None:
 
 
 def maintain_jail(home: Home, context: str, image: str, host: Host, command: tuple[str, ...]) -> Jail:
-    """No project. The harness, every context's memory and the context files are writable."""
+    """No project. The harness, every context's memory and the context files are writable. `crew-login` checks the
+    login before it runs `command`."""
     mounts = (
         *_account_mounts(home, context, MAINTAIN_CONFIG),
         Mount(home.shared, f"{STATE}/shared"),
         Mount(home.memory_root, f"{STATE}/memory"),
         Mount(home.contexts, f"{STATE}/contexts"),
     )
-    return Jail(image, mounts, _base_env(context, host), STATE, command, host, "crew-claude-maintain")
+    env = _base_env(context, host) | _login_env(
+        f"the maintain session of the context '{context}'", "Log in with /login in the session."
+    )
+    return Jail(image, mounts, env, STATE, ("crew-login", *command), host, "crew-claude-maintain")
 
 
 def account_jail(
     home: Home, context: str, name: str, image: str, host: Host, command: tuple[str, ...], container: str | None
 ) -> Jail:
-    """No project and no memory: for `claude auth login` and `claude auth status` of a project (`name` is its
-    slug) or of the maintain session (`MAINTAIN_CONFIG`)."""
+    """No project and no memory: for `claude auth login` of a project (`name` is its slug)."""
     mounts = _account_mounts(home, context, name)
     return Jail(image, mounts, _base_env(context, host), JAIL_HOME, command, host, container)
 

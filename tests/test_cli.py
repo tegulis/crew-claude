@@ -51,7 +51,7 @@ def test_first_launch_sets_everything_up_and_starts_the_lead(home, project, dock
     assert (home.etc("default") / ".claude/agents/crew-lead.md").is_file()
     assert (home.memory("default") / "preferences.md").is_file()
 
-    (session,) = docker.sessions()
+    (session,) = docker.runs()
     assert option(session, "--name") == f"crew-claude-{slug}"
     assert option(session, "--workdir") == str(project)
     assert session[-5:] == [f"crew-claude:{__version__}", "crew-enter", "claude", "--agent", "crew-lead"]
@@ -59,32 +59,17 @@ def test_first_launch_sets_everything_up_and_starts_the_lead(home, project, dock
     assert f"type=bind,source={home.etc('default')},target=/etc/claude-code,readonly" in session
 
 
-def test_the_login_is_checked_before_the_session(home, project, docker):
+def test_the_session_checks_the_login_of_the_project_in_its_own_jail(home, project, docker):
     crew(project)
-    runs = docker.runs()
-    assert runs[0][-3:] == ["auth", "status", "--text"]
-    assert "--interactive" not in runs[0] and "--name" not in runs[0]
-    assert len(runs) == 2
+    (session,) = docker.runs()
+    assert f"CREW_LOGIN_SUBJECT=the project {project} in the context 'default'" in session
+    assert f"CREW_LOGIN_RENEW=Log in with `crew-claude --login {project}` or with /login in the session." in session
 
 
 def test_the_current_directory_is_the_default_project(home, project, docker, monkeypatch):
     monkeypatch.chdir(project)
     assert crew().exit_code == 0
-    assert option(docker.sessions()[0], "--workdir") == str(project)
-
-
-def test_a_missing_login_is_reported_and_does_not_block(home, project, docker):
-    docker.set(auth_status=1, auth_text="Not logged in")
-    result = crew(project)
-    assert result.exit_code == 0
-    assert "no Claude login for the project" in result.output and f"crew-claude --login {project}" in result.output
-    assert len(docker.sessions()) == 1
-
-
-def test_a_login_that_ends_soon_is_reported(home, project, docker):
-    docker.set(auth_text="Sign-in ends: any day now")
-    result = crew(project)
-    assert result.exit_code == 0 and "ends soon" in result.output
+    assert option(docker.runs()[0], "--workdir") == str(project)
 
 
 def test_a_second_launch_for_a_running_jail_is_refused(home, project, docker):
@@ -100,7 +85,7 @@ def test_two_projects_of_one_context_share_the_memory_and_not_the_login(home, pr
     other.mkdir()
     crew(project)
     crew(other)
-    first, second = docker.sessions()
+    first, second = docker.runs()
     assert option(first, "--name") != option(second, "--name")
     memory = f"type=bind,source={home.memory('default')},target=/home/crew/.crew-claude"
     assert memory in first and memory in second
@@ -108,8 +93,6 @@ def test_two_projects_of_one_context_share_the_memory_and_not_the_login(home, pr
         slug = slug_for(path)
         assert f"type=bind,source={home.jail_home(slug)},target=/home/crew" in session
         assert f"type=bind,source={home.config('default', slug)},target=/home/crew/.claude" in session
-    checks = [run for run in docker.runs() if run[-3:] == ["auth", "status", "--text"]]
-    assert f"type=bind,source={home.config('default', slug_for(other))},target=/home/crew/.claude" in checks[1]
 
 
 def test_context_option_binds_the_project(home, project, docker):
@@ -119,7 +102,7 @@ def test_context_option_binds_the_project(home, project, docker):
     assert contexts.bound(home, slug_for(project)) == "company"
     assert crew(project).exit_code == 0  # The binding is remembered: no question.
     config = home.config("company", slug_for(project))
-    for session in docker.sessions():
+    for session in docker.runs():
         assert f"type=bind,source={config},target=/home/crew/.claude" in session
         assert "CREW_CONTEXT=company" in session
         assert not [arg for arg in session if "/default" in arg]
@@ -153,7 +136,7 @@ def test_a_context_without_a_tier_stops_the_launch(home, project, docker):
 def test_shell_starts_bash_in_the_same_jail(home, project, docker):
     crew(project)
     crew("--shell", project)
-    lead, shell = docker.sessions()
+    lead, shell = docker.runs()
     assert shell[-2:] == ["crew-enter", "bash"]
     assert shell[: shell.index(f"crew-claude:{__version__}")] == lead[: lead.index(f"crew-claude:{__version__}")]
 
@@ -188,8 +171,9 @@ def test_maintain_mounts_the_state_and_renders_every_context_afterwards(home, do
     add_context(home, "company")
     result = crew("--maintain", "--context", "default")
     assert result.exit_code == 0, result.output
-    (session,) = docker.sessions()
-    assert session[-3:] == ["claude", "--agent", "crew-maintain"]
+    (session,) = docker.runs()
+    assert session[-4:] == ["crew-login", "claude", "--agent", "crew-maintain"]
+    assert "CREW_LOGIN_SUBJECT=the maintain session of the context 'default'" in session
     assert option(session, "--workdir") == "/home/crew/.crew-claude"
     for part in ("shared", "memory", "contexts"):
         assert f"type=bind,source={home.root / part},target=/home/crew/.crew-claude/{part}" in session
@@ -237,7 +221,7 @@ def test_the_project_gets_no_crew_files(home, project, docker):
 
 def test_git_data_is_protected_in_the_session(home, project, docker):
     crew(project)
-    (session,) = docker.sessions()
+    (session,) = docker.runs()
     git = project / ".git"
     for path in ("config", "hooks"):
         assert f"type=bind,source={git / path},target={git / path},readonly" in session

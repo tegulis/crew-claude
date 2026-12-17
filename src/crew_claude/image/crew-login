@@ -1,0 +1,71 @@
+#!/usr/bin/python3
+"""The login check of a jail (SPEC §4): runs `claude auth status --text` and prints on stderr what the user should
+know. It warns and never blocks. With arguments, it then runs them as the command of the jail.
+
+`CREW_LOGIN_SUBJECT` names what is logged in, and `CREW_LOGIN_RENEW` tells the user how to log it in.
+"""
+
+import os
+import re
+import subprocess
+import sys
+from datetime import date
+
+WARN_DAYS = 7
+TIMEOUT = 15
+
+
+def check(subject: str, renew: str) -> str | None:
+    try:
+        result = subprocess.run(
+            ["claude", "auth", "status", "--text"],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return f"The Claude login for {subject} could not be checked within {TIMEOUT} seconds."
+    except OSError as error:
+        return f"The Claude login for {subject} could not be checked: {error.strerror}."
+    return advice(subject, renew, result.returncode, result.stdout, date.today())
+
+
+def advice(subject: str, renew: str, returncode: int, text: str, today: date) -> str | None:
+    if returncode != 0:
+        return f"There is no Claude login for {subject}. {renew}"
+
+    line = next((line.strip() for line in text.splitlines() if line.strip().startswith("Sign-in")), None)
+    if line is None:
+        return None
+    # The line gives a range, and the login may end on its first day.
+    days = [date.fromisoformat(day) for day in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", line) if _is_date(day)]
+    ends_soon = bool(days) and (min(days) - today).days < WARN_DAYS
+    if ends_soon or "any day now" in line or "may have ended" in line:
+        return f"The Claude login for {subject} ends soon ({line}). {renew}"
+    return None
+
+
+def _is_date(text: str) -> bool:
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def main(argv: list[str]) -> None:
+    if argv:
+        print("crew-claude: Checking the Claude login.", file=sys.stderr, flush=True)
+    message = check(os.environ.get("CREW_LOGIN_SUBJECT", "this jail"), os.environ.get("CREW_LOGIN_RENEW", ""))
+    if message:
+        print(f"crew-claude: {message.strip()}", file=sys.stderr, flush=True)
+    if argv:
+        try:
+            os.execvp(argv[0], argv)
+        except OSError as error:
+            sys.exit(f"crew-claude: {argv[0]} cannot be run: {error.strerror}.")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

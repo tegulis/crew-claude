@@ -238,11 +238,12 @@ needed on the host.
 | `crew-claude --shell …` | The same jail with `bash` in place of Claude Code. It goes with a project or with `--maintain`. |
 
 - **Exit status.** The command exits with the status of the session it started.
-- **Login check.** Before each session, the launcher runs `claude auth status --text` in a short-lived jail with
-  the config directory of the project or of the maintain session [auth]. With no login of a project, it tells you
-  to run `crew-claude --login <dir>`, or `/login` in the session. The maintain session is logged in with `/login`
-  in it, because `--login` takes no `--maintain`. When the `Sign-in ends` date is less than 7 days away, it prints
-  a warning. The line gives a range, and its first day counts. It never blocks a start.
+- **Login check.** Before Claude Code starts, the session's own jail runs `crew-login`, which runs
+  `claude auth status --text` [auth]: a project jail while Tokensave syncs, so the check costs no jail of its own.
+  With no login of a project, it tells you to run `crew-claude --login <dir>`, or `/login` in the session. The
+  maintain session is logged in with `/login` in it, because `--login` takes no `--maintain`. When the
+  `Sign-in ends` date is less than 7 days away, it prints a warning. The line gives a range, and its first day
+  counts. A check that takes longer than 15 seconds gives up with a warning. It never blocks a start.
 - **Harness.** The package owns the harness. The copy in `~/.crew-claude/shared/` carries a stamp:
   the Crew version and a digest of the packaged files. When the stamp differs from the package, the launcher
   replaces the whole copy without asking. A change that should last goes into the crew-claude repository. Your
@@ -297,9 +298,9 @@ needed on the host.
   script outside a Node project can `require("playwright")`. A project that uses a global package without declaring
   it therefore passes in the jail and fails elsewhere.
 - **Layers.** The layers that change less come first: Debian packages, Temurin, Go, Node, Playwright with its
-  browsers, uv, Tokensave, Claude Code, `crew-enter`, then the jail user. A changed layer rebuilds every later one, so
-  a new Claude Code rebuilds its own layer, `crew-enter`'s and the user's. The user's layer is last, so another host
-  uid rebuilds only that one. Running jails share the layers, so the image's size costs disk and build time only.
+  browsers, uv, Tokensave, Claude Code, `crew-enter` and `crew-login`, then the jail user. A changed layer rebuilds
+  every later one, so a new Claude Code rebuilds its own layer, the scripts' and the user's. The user's layer is
+  last, so another host uid rebuilds only that one. Running jails share the layers, so the image's size costs disk and build time only.
 - **Pins.** The Dockerfile names a version of Claude Code, Tokensave, Go, Temurin and Playwright, and takes Node and
   uv from images tagged with their version. The Debian base has the moving tag `trixie-slim`, and its packages, `gh`
   and Git among them, come in the versions Debian serves at build time. No image is pinned by digest. The build checks
@@ -320,7 +321,7 @@ needed on the host.
   that one **[D17]**. Any other project's index is kept in the jail's home, outside the checkout
   (`TOKENSAVE_STATE_DIR`). The entry script of a project jail, `crew-enter`, writes the rule that imports your
   preferences (§7). It then runs `tokensave sync` before the session starts, and `tokensave init` when there is no
-  index.
+  index, while the login check runs.
 - **Tokensave stays local.** Every jail sets `TOKENSAVE_TELEMETRY=off`, which turns off the upload and the reading of
   Tokensave's worldwide token counter (`tokensave-counter.enzinol.workers.dev`), and
   `TOKENSAVE_UPDATE_CHECK=disable`, which stops the check for a new release (`api.github.com`) in `init`, `sync`,
