@@ -560,8 +560,11 @@ A level names a pair of settings. Level 1 is outside both.
      counted;
    - `plans`, for code with a second opinion: planner model, reviewer model, last verdict and `fix_round` of each
      plan;
-   - `attempts`: worker model, reviewer model, last verdict, `fix_round` (whether findings went back to the worker),
-     for the implementation or for each answer of research;
+   - `attempts`: worker model, reviewer model, last verdict (`repeated` when a finding that came back ended the
+     attempt), `fix_round` (whether the findings of a verdict `fix` went back to the worker), for the implementation
+     or for each answer of research; for code also `steps`, `fix_rounds` (how many verdicts `fix` went back) and
+     `worker_waits` (how often a step's report waited for the verdict on the step before), which show what the
+     review of each step **[D42]** costs and saves;
    - `attempt_diff`: with two plans or two answers whose workers did not stop, the `files`, `insertions` and
      `deletions` that `git diff --no-index --shortstat` prints between them, for answers before any further round;
    - `judge_model`, `picked` (the plan or the answer the judge picked, counted from 1 in the order of `plans` or

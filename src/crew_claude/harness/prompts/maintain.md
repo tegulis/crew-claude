@@ -34,7 +34,9 @@ The skill `crew-notes` has the formats. Typical work:
 - merge notes that say the same, and delete notes that no longer hold;
 - turn a lesson that keeps applying into one line of `preferences.md`, and keep that file under 50 lines;
 - read `runs.jsonl` to show the user what each tier delivered and cost: verdicts per worker model, how often a fix
-  round was needed (`fix_round`), which plan or answer the judge picked (`picked`) and why (`judge_reason`), what the
+  round was needed (`fix_round`), how many steps an attempt at code took, how many of its verdicts went back and how
+  often its worker waited for one (`steps`, `fix_rounds`, `worker_waits`), how often a returning finding ended an
+  attempt (`repeated`), which plan or answer the judge picked (`picked`) and why (`judge_reason`), what the
   reviews of the two plans of a coding run with a second opinion said (`plans`), how often the judge rejected both or
   research ended in a `disagreement` (`outcome`), how many further rounds two answers took (`rounds`) and how many
   claims stayed open (`open_claims`), and which requests on `top` Opus finished (`top_ran_out`). `agents`

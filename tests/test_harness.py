@@ -193,12 +193,18 @@ def test_a_recorded_run_shows_fix_rounds_and_the_pick_of_the_judge():
     record = recorded_run(files["prompts/lead.md"].decode())
     assert [plan["fix_round"] for plan in record["plans"]] == [False, True]
     assert [attempt["fix_round"] for attempt in record["attempts"]] == [False]
+    attempt = record["attempts"][0]
+    assert all(isinstance(attempt[key], int) for key in ("steps", "fix_rounds", "worker_waits"))
+    assert attempt["fix_round"] == (attempt["fix_rounds"] > 0) and attempt["worker_waits"] < attempt["steps"]
     assert record["judge_model"] and record["picked"] == 2 and record["judge_reason"]
     section = lead_section("Run record")
     assert not mentions(section, "`picked`", "`attempts`", "`null`", "rejected both", "disagreement", "`fix_round`")
     assert not mentions(section, "`plans`", "`planner_model`", "`planner`", "`plan_reviewer`")
     assert not mentions(section, "two for a planner that implemented its plan", "up to your message to implement")
-    assert "unknown" in files["prompts/maintain.md"].decode()
+    assert not mentions(section, "`steps`", "`fix_rounds`", "`worker_waits`", "`repeated` when a finding marked")
+    maintain = files["prompts/maintain.md"].decode()
+    assert "unknown" in maintain
+    assert not mentions(maintain, "`steps`", "`fix_rounds`", "`worker_waits`", "`repeated`")
 
 
 def test_a_recorded_run_names_what_was_asked_and_what_each_agent_used():
