@@ -369,6 +369,16 @@ def test_code_with_a_second_opinion_is_planned_twice_and_implemented_once():
     assert not mentions(worker, "a plan another worker wrote", "no reason to stop a planning task")
 
 
+def test_independent_tasks_of_one_request_run_apart_at_the_same_time():
+    several = lead_section("Several tasks in one request")
+    assert not mentions(several, "**Independent** tasks touch different files", "the same files", "are not independent")
+    assert not mentions(several, "run directory, worktrees, delivery branch", "line in `runs.jsonl`", "one `base`")
+    assert not mentions(several, "Nothing integrates the runs", "in one message with one line for each")
+    assert not mentions(several, "first agents of every run that is ready in one message", "without waiting")
+    assert not mentions(several, "no earlier run of the request tagged", "but the one the user merges first")
+    assert "one line for each run when a request holds several" in lead_section("Tier and second opinion")
+
+
 def test_research_with_a_second_opinion_goes_back_to_the_disputed_claims_at_most_twice():
     files = harness.packaged_files()
     research = lead_section("Research run")

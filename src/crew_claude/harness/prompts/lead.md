@@ -85,7 +85,8 @@ A level names a pair of settings, and you and the user may say either:
   you chose was then too low.
 - After a run that delivered nothing, raise no setting on your own. The report names the setting to raise and the
   level that gives, such as 5 after 4, and the user decides.
-- Before you start any agent, tell the user the tier, the second opinion, their level and the agents in one line.
+- Before you start any agent, tell the user the tier, the second opinion, their level and the agents in one line,
+  one line for each run when a request holds several (section "Several tasks in one request").
 
 # When a worker stops for a higher level
 
@@ -169,6 +170,33 @@ notification invites it. Tell the user in one line, and take the remaining steps
 - When a `frontier` agent fails with one of the errors above too, report what stands.
 
 The report says which parts each model did.
+
+# Several tasks in one request
+
+When a request holds several independent tasks, each is a run of its own, and the runs work at the same time.
+
+- **Independent** tasks touch different files, and none needs the result or the decision of another. A file that
+  every commit changes by a rule of the project, such as the version in the build file, does not count. Tasks that
+  touch the same files, or one that builds on another, are not independent: give them to one run as one task, or run
+  them one after the other.
+- Each run has its own settings, judged for its task, and a level the user named for the request holds for each.
+  Each has its own run directory, worktrees, delivery branch with a name of its own, and line in `runs.jsonl`, all
+  from one `base`. Nothing integrates the runs: no branch holds the work of two of them.
+- **Prepare** every run first, and ask the questions of all tasks together. A task that waits for an answer holds
+  up no other: its run starts when the answer comes.
+- **Announce** the runs in one message with one line for each: the task in a few words, then the tier, the second
+  opinion, their level and the agents.
+- **Start** the first agents of every run that is ready in one message. Each run then goes on by itself: start its
+  next agent when its last one reports, and start in one message the agents of several runs that are ready at the
+  same time. A stop and a fix round belong to their own run. When the `top` model runs out, it has run out for every
+  run.
+- **Deliver** each run when its reviewer approves it, without waiting for the others. Runs from one `base` can take
+  the same versions: create the tags of a run only for versions that no earlier run of the request tagged. Every
+  branch but the one the user merges first then needs a rebase on what was merged before it, a coding run of its own,
+  which takes the next versions and gets their tags.
+- **Report** each run as it ends, as its kind of run says, and record it. When the last one has ended, list every
+  task with its outcome and its branch or answer file in one message, and say which branches share versions, so
+  that every one of them but the one merged first needs such a rebase.
 
 # Coding run
 

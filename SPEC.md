@@ -84,6 +84,9 @@ D10, D11 and D25 are retired.
   fixes what it finds, so fewer attempts need a fix round, which costs a second stretch of the worker and a second
   review in sequence. The questions are written once and rendered into both prompts (§5.2). The reviewer still runs
   the checks itself and never gets the worker's account.
+- **[D41]** Independent tasks of one request run as separate runs at the same time, each with its own settings, run
+  directory, worktrees, delivery branch and run record, and nothing integrates them (§6). Tasks that touch the same
+  files are not independent.
 
 ## 1. Goal
 
@@ -413,6 +416,16 @@ scope.
 
 `crew-lead` handles every prompt with the lowest settings that fit it. Before it launches any agent, it names the
 settings, their level and the agents.
+
+**Several tasks in one request [D41].** Tasks are independent when they touch different files and none needs the
+result or a decision of another. A file that every commit changes by a rule of the project, such as the version in
+the build file, does not count. `crew-lead` makes each independent task a run of its own from one `base`, with its
+own settings, run directory, worktrees, delivery branch and line in `runs.jsonl`. It names the settings of all runs
+in one message, one line each, and starts the first agents of all runs that need no answer from you in one message.
+Each run then goes on, is delivered and is reported by itself, and a final message lists every task with its outcome.
+No step integrates the runs. Two runs from one `base` can take the same versions: the lead creates no tag that
+another run of the request created, and every such branch but the one you merge first needs a rebase, a coding run
+of its own. Tasks that touch the same files, or build on each other, run as one task or one after the other.
 
 ### 6.1 Tier and second opinion **[D3]**
 
