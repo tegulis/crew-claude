@@ -2,7 +2,7 @@
 
 Git on the host runs commands that the repository names: hooks, and configuration such as `core.fsmonitor`. The
 jail gets read-only the files of `.git` that hold them and that exist, and everything else in `.git` writable,
-which crew's worktrees, commits, branches and tags need. SPEC §8 lists what this leaves open.
+which crew-claude's worktrees, commits, branches and tags need. SPEC §8 lists what this leaves open.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from . import CrewError
 
 FILES = ("config", "commondir", "config.worktree")
-"""Mounted read-only when they exist. Crew creates none of them: a file in `.git` changes how Git and other
+"""Mounted read-only when they exist. crew-claude creates none of them: a file in `.git` changes how Git and other
 tools read the repository."""
 DIRECTORIES = ("hooks", "worktrees")
 """Git's own directories, which `prepare` creates when they are missing, so that they can be mounted."""

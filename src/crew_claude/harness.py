@@ -15,7 +15,7 @@ from .paths import Home
 
 PACKAGED = Path(__file__).parent / "harness"
 RULES = "rules.md"
-"""The base rules for AI agents in a jail, which the rendered `CLAUDE.md` holds after crew's jail rules."""
+"""The base rules for AI agents in a jail, which the rendered `CLAUDE.md` holds after crew-claude's jail rules."""
 STAMP = ".stamp"
 
 
@@ -37,7 +37,7 @@ def guard():
 
 
 def stamp_of(files: dict[str, bytes]) -> str:
-    """The Crew version and a digest of the packaged files."""
+    """The crew-claude version and a digest of the packaged files."""
     digest = hashlib.sha256()
     for name in sorted(files):
         digest.update(name.encode() + b"\0" + hashlib.sha256(files[name]).digest())

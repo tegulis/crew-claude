@@ -1,4 +1,4 @@
-"""The read-only parts of a project's Git data, and crew's Git work beside them."""
+"""The read-only parts of a project's Git data, and crew-claude's Git work beside them."""
 
 import os
 import subprocess

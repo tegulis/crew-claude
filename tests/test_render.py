@@ -225,7 +225,7 @@ def test_claude_md_holds_jail_rules_then_the_rules(home):
     render(home, contexts.load(home, "default"))
     text = (home.etc("default") / "CLAUDE.md").read_text()
     rules = harness.packaged_files()["rules.md"].decode().strip()
-    assert text.index("# Crew jail rules") < text.index(rules)
+    assert text.index("# crew-claude jail rules") < text.index(rules)
     assert "{{rules}}" not in text
     # An import here would wait for the approval of external imports. `crew-enter` imports from user scope.
     assert "@~/" not in text

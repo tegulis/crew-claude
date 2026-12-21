@@ -26,7 +26,7 @@ SHELL = ("bash",)
 @click.option("--shell", is_flag=True, help="Start bash in the jail in place of Claude Code.")
 @click.version_option(__version__, prog_name="crew-claude")
 def main(directory: Path | None, requested: str | None, do_login: bool, maintain: bool, shell: bool) -> None:
-    """Start the crew for the project in DIRECTORY (default: the current directory) inside its Docker jail."""
+    """Start the team for the project in DIRECTORY (default: the current directory) inside its Docker jail."""
     try:
         if do_login + maintain > 1 or (do_login and shell):
             raise CrewError("Use one of --login and --maintain. --shell goes with a project or with --maintain.")

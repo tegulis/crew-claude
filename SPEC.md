@@ -27,12 +27,12 @@ D10, D11 and D25 are retired.
 - **[D16]** The image carries Go.
 - **[D17]** A jail uses the Tokensave index that a checkout already has.
 - **[D18]** A jail works on the repository itself, with no clone, and gets read-only the existing files of `.git` that
-  make host Git run a command. Crew creates no file there and accepts the routes that stay open.
+  make host Git run a command. crew-claude creates no file there and accepts the routes that stay open.
 - **[D19]** Habits are imported from user scope.
 - **[D20]** No agent has a Tokensave tool that writes.
 - **[D21]** The risks that §8 marks with it are accepted.
 - **[D22]** Every Git and GitHub action outside a run's scratch work has a mode for each project: `deny`, `ask` or
-  `auto`, and `ask` by default (§6.6). Crew denies no action of its own accord: you can allow any of them, merging a
+  `auto`, and `ask` by default (§6.6). crew-claude denies no action of its own accord: you can allow any of them, merging a
   pull request included. Only `crew-lead` acts, and workers, reviewers and the judge push and post nothing.
 - **[D23]** The modes are a JSON file in the context's memory, named by the GitHub `owner/repo` of the remote
   `origin`, so every checkout of a repository in the context shares them. A project without such a remote uses its
@@ -54,7 +54,7 @@ D10, D11 and D25 are retired.
 - **[D31]** The guard hook refuses a Bash command whose Git or GitHub action is set to `deny`, every such action of
   a worker, reviewer or judge, and their changes to branches outside their own attempt. It reads the command as Bash
   splits it, so it catches the usual forms and misses others (§6.6). `ask` and `auto` are prompted.
-- **[D32]** The rules apply in this order: the project's own (`AGENTS.md`, `CLAUDE.md`), crew's jail rules, your
+- **[D32]** The rules apply in this order: the project's own (`AGENTS.md`, `CLAUDE.md`), crew-claude's jail rules, your
   preferences, the base rules. Where a project's rule disagrees with your settings (your preferences or the project's
   file of §6.6), `crew-lead` raises it and you settle it before the action it affects, since the answer depends on
   the project; until then no agent does what only one of them allows. No file moves what the jail enforces, who
@@ -107,14 +107,14 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
 - A worker that finds its task harder than it looked says so, and the lead raises the setting its finding names.
 - You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
   history, is its own.
-- Work happens in Git worktrees outside the repository, inside a container jail per project. Crew writes nothing
+- Work happens in Git worktrees outside the repository, inside a container jail per project. crew-claude writes nothing
   of its own into a repository's files. In `.git` it adds Git's own `hooks/` and `worktrees/` when they are
   missing (§3).
 - Each context (personal, company) has its own Claude account, settings and memory **[D4]**.
 
 ## 2. Non-goals
 
-- No fork, plugin or wrapper of Claude Code. Crew runs the stock `claude` CLI.
+- No fork, plugin or wrapper of Claude Code. crew-claude runs the stock `claude` CLI.
 - No Agent SDK. No Anthropic API keys and no API billing.
 - No agent teams. They are experimental [agent-teams], and subagents are enough.
 - No Docker inside jails, no egress allowlist, no enterprise sandboxing.
@@ -170,9 +170,9 @@ JAIL (one for each project; user `crew` with your host uid and gid)
 ```
 
 - **Names [D12].** The package, the command and the image are `crew-claude`, and the state is in
-  `~/.crew-claude`. The jail user and the agents keep the short name `crew`.
+  `~/.crew-claude`. The jail user is `crew`, and agent IDs retain the `crew-` prefix.
 - **`CREW_CLAUDE_HOME`** sets another directory in place of `~/.crew-claude`, for example to compare two versions
-  of Crew.
+  of crew-claude.
 - **Context** means one Claude account, one context file and one memory directory **[D4]**. A context exists when
   `contexts/<context>.json` exists. The package ships `default`. You create any other context, for example
   `company`.
@@ -184,12 +184,12 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   of them refreshes the token, and a shared file would let one jail swap the account under the others. Binding a
   project to another context switches to that context's directory for the project. The maintain session has its
   own directory, `config/<context>/maintain/`.
-- **Managed scope is crew's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
+- **Managed scope is crew-claude's [D13].** In the jail, `/etc/claude-code/` holds `managed-settings.json`, `CLAUDE.md`,
   the guard hook (`hooks/`), the agents (`.claude/agents/`) and the skills (`.claude/skills/`). Managed files rank
   above every user and project file [settings][memory][subagents]. A repository's `.claude/settings.json` cannot
-  change crew's permissions or hooks, and its `.claude/agents/` cannot replace a crew agent.
-- **An organization ranks above crew.** Settings that an organization delivers from claude.ai replace crew's
-  `managed-settings.json`. Claude Code then takes from crew's file only the keys it reads from every managed source,
+  change crew-claude's permissions or hooks, and its `.claude/agents/` cannot replace a team agent.
+- **An organization ranks above crew-claude.** Settings that an organization delivers from claude.ai replace crew-claude's
+  `managed-settings.json`. Claude Code then takes from crew-claude's file only the keys it reads from every managed source,
   `disableClaudeAiConnectors` among them, and the login keys, such as `forceLoginMethod`, so the guard hook, the deny
   rules and the locks below are lost unless the organization's settings hold them. When those settings set
   `managedSourcesBehavior` to `merge`, Claude Code combines both [managed].
@@ -219,10 +219,10 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   when they exist: `.git/config`, `.git/hooks`, `.git/commondir`, `.git/config.worktree`, the record of each of
   your linked worktrees, `.git/modules`, and `.git` itself when it is a file. `.git` and `.git/worktrees` are
   mounted onto themselves, so the jail cannot rename them and put others in their place. The rest of `.git` stays
-  writable, because crew's worktrees, commits, branches and tags, and deleting them, write objects, refs,
-  `packed-refs` and the records of crew's worktrees. A submodule cannot be initialized in the main checkout from
+  writable, because crew-claude's worktrees, commits, branches and tags, and deleting them, write objects, refs,
+  `packed-refs` and the records of crew-claude's worktrees. A submodule cannot be initialized in the main checkout from
   the jail. A mount needs an existing path, and a file in `.git` changes how Git and other tools read the
-  repository (libgit2 refuses a main repository with a `commondir`), so crew creates no file there; the routes
+  repository (libgit2 refuses a main repository with a `commondir`), so crew-claude creates no file there; the routes
   this leaves open are in §8. Before the session the launcher creates `hooks/` and `worktrees/` when they are
   missing, as Git would, and leaves them. Automatic `gc` and maintenance are off in the jail, because they fail
   on the read-only records; host Git does them. A symbolic link in place of `.git`, or of its `config`, `hooks`,
@@ -259,7 +259,7 @@ needed on the host.
   `Sign-in ends` date is less than 7 days away, it prints a warning. The line gives a range, and its first day
   counts. A check that takes longer than 15 seconds gives up with a warning. It never blocks a start.
 - **Harness.** The package owns the harness. The copy in `~/.crew-claude/shared/` carries a stamp:
-  the Crew version and a digest of the packaged files. When the stamp differs from the package, the launcher
+  the crew-claude version and a digest of the packaged files. When the stamp differs from the package, the launcher
   replaces the whole copy without asking. A change that should last goes into the crew-claude repository. Your
   context files and your memory live outside the harness, so updates never touch them.
 - **Render.** The launcher builds `build/<context>/etc/` from the harness and the context file:
@@ -362,7 +362,7 @@ scope.
   [model-config].
 - Haiku does no research and no coding. On a coding benchmark of its own, Anthropic found Haiku 5.5 subagents "an
   alternative to lowering effort, not better" [cost-guide].
-- Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. Crew
+- Fable is included on Max, but it uses quota faster, and only part of the weekly limit can go to it [fable]. crew-claude
   uses it for the workers and reviewers of levels 6 and 7, which run only when you ask for them.
 - **The lead's model.** `crew-lead` runs on the `frontier` tier **[D28]**. `/model sonnet` moves it to Sonnet for the
   session, and the next start returns to the context's model. A `model` key under `settings` in the context file
@@ -394,7 +394,7 @@ scope.
   lists among them, less those that managed settings deny by name: every tool that Tokensave does not mark
   read-only. Some edit files, and a relative path in such an edit changes your checkout, also when a worker in a
   worktree gives it. `diagnostics` and `run_affected_tests` run build tools in the checkout. The session and
-  record tools save notes and health baselines in Tokensave, and crew's memory is §7. `vuln_reachability` reviews
+  record tools save notes and health baselines in Tokensave, and crew-claude's memory is §7. `vuln_reachability` reviews
   dependency advisories and can fetch them when Tokensave's operator enables that.
 - **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, maintain
   `medium`, workers `medium`, reviewers `high`, judges `high`. The context file can change them.
@@ -420,7 +420,7 @@ scope.
   the model of its tier and in the worktree the lead made **[D7]**, and it refuses the Git and GitHub actions of
   **[D31]**. §8 says how the jail home can disable it.
 - **Built-in agents** (`general-purpose`, `Explore`, `Plan`) are denied in managed settings, and the `Agent` tool of
-  `crew-lead` names crew agents only. The `EnterWorktree` tool is denied too **[D7]**. Fork mode is off
+  `crew-lead` names team agents only. The `EnterWorktree` tool is denied too **[D7]**. Fork mode is off
   (`Agent(fork)` is denied), so the lead cannot clone itself instead of delegating.
 
 ## 6. Flow
@@ -504,7 +504,7 @@ A level names a pair of settings. Level 1 is outside both.
    is on, and for the attempt `git worktree add -b crew-tmp/<run>/<n>/main "$run/<n>" "$base"` and its review worktree
    `git worktree add --detach "$run/review-<n>" "$base"`, where the reviewer checks each step while the worker goes on.
    The attempt's branches are those under `crew-tmp/<run>/<n>/`, so its agents can hold several, and the result is on
-   `…/main`. If this fails (no repository, no commit), say why and stop. Crew does not use Claude Code's
+   `…/main`. If this fails (no repository, no commit), say why and stop. crew-claude does not use Claude Code's
    `isolation: worktree` **[D7]**, which creates worktrees inside the repository under `.claude/worktrees/`, branches
    from the default branch and takes no branch name [worktrees].
 3. **Plan twice [D38].** Only with a second opinion, before the attempt has a worktree. Two workers of the tier each
@@ -633,10 +633,10 @@ request approves nothing.
 
 - **Token.** A comment needs no Issues permission. GitHub's REST pages accept write access to Pull requests for a
   conversation comment and a reply [issue-comments][review-comments], and list the line comment under it [pat].
-  `gh pr comment` posts through the GraphQL mutation `addComment`, which these pages do not cover; crew expects the
+  `gh pr comment` posts through the GraphQL mutation `addComment`, which these pages do not cover; crew-claude expects the
   same access to serve it.
 - **Triggers.** A comment that a bot or workflow takes as a command takes the mode of the action it starts, and that
-  of `other` when crew does not know the action. `crew-lead` first searches the workflows that GitHub would use: the
+  of `other` when crew-claude does not know the action. `crew-lead` first searches the workflows that GitHub would use: the
   default branch's for a comment in the conversation, and the pull request's merge and head branches for one on the
   diff. When one would run, it asks before posting, unless you or a preference settled that for the workflow.
 
@@ -779,7 +779,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 
 | Path in the jail | Content | Loaded |
 |---|---|---|
-| `/etc/claude-code/CLAUDE.md` | Crew's jail rules, with the order of all rules **[D32]**. Then the base rules for AI agents, in full **[D9]**: the harness's `rules.md` **[D15]** | Every session, including subagents |
+| `/etc/claude-code/CLAUDE.md` | crew-claude's jail rules, with the order of all rules **[D32]**. Then the base rules for AI agents, in full **[D9]**: the harness's `rules.md` **[D15]** | Every session, including subagents |
 | `/etc/claude-code/.claude/skills/` | The skills the package ships **[D13]**: `crew-runs` (leftover runs) and `crew-notes` (memory formats) | On demand |
 | `~/.claude/rules/crew-preferences.md` | The import of `preferences.md`, a user-scope rule that `crew-enter` writes at each start of a project jail | Every project session, including subagents |
 | `~/.crew-claude/preferences.md` | Habits for this context, one line each, under 50 lines | Every project session, through the rule |
@@ -811,7 +811,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 - **The flow is prompted, not enforced.** `crew-lead` can pick a wrong setting or skip a review. The summary
   and `runs.jsonl` show this, but nothing prevents it.
 - **The Claude login is readable inside the jail.** A hostile repository could steal `.credentials.json`. That
-  login also opens your claude.ai account and spends your Max quota. Use crew only on repositories you trust, and log
+  login also opens your claude.ai account and spends your Max quota. Use crew-claude only on repositories you trust, and log
   out (`/logout`) to revoke a login you think has leaked. Logins of other projects and contexts are never present in
   the jail.
 - **SELinux does not confine a jail [D27].** On a host that has it, a process that escapes the other limits of the
@@ -844,7 +844,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
     a new branch that tracks a remote), and `.git/config.worktree` the same way. The kernel then drops the
     running jail's read-only mount of the replaced file, so the jail can write the new one until it stops. Change
     the configuration while no jail of the project runs, or start the jail again afterwards.
-  - Git on the host inside a crew worktree (`~/.crew-claude/wt/...`) follows the worktree's `.git` file and
+  - Git on the host inside a run worktree (`~/.crew-claude/wt/...`) follows the worktree's `.git` file and
     record, which the jail writes. Inspect attempts from the main checkout (`git log`, `git diff` of the
     `crew-tmp/...` branch) or with `crew-claude --shell`.
   - Every `.git` file and directory inside the checkout is the jail's to write: a submodule's (host Git follows
@@ -891,7 +891,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
   `crew-lead` learns that Fable's limit is reached (§4).
 - **Leftover run directories pile up** after research runs and after rejected or crashed runs. Nothing deletes them
   automatically; ask `crew-lead` to list and clean them.
-- **Harness edits do not last.** A new version of Crew replaces them.
+- **Harness edits do not last.** A new version of crew-claude replaces them.
 
 ## 9. Acceptance criteria
 
@@ -913,7 +913,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
    leaves choices open runs two `standard` planners, a `standard` reviewer for each plan and a `standard` judge, and
    the planner of the picked plan implements it in the run's one worktree, which another `standard` reviewer checks.
    Either produces a delivery branch, and the summary lists the commands the reviewers ran. The host checkout's
-   working tree is unchanged and contains no Crew files.
+   working tree is unchanged and contains no crew-claude files.
 8. A deliberately flawed step gets `fix`. The same worker fixes it in a fixup commit in the same worktree while it
    builds the next step, the reviewer checks the fix, and the delivered history holds no fixup commit.
 9. The judge prompt contains no agent or model names, and at most one plan is implemented.

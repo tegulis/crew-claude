@@ -143,7 +143,7 @@ def _base_env(context: str, host: Host) -> dict[str, str]:
 
 
 def _account_mounts(home: Home, context: str, name: str) -> tuple[Mount, ...]:
-    """The Claude config directory of the project or the maintain session, and crew's managed scope. Every jail
+    """The Claude config directory of the project or the maintain session, and crew-claude's managed scope. Every jail
     has both. No jail sees another project's config directory, so nothing it writes there reaches another
     project."""
     return (Mount(home.config(context, name), CONFIG), Mount(home.etc(context), ETC, readonly=True))

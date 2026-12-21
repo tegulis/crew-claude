@@ -92,9 +92,9 @@ def reason_to_deny(call: dict) -> str | None:
 
     if tool == "Agent":
         if tool_input.get("model"):
-            return "A crew agent runs on the model of its tier. Start it again without `model`."
+            return "A team agent runs on the model of its tier. Start it again without `model`."
         if tool_input.get("isolation"):
-            return "Crew makes its own worktrees under $CREW_WT_DIR. Start the agent without `isolation`."
+            return "crew-claude makes its own worktrees under $CREW_WT_DIR. Start the agent without `isolation`."
         return None
 
     if tool == "Bash":

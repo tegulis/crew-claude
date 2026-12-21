@@ -1,6 +1,6 @@
 ---
 name: crew-runs
-description: List the run directories, worktrees and crew-tmp branches that earlier crew runs left behind, and remove the ones the user names. Use when the user asks what is left over or asks to clean up.
+description: List the run directories, worktrees and crew-tmp branches that earlier crew-claude runs left behind, and remove the ones the user names. Use when the user asks what is left over or asks to clean up.
 ---
 
 # Leftover runs

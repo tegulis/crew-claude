@@ -95,7 +95,7 @@ LEAD = Agent(
     "crew-lead",
     "lead",
     "frontier",
-    "Lead of the crew: chooses the tier and the second opinion of a request, starts workers, reviewers and the judge, "
+    "Lead of the team: chooses the tier and the second opinion of a request, starts workers, reviewers and the judge, "
     "and reports.",
     tools=f"Agent({', '.join(agent.name for agent in SUBAGENTS)}), "
     f"Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, "

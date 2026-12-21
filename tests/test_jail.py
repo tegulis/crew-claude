@@ -175,15 +175,15 @@ def test_a_project_on_github_is_known_by_its_owner_and_repository(home, project)
 @pytest.mark.parametrize(
     "url, key",
     [
-        ("https://github.com/Tegulis/Crew-Claude.git", "tegulis/crew-claude"),
-        ("https://token@github.com/tegulis/crew/", "tegulis/crew"),
-        ("git@github.com:tegulis/crew.git", "tegulis/crew"),
-        ("ssh://git@github.com:22/tegulis/crew", "tegulis/crew"),
+        ("https://github.com/Example/Widget.git", "example/widget"),
+        ("https://token@github.com/example/widget/", "example/widget"),
+        ("git@github.com:example/widget.git", "example/widget"),
+        ("ssh://git@github.com:22/example/widget", "example/widget"),
         ("git://github.com/tegulis/.github.git", "tegulis/.github"),
-        ("https://gitlab.com/tegulis/crew.git", ""),
-        ("https://github.com.evil.example/tegulis/crew", ""),
+        ("https://gitlab.com/example/widget.git", ""),
+        ("https://github.com.evil.example/example/widget", ""),
         ("git@github.com:tegulis/..", ""),
-        ("/srv/git/crew.git", ""),
+        ("/srv/git/widget.git", ""),
         ("", ""),
     ],
 )

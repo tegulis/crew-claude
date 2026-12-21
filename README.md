@@ -23,7 +23,7 @@ uv tool install --reinstall .
 
 ```sh
 crew-claude --login ~/code/api   # once per project: prints a URL, takes the code
-crew-claude ~/code/api           # start the crew for a project; without a directory, the current one
+crew-claude ~/code/api           # start the team for a project; without a directory, the current one
 ```
 
 The first run builds the jail image, which takes a few minutes. An approved change arrives as a branch in your
@@ -59,7 +59,7 @@ mode denies. SPEC §6.6 has the actions, the file and what the hook reads. GitHu
 github.com, and each project needs a `gh` login:
 
 1. On GitHub, create a fine-grained personal access token for the one repository, with read and write access to
-   Contents and Pull requests, to Issues when crew may act on issues, and to Workflows when a branch changes
+   Contents and Pull requests, to Issues when crew-claude may act on issues, and to Workflows when a branch changes
    `.github/workflows/`.
 2. Run `crew-claude --shell <dir>`, or `docker exec -it crew-claude-<slug> bash` while the project's jail runs, and
    in it `gh auth login --with-token`. Paste the token, press Enter and Ctrl-D. `gh auth status` confirms it.
@@ -81,11 +81,7 @@ The Claude login, and the GitHub token you give a project, are readable inside i
 repositories you trust. The parts of `.git` that make your Git run commands are read-only in the jail, with gaps
 that SPEC §8 lists along with the other risks.
 
-## Alternative: Crew on OpenCode
-
-[Crew](https://github.com/tegulis/crew) runs on OpenCode, with models from OpenRouter and an API key in place of the
-subscription. For coding, workers from different labs compete, a model of another lab reviews each, and a judge from a
-lab that took no part picks.
+check out the alternative project [crew](https://github.com/tegulis/crew).
 
 ## Develop
 

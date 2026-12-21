@@ -1,9 +1,9 @@
 ---
 name: crew-notes
-description: The format of crew memory, for writing a note after a run, adding a preference, or tidying notes. Use before writing to ~/.crew-claude/notes or ~/.crew-claude/preferences.md.
+description: The format of crew-claude memory, for writing a note after a run, adding a preference, or tidying notes. Use before writing to ~/.crew-claude/notes or ~/.crew-claude/preferences.md.
 ---
 
-# Crew memory
+# crew-claude memory
 
 Memory belongs to the context, so every project of the context reads it. Write what a later run in another
 project could use.
