@@ -44,6 +44,15 @@ A context is one Claude account with its own settings and memory. The first star
 For a second account, copy it to `company.json` and run `crew-claude --login --context company <dir>`. Each project
 has its own login (SPEC §3). So does the maintain session of a context: log it in with `/login` in that session.
 
+## MCP servers
+
+`crew-lead` calls the MCP servers that you list for a context in `~/.crew-claude/mcp/<context>.json`, such as Linear's
+or GitHub's, without asking first, and you sign in to them with `/mcp` in a project's session. No other agent calls
+them, and a repository's `.mcp.json` loads no server. GitHub's MCP server follows the modes of Git and GitHub
+(below). [external-mcp.md](src/crew_claude/harness/external-mcp.md) has the file's format and the rules, and SPEC
+§5.3 the design. Every project jail also has Tokensave, whose edits `crew-lead` and the workers in their worktrees
+make.
+
 ## Fable
 
 In the `default` context Fable is the `top` tier, the workers and reviewers of levels 6 and 7, which run only when you
@@ -91,4 +100,5 @@ uv run pytest
 ```
 
 The tests run the command against a recording `docker`, so they need no Docker daemon. The tests against Tokensave
-itself run where the version the image pins is installed, and are skipped elsewhere.
+itself run where the version the image pins is installed, and are skipped elsewhere. The check of the managed MCP
+servers against the pinned Claude Code needs Docker: external-mcp.md has its commands.

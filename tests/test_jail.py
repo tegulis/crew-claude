@@ -57,6 +57,7 @@ def test_project_jail_has_the_mounts_of_the_design(home, project):
         "/home/crew": (str(home.jail_home(slug)), False),
         "/home/crew/.claude": (str(home.config("company", slug)), False),
         "/etc/claude-code": (str(home.etc("company")), True),
+        "/etc/claude-code/managed-mcp.json": (str(home.project_mcp("company")), True),
         "/home/crew/.crew-claude": (str(home.memory("company")), False),
         "/var/cache/crew-claude": (str(home.cache), False),
     }
@@ -335,7 +336,7 @@ def test_prepare_creates_what_docker_would_create_as_root(home, project):
     repository.prepare(project)
     rendered = str(home.etc("company"))  # The renderer makes this one.
     for source, _ in mounts(build(home, project).argv()).values():
-        assert os.path.exists(source) or source == rendered, source
+        assert os.path.exists(source) or source in (rendered, str(home.project_mcp("company"))), source
     memory = home.memory("company")
     assert (memory / "preferences.md").read_text() == ""
     assert (memory / "runs.jsonl").is_file() and (memory / "notes").is_dir()

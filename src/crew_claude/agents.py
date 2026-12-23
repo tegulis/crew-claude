@@ -11,11 +11,22 @@ from dataclasses import dataclass
 
 from . import CrewError
 from .contexts import Context
+from .mcp import tool_name
 
 TOKENSAVE = "mcp__tokensave__*"
-"""Every Tokensave tool that the harness's managed settings leave: they deny the tools that write to all agents."""
-# Declared by `crew-lead`, the main thread of a project jail. Its subagents inherit the main thread's MCP tools.
-TOKENSAVE_SERVER = [{"tokensave": {"type": "stdio", "command": "tokensave", "args": ["serve"]}}]
+"""Every Tokensave tool that the managed settings leave. The guard hook checks its edits (SPEC §5.2)."""
+TOKENSAVE_EDITS = tuple(
+    f"mcp__tokensave__tokensave_{name}"
+    for name in ("str_replace", "multi_str_replace", "insert_at", "replace_lines", "ast_grep_rewrite")
+)
+"""Tokensave's edits by `path`, which a worker makes in its worktree."""
+TOKENSAVE_CHECKOUT_EDITS = tuple(
+    f"mcp__tokensave__tokensave_{name}"
+    for name in ("create_file", "rename", "replace_symbol", "delete_symbol", "insert_at_symbol")
+)
+"""Tokensave's edits that change the main checkout whatever worktree they name. Only `crew-lead` has them."""
+TOKENSAVE_SERVER = {"tokensave": {"type": "stdio", "command": "tokensave", "args": ["serve"]}}
+"""Rendered into the `managed-mcp.json` of a project jail, beside the servers of the context's MCP file (SPEC §5.3)."""
 
 
 @dataclass(frozen=True)
@@ -28,9 +39,10 @@ class Agent:
     tools: str | None = None
     """The `tools` allowlist. None inherits every tool a subagent can have."""
     disallowed: str | None = None
-    declares_tokensave: bool = False
 
-    def frontmatter(self, context: Context) -> dict:
+    def frontmatter(self, context: Context, servers: dict | None = None) -> dict:
+        """`servers` are the external MCP servers of the context: the lead's tools name each of them, and every other
+        role denies them with the Tokensave edits that the guard hook refuses to its role."""
         if self.tier not in context.models:
             raise CrewError(
                 f"Context '{context.name}' gives no model to the tier '{self.tier}', which {self.name} uses. "
@@ -43,12 +55,21 @@ class Agent:
             "effort": context.effort[self.role],
             "tools": self.tools,
             "disallowedTools": self.disallowed,
-            "mcpServers": TOKENSAVE_SERVER if self.declares_tokensave else None,
         }
+        # An allowlist names an MCP server only as `mcp__<server>__*`: `mcp__*` matches no tool.
+        external = [f"mcp__{tool_name(name)}__*" for name in (servers or {})]
+        if self.role == "lead":
+            fields["tools"] = ", ".join([self.tools, *external])
+        else:
+            edits = TOKENSAVE_CHECKOUT_EDITS if self.role == "worker" else TOKENSAVE_EDITS + TOKENSAVE_CHECKOUT_EDITS
+            fields["disallowedTools"] = ", ".join(filter(None, [self.disallowed, *edits, *external]))
         return {key: value for key, value in fields.items() if value is not None}
 
-    def render(self, context: Context, prompt: str) -> str:
-        lines = [f"{key}: {json.dumps(value, ensure_ascii=False)}" for key, value in self.frontmatter(context).items()]
+    def render(self, context: Context, prompt: str, servers: dict | None = None) -> str:
+        lines = [
+            f"{key}: {json.dumps(value, ensure_ascii=False)}"
+            for key, value in self.frontmatter(context, servers).items()
+        ]
         return "---\n" + "\n".join(lines) + "\n---\n\n" + prompt.strip() + "\n"
 
 
@@ -62,7 +83,7 @@ def _judge(tier: str, judges: str) -> Agent:
         "judge",
         tier,
         f"Judge of the {tier} tier: picks one of two approved plans or answers of {judges} workers or rejects both.",
-        tools=f"Read, Grep, Glob, Bash, Monitor, {TOKENSAVE}",
+        tools=f"Read, Grep, Glob, Bash, Monitor, ToolSearch, {TOKENSAVE}",
     )
 
 
@@ -72,7 +93,7 @@ def _reviewer(tier: str) -> Agent:
         "reviewer",
         tier,
         f"Reviewer of the {tier} tier: reviews one plan or attempt of a {tier} worker and returns approve or fix.",
-        tools=f"Read, Grep, Glob, Bash, WebFetch, WebSearch, Monitor, {TOKENSAVE}",
+        tools=f"Read, Grep, Glob, Bash, WebFetch, WebSearch, Monitor, ToolSearch, {TOKENSAVE}",
     )
 
 
@@ -98,9 +119,8 @@ LEAD = Agent(
     "Lead of the team: chooses the tier and the second opinion of a request, starts workers, reviewers and the judge, "
     "and reports.",
     tools=f"Agent({', '.join(agent.name for agent in SUBAGENTS)}), "
-    f"Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, "
-    f"AskUserQuestion, Monitor, TodoWrite, TaskCreate, TaskGet, TaskList, TaskUpdate, TaskStop, {TOKENSAVE}",
-    declares_tokensave=True,
+    f"Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, AskUserQuestion, Monitor, "
+    f"TodoWrite, TaskCreate, TaskGet, TaskList, TaskUpdate, TaskStop, ToolSearch, {TOKENSAVE}",
 )
 
 MAINTAIN = Agent(

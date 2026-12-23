@@ -3,7 +3,12 @@
 
 - an Edit, Write or NotebookEdit by `crew-lead` outside `~/.crew-claude`, so project changes go through a worker;
 - an Agent call that sets `model` or `isolation`, so an agent runs on the model of its tier and in the worktree
-  that `crew-lead` made;
+  that `crew-lead` made, and one that does not come from `crew-lead` or starts no crew worker, reviewer or judge;
+- an MCP call to a server outside the managed `managed-mcp.json`, one to an external server that does not come from
+  `crew-lead`, and a call of GitHub's MCP server whose action the project's modes deny or that the hook cannot tell;
+  it asks the user for one whose mode is `ask` (SPEC §5.3);
+- a Tokensave edit by a reviewer, judge or any agent but `crew-lead` and the workers, and a worker's edit outside
+  `$CREW_WT_DIR` or one that changes the main checkout whatever its arguments (SPEC §5.2);
 - a Bash command with a Git or GitHub action (SPEC §6.6) that the project's modes set to `deny`, every such action
   of a worker, reviewer or judge, and their changes to branches outside their own attempt, in the repositories of
   the project;
@@ -12,7 +17,8 @@
   repository of the project having modes of its own;
 - a Bash command that names `git` or `gh` and that the hook cannot read, whoever runs it.
 
-A subagent's hook input carries the subagent's own `agent_type`, so the first rule binds the main thread only.
+A subagent's hook input carries the subagent's own `agent_type` and an `agent_id`, so the rules of `crew-lead` bind
+the main thread only.
 
 The actions come from splitting the command as Bash does: `git` and `gh` wherever they stand, with `bash -c`, `eval`,
 here-documents that a shell reads and substitutions read again. A command that runs Git or `gh` another way (a
@@ -25,9 +31,26 @@ import os
 import re
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 LEAD = "crew-lead"
 SUBAGENTS = ("crew-worker-", "crew-reviewer-", "crew-judge-")
+DELEGATES = {
+    *(f"crew-worker-{tier}" for tier in ("fast", "standard", "frontier", "top")),
+    *(f"crew-reviewer-{tier}" for tier in ("standard", "frontier", "top")),
+    *(f"crew-judge-{tier}" for tier in ("standard", "frontier")),
+}
+MCP_CONFIG = "/etc/claude-code/managed-mcp.json"
+# The `mcp_server.source` of a server from `managed-mcp.json`.
+MANAGED_SOURCES = ("enterprise", "managed")
+RESOURCE_TOOLS = ("ListMcpResourcesTool", "ReadMcpResourceTool")
+EXTERNAL = "Only crew-lead calls the external MCP servers. Report what you need from them."
+TOKENSAVE = "mcp__tokensave__tokensave_"
+# Tokensave's edits by `path`. Managed settings deny its other tools that are not read-only and that
+# TOKENSAVE_CHECKOUT_EDITS does not name (SPEC §5.2).
+TOKENSAVE_EDITS = ("str_replace", "multi_str_replace", "insert_at", "replace_lines", "ast_grep_rewrite")
+# Its edits that change the main checkout whatever worktree the call names: only crew-lead makes them.
+TOKENSAVE_CHECKOUT_EDITS = ("create_file", "rename", "replace_symbol", "delete_symbol", "insert_at_symbol")
 MEMORY = os.path.realpath(os.path.expanduser("~/.crew-claude"))
 MODES_DIR = os.path.join(MEMORY, "git")
 SCRATCH = "crew-tmp/"
@@ -91,6 +114,9 @@ def reason_to_deny(call: dict) -> str | None:
     tool_input = call.get("tool_input") or {}
 
     if tool == "Agent":
+        if not main_lead(call) or tool_input.get("subagent_type") not in DELEGATES:
+            return "Only crew-lead starts agents, and it starts only crew workers, reviewers and judges. Name one as " \
+                "`subagent_type`."
         if tool_input.get("model"):
             return "A team agent runs on the model of its tier. Start it again without `model`."
         if tool_input.get("isolation"):
@@ -107,6 +133,218 @@ def reason_to_deny(call: dict) -> str | None:
     if call.get("agent_type") == LEAD:
         if not target or not inside(MEMORY, os.path.join(call.get("cwd") or os.getcwd(), target)):
             return "crew-lead edits files only under ~/.crew-claude. Give a change to the project to a worker."
+    return None
+
+
+def main_lead(call: dict) -> bool:
+    """Whether the main thread of `claude --agent crew-lead` makes the call. A subagent's call carries an
+    `agent_id`."""
+    return call.get("agent_type") == LEAD and "agent_id" not in call
+
+
+def mcp_decision(call: dict) -> tuple[str, str] | None:
+    """The verdict on an MCP call (SPEC §5.3): a deny or an ask with its reason, None to let other rules decide.
+
+    The call's `mcp_server` is the server that Claude Code registered it under. Only the servers of the managed
+    `managed-mcp.json` count, so the tool name alone names no server.
+    """
+    tool = call.get("tool_name") or ""
+    if tool == "REPL":
+        return "deny", "Call MCP tools directly. Code Mode passes no MCP call that the guard hook could check."
+    if tool in RESOURCE_TOOLS:
+        # Their input names the server, and the hook input carries no `mcp_server` to check that name against.
+        return None if main_lead(call) else ("deny", EXTERNAL)
+    provenance = call.get("mcp_server")
+    if not isinstance(provenance, dict) or provenance.get("source") not in MANAGED_SOURCES:
+        return "deny", "Only the MCP servers of the managed managed-mcp.json are called in a jail."
+    server = provenance.get("name")
+    with open(MCP_CONFIG) as file:
+        servers = json.load(file)["mcpServers"]
+    if not isinstance(server, str) or not isinstance(servers.get(server), dict):
+        return "deny", "The MCP server of this call is not in the managed managed-mcp.json."
+    prefix = f"mcp__{re.sub(r'[^a-zA-Z0-9_-]', '_', server)}__"
+    operation = tool.removeprefix(prefix)
+    if not tool.startswith(prefix) or not operation:
+        return "deny", "The MCP tool name does not belong to the server of the call."
+    arguments = call.get("tool_input")
+    if not isinstance(arguments, dict):
+        return "deny", "The arguments of an MCP call are an object."
+    if server == "tokensave":
+        return tokensave_decision(call, tool.removeprefix(TOKENSAVE), arguments)
+    if not main_lead(call):
+        return "deny", EXTERNAL
+    endpoint = github_endpoint(servers[server])
+    if endpoint == "unclassified":
+        return "deny", "Give the GitHub MCP server as an HTTPS endpoint with a documented path."
+    if endpoint:
+        return github_mcp_decision(operation, arguments, writes=endpoint == "github.com")
+    return None
+
+
+def tokensave_decision(call: dict, edit: str, arguments: dict) -> tuple[str, str] | None:
+    """`edit` is the tool's name without TOKENSAVE. Tokensave serves the main checkout: its edits by `path` resolve a
+    relative path against `project_root` (or its alias `cwd`) when the call gives one, and against the checkout
+    otherwise."""
+    if edit not in TOKENSAVE_EDITS + TOKENSAVE_CHECKOUT_EDITS or main_lead(call):
+        return None
+    agent = call.get("agent_type") or ""
+    if not agent.startswith("crew-worker-"):
+        return "deny", "Only crew-lead and the workers edit with Tokensave."
+    if edit in TOKENSAVE_CHECKOUT_EDITS:
+        return "deny", (
+            "A worker edits with Tokensave only by `path` in its worktree: create_file writes into the main checkout, "
+            "and the symbol edits take their lines from the checkout's index."
+        )
+    path = arguments.get("path")
+    bases = {arguments.get(key) for key in ("project_root", "cwd")} - {None, ""}
+    base = next(iter(bases), "")
+    if (not isinstance(path, str) or not path or len(bases) > 1 or not isinstance(base, str)
+            or (base and not os.path.isabs(base) and not os.path.isabs(path))):
+        return "deny", "Give the file as an absolute `path`, or a relative `path` with `project_root` as an absolute " \
+            "directory."
+    target = os.path.join(base or os.environ.get("CREW_PROJECT") or os.getcwd(), path)
+    worktrees = os.environ.get("CREW_WT_DIR") or ""
+    if not worktrees or not within(os.path.realpath(worktrees), target):
+        return "deny", (
+            "A worker edits with Tokensave only in its worktree under $CREW_WT_DIR, and a relative `path` resolves "
+            "against the main checkout. Give `project_root` as the worktree's absolute path, or an absolute `path`."
+        )
+    return None
+
+
+def github_endpoint(entry: dict) -> str | None:
+    """Classify the configured remote, never its alias, a tool or its arguments."""
+    transport = entry.get("type")
+    if transport == "streamable-http":
+        transport = "http"
+    url = entry.get("url")
+    if not isinstance(url, str) or transport not in ("http", "sse", "ws"):
+        return None
+    address = urlsplit(url)
+    host = (address.hostname or "").rstrip(".")
+    enterprise = re.fullmatch(r"copilot-api\.[a-z0-9-]+\.ghe\.com", host)
+    if host != "api.githubcopilot.com" and not enterprise:
+        return None
+    path = re.fullmatch(r"/mcp(?:/x/[a-zA-Z0-9_-]+)?(/readonly)?(?:/insiders)?/?", address.path)
+    if (transport != "http" or address.scheme != "https" or not path
+            or address.netloc.lower() not in (host, host + ":443") or address.query or address.fragment
+            or any(ord(char) <= 32 or char == "\\" for char in url)):
+        return "unclassified"
+    # The project's repository keys name github.com only. A matching owner/repo is not an enterprise grant.
+    return "read-only" if enterprise or path[1] else "github.com"
+
+
+# The supported GitHub MCP operations are explicit. New names or multiplexed methods wait for a policy update.
+# An unknown operation is never assumed to be a read, nor assigned a generic grant that could evade §6.6.
+# The tools that the server marks read-only in its default toolsets (context, repos, issues, pull_requests, users),
+# and the methods of its read tools that take one (github-mcp-server, pkg/github/).
+GITHUB_MCP_READS = {
+    "get_me", "get_teams", "get_team_members", "get_file_contents", "get_file_blame", "get_repository_tree",
+    "get_commit", "get_tag", "get_release_by_tag", "get_latest_release", "list_branches", "list_commits", "list_tags",
+    "list_releases", "list_repository_collaborators", "list_starred_repositories", "list_issues", "list_issue_types",
+    "list_pull_requests", "search_code", "search_commits", "search_repositories", "search_issues",
+    "search_pull_requests", "search_users", "search_orgs",
+}
+GITHUB_MCP_METHODS = {
+    "issue_read": {"get", "get_comments", "get_sub_issues", "get_parent", "get_labels"},
+    "pull_request_read": {
+        "get", "get_diff", "get_status", "get_files", "get_commits", "get_review_comments", "get_reviews",
+        "get_comments", "get_check_runs",
+    },
+}
+GITHUB_MCP_WRITES = {
+    "create_pull_request": {"pr-open"},
+    "update_pull_request": {"pr-edit"},
+    "merge_pull_request": {"pr-merge"},
+    "create_issue": {"issue"},
+    "update_issue": {"issue", "pr-edit"},
+    "add_issue_comment": {"comment", "issue"},
+    "add_comment_to_pending_review": {"review", "comment"},
+    "pull_request_review_write": {"review"},
+    "create_and_submit_pull_request_review": {"review"},
+    "request_copilot_review": {"pr-edit"},
+}
+# New arguments on a known mutation can change the targets or add effects. Admit only fields we classified.
+GITHUB_MCP_FIELDS = {
+    "create_pull_request": "title body head base draft reviewers maintainer_can_modify",
+    "update_pull_request": "pullNumber title body state base draft reviewers maintainer_can_modify",
+    "merge_pull_request": "pullNumber merge_method commit_message commit_title expectedHeadSha",
+    "create_issue": "title body assignees labels milestone",
+    "update_issue": "issue_number title body assignees labels milestone state state_reason",
+    "issue_write": "method issue_number title body assignees labels milestone state state_reason duplicate_of "
+                   "issue_fields status type parent_owner parent_repo parent_issue_number",
+    "add_issue_comment": "issue_number body",
+    "add_comment_to_pending_review": "pullNumber body path line side startLine startSide subjectType",
+    "pull_request_review_write": "pullNumber method event body commitID",
+    "create_and_submit_pull_request_review": "pullNumber event body commitID",
+    "request_copilot_review": "pullNumber",
+}
+
+
+def github_mcp_decision(operation: str, arguments: dict, *, writes: bool) -> tuple[str, str] | None:
+    if operation in GITHUB_MCP_READS:
+        return None
+    if operation in GITHUB_MCP_METHODS:
+        if arguments.get("method") in GITHUB_MCP_METHODS[operation]:
+            return None
+        return "deny", "Unknown GitHub MCP read method; no authorization inferred."
+    if not writes:
+        return "deny", "Only classified GitHub reads are permitted on this endpoint."
+    if operation == "update_pull_request_branch":
+        return "deny", "update_pull_request_branch pushes to a head repository that its arguments do not name."
+    actions = set(GITHUB_MCP_WRITES.get(operation, ()))
+    if operation == "issue_write":
+        if arguments.get("method") not in ("create", "update"):
+            return "deny", "Unknown GitHub issue_write method."
+        actions = {"issue"} if arguments["method"] == "create" else {"issue", "pr-edit"}
+    # `resolve_thread` and `unresolve_thread` name a thread and no repository, so no mode applies to them.
+    if operation == "pull_request_review_write" and arguments.get("method") not in (
+        "create", "submit_pending", "delete_pending",
+    ):
+        return "deny", "pull_request_review_write is checked only for create, submit_pending and delete_pending."
+    if not actions:
+        return "deny", "Unclassified GitHub MCP operation. No permission is inferred; update the policy first."
+    if set(arguments) - {"owner", "repo", *GITHUB_MCP_FIELDS[operation].split()}:
+        return "deny", "Unclassified GitHub MCP mutation arguments. No permission is inferred."
+    if operation in ("create_pull_request", "update_pull_request") and "reviewers" in arguments:
+        actions.add("pr-edit")
+    if "state" in arguments and operation in ("update_pull_request", "update_issue", "issue_write"):
+        # A combined state/metadata change needs both grants; closing alone must not grant an edit.
+        state_fields = {"owner", "repo", "pullNumber", "issue_number", "method", "state", "state_reason"}
+        if not (set(arguments) - state_fields):
+            actions.discard("pr-edit")
+        actions.add("pr-close")
+    owner, repo = arguments.get("owner"), arguments.get("repo")
+    if not isinstance(owner, str) or not isinstance(repo, str):
+        return "deny", "GitHub management needs explicit owner and repo arguments."
+    targets = {f"{owner}/{repo}".lower(): actions}
+    if operation == "issue_write" and any(name in arguments for name in (
+        "parent_issue_number", "parent_owner", "parent_repo",
+    )):
+        if arguments.get("method") != "create" or not arguments.get("parent_issue_number"):
+            return "deny", "A parent issue needs a create operation and an explicit parent issue number."
+        if ("parent_owner" in arguments) != ("parent_repo" in arguments):
+            return "deny", "The parent owner and repository must be supplied together."
+        parent_owner, parent_repo = arguments.get("parent_owner", owner), arguments.get("parent_repo", repo)
+        if not isinstance(parent_owner, str) or not isinstance(parent_repo, str):
+            return "deny", "The parent issue repository must be explicit."
+        targets.setdefault(f"{parent_owner}/{parent_repo}".lower(), set()).add("issue")
+    repositories = project_repositories()
+    if any(not OWNER_REPO.fullmatch(key) or key not in repositories for key in targets):
+        return "deny", "GitHub management is limited to repositories named by the project's remotes."
+    merges = {arguments.get("merge_method", "merge")} if operation == "merge_pull_request" else set()
+    if merges - {"merge", "squash", "rebase"}:
+        return "deny", "Unknown GitHub MCP merge method."
+    approvals = []
+    for key, required in targets.items():
+        data, path, error = load_modes(key)
+        reason = modes_reason(data, path, error, required, merges)
+        if reason:
+            return "deny", reason
+        if any(data.get("modes", {}).get(action, "ask") != "auto" for action in required):
+            approvals.append(f"{', '.join(sorted(required))} on {key} ({path})")
+    if approvals:
+        return "ask", "The user's approval is required for " + "; ".join(approvals) + "."
     return None
 
 
@@ -132,7 +370,7 @@ def git_reason(agent: str, command: str, cwd: str) -> str | None:
         name, _, key = word.removeprefix(BY).partition(AT) if merge else word.partition(AT)
         if merge or name in ACTIONS:
             repositories.setdefault(key, (set(), set()))[merge].add(name)
-    if agent.startswith(SUBAGENTS) and (repositories or outside):
+    if agent != LEAD and (repositories or outside):
         actions = set().union(*(done for done, _ in repositories.values()))
         return subagent_reason(", ".join(f"`{action}`" for action in sorted(actions)), outside)
     for key, (done, merges) in sorted(repositories.items()):
@@ -157,6 +395,11 @@ def repository_reason(key: str, found: set[str], merges: set[str]) -> str | None
             "that a remote of the project's checkout, or of a Git repository in the project, names."
         )
     data, path, error = load_project() if not key else load_modes(key)
+    return modes_reason(data, path, error, found, merges)
+
+
+def modes_reason(data: dict, path: str, error: str | None, found: set[str], merges: set[str]) -> str | None:
+    named = ", ".join(f"`{action}`" for action in sorted(found))
     modes = data.get("modes", {})
     if error:
         return f"{error} Until it is fixed or removed, every Git and GitHub action it covers is denied ({named})."
@@ -1693,13 +1936,28 @@ def read_file(directory: str, name: str, stdin: str | None) -> str | None:
 
 def main() -> int:
     try:
-        reason = reason_to_deny(json.load(sys.stdin))
+        call = json.load(sys.stdin)
+        tool = call.get("tool_name") or ""
     except Exception as error:  # A guard that cannot read its input blocks the call.
         print(f"guard.py could not read the hook input: {error}", file=sys.stderr)
         return 2
-    if reason:
-        decision = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}
-        json.dump({"hookSpecificOutput": decision}, sys.stdout)
+    if tool.startswith("mcp__") or tool in (*RESOURCE_TOOLS, "REPL"):
+        try:
+            decision = mcp_decision(call)
+        except Exception:  # The error may hold an argument or a server's secrets, so it is not printed.
+            print("guard.py could not read the hook input or the managed MCP servers.", file=sys.stderr)
+            return 2
+    else:
+        try:
+            reason = reason_to_deny(call)
+        except Exception as error:
+            print(f"guard.py could not read the hook input: {error}", file=sys.stderr)
+            return 2
+        decision = ("deny", reason) if reason else None
+    if decision:
+        verdict, reason = decision
+        output = {"hookEventName": "PreToolUse", "permissionDecision": verdict, "permissionDecisionReason": reason}
+        json.dump({"hookSpecificOutput": output}, sys.stdout)
     return 0
 
 

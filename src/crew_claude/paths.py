@@ -46,6 +46,11 @@ class Home:
         """The rendered directory that a jail mounts at `/etc/claude-code`."""
         return self.root / "build" / context / "etc"
 
+    def project_mcp(self, context: str) -> Path:
+        """The `managed-mcp.json` of the context's project jails, mounted over the one in `etc()`. A file mount keeps
+        the file that the jail started with, so Claude Code and the guard hook read the same servers."""
+        return self.etc(context).parent / "managed-mcp.json"
+
     def config(self, context: str, name: str) -> Path:
         """The Claude Code config directory of a project (`name` is its slug) or of the maintain session
         (`MAINTAIN_CONFIG`) in a context. It holds the login, `.claude.json` and the session history."""

@@ -1,8 +1,8 @@
 # The jail image of crew-claude (SPEC §4). Every pin is here, and a changed pin means a new crew-claude version.
 # The layers are in the order of SPEC §4. Each ARG stands before the first layer that uses it, because a changed ARG
 # rebuilds every later layer.
-FROM node:24.23.0-trixie-slim AS node
-FROM ghcr.io/astral-sh/uv:0.13.12 AS uv
+FROM node:24.24.0-trixie-slim AS node
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM debian:trixie-slim
 
@@ -40,9 +40,10 @@ RUN set -eu; \
     rm /tmp/jdk.tgz
 ENV JAVA_HOME=/opt/java/temurin-25
 
-ARG GO_VERSION=1.27.4
-ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
-ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+# Checksums: https://go.dev/dl/?mode=json
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
 RUN set -eu; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
@@ -55,7 +56,7 @@ RUN set -eu; \
     tar -xzf /tmp/go.tgz -C /usr/local; \
     rm /tmp/go.tgz
 
-# Claude Code's npm package needs Node 22 or later, and Debian trixie ships Node 20.
+# Node's LTS release supplies the global Playwright CLI and the jail's JavaScript runtime.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -63,8 +64,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 # The Python release carries the driver of the Node release, so both use the same browser builds. greenlet is the
 # only dependency of the Python package.
-ARG PLAYWRIGHT_VERSION=1.65.2
-ARG PLAYWRIGHT_PYTHON_VERSION=1.65.3
+ARG PLAYWRIGHT_VERSION=1.66.1
+ARG PLAYWRIGHT_PYTHON_VERSION=1.66.1
 ARG GREENLET_VERSION=3.5.6
 # Playwright's own Chromium builds, headless shell and full browser, for the global Node package and for the Python
 # package of the system `python3`. `playwright` on the PATH is the Node one, and `python3 -m playwright` the other.
@@ -76,6 +77,8 @@ RUN pip install --break-system-packages --root-user-action=ignore --no-cache-dir
         "playwright==${PLAYWRIGHT_PYTHON_VERSION}" "greenlet==${GREENLET_VERSION}" \
     && rm -f /usr/local/bin/playwright \
     && npm install --global "playwright@${PLAYWRIGHT_VERSION}" \
+    && cmp "$(node -p 'require.resolve("playwright-core/package.json", {paths: [require.resolve("playwright")]}).replace(/package.json$/, "browsers.json")')" \
+        "$(python3 -c 'from pathlib import Path; import playwright; print(Path(playwright.__file__).parent / "driver/package/browsers.json")')" \
     && playwright install --with-deps chromium chromium-headless-shell \
     && mkdir -p "$PLAYWRIGHT_BROWSERS_PATH/.links" \
     && chmod a+rwx "$PLAYWRIGHT_BROWSERS_PATH" "$PLAYWRIGHT_BROWSERS_PATH/.links" \
@@ -84,9 +87,10 @@ RUN pip install --break-system-packages --root-user-action=ignore --no-cache-dir
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-ARG TOKENSAVE_VERSION=7.18.0
-ARG TOKENSAVE_SHA256_AMD64=aa44208157c0e05109829e8b4b1121a70024c6d4cabe653fd59036a668cdbce7
-ARG TOKENSAVE_SHA256_ARM64=8d7b696761ea353e5a38b51d10870a4373c0d0fba0f4827fe4a33f61cceb722d
+# Checksums: the release's SHA256SUMS at tokensave-dev/tokensave-cli.
+ARG TOKENSAVE_VERSION=7.19.1
+ARG TOKENSAVE_SHA256_AMD64=beab27bcc5e4b64ea11fca87cd3daa039279c037c5f1732e3716ffd4d17027b8
+ARG TOKENSAVE_SHA256_ARM64=5d62bebc74e1d16691324cbb34639cc3c9b524c4cc23f4fb14c6fe73bae0df0e
 RUN set -eu; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
@@ -94,15 +98,28 @@ RUN set -eu; \
         arm64) tokensave_arch=aarch64; tokensave_sum="$TOKENSAVE_SHA256_ARM64" ;; \
         *) echo "crew-claude has no pins for the architecture $arch" >&2; exit 1 ;; \
     esac; \
-    release="https://github.com/aovestdipaperino/tokensave/releases/download/v${TOKENSAVE_VERSION}"; \
+    release="https://github.com/tokensave-dev/tokensave-cli/releases/download/v${TOKENSAVE_VERSION}"; \
     curl -fsSL -o /tmp/tokensave.tgz "$release/tokensave-v${TOKENSAVE_VERSION}-${tokensave_arch}-linux.tar.gz"; \
     echo "$tokensave_sum  /tmp/tokensave.tgz" | sha256sum -c -; \
     tar -xzf /tmp/tokensave.tgz -C /usr/local/bin tokensave; \
     rm /tmp/tokensave.tgz
 
-ARG CLAUDE_CODE_VERSION=2.1.332
-RUN npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
-    && npm cache clean --force
+# Native release archives; checksums from anthropics/claude-code's SHASUMS256.txt.
+ARG CLAUDE_CODE_VERSION=2.1.357
+ARG CLAUDE_CODE_SHA256_AMD64=347e947ec92a9dab9bc8eb950a999985c59fdd600b1abfb410c98ac7947c3cc1
+ARG CLAUDE_CODE_SHA256_ARM64=99b955a764bd45c11ab882bfb7f367b5075c4b248726dad13615a08e5aebf630
+RUN set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) claude_arch=x64; claude_sum="$CLAUDE_CODE_SHA256_AMD64" ;; \
+        arm64) claude_arch=arm64; claude_sum="$CLAUDE_CODE_SHA256_ARM64" ;; \
+        *) echo "crew-claude has no pins for the architecture $arch" >&2; exit 1 ;; \
+    esac; \
+    release="https://github.com/anthropics/claude-code/releases/download/v${CLAUDE_CODE_VERSION}"; \
+    curl -fsSL -o /tmp/claude.tgz "$release/claude-linux-${claude_arch}.tar.gz"; \
+    echo "$claude_sum  /tmp/claude.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/claude.tgz -C /usr/local/bin claude; \
+    rm /tmp/claude.tgz
 
 COPY --chmod=755 crew-enter crew-login /usr/local/bin/
 

@@ -23,8 +23,8 @@ DEFAULT_EFFORT = {"lead": "medium", "maintain": "medium", "worker": "medium", "r
 DEFAULT_CONTEXT = {
     "models": {
         "fast": "claude-haiku-5-5",
-        "standard": "claude-sonnet-5-5",
-        "frontier": "claude-opus-5-5",
+        "standard": "claude-sonnet-5-6",
+        "frontier": "claude-opus-5-6",
         "top": "claude-fable-5-2",
     },
     "effort": DEFAULT_EFFORT,

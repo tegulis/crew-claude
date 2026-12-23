@@ -21,7 +21,8 @@ D10, D11 and D25 are retired.
 - **[D9]** Every session loads the base rules for AI agents in full.
 - **[D12]** The project, its command and its state directory are named `crew-claude`.
 - **[D13]** Agents and skills live in the managed scope.
-- **[D14]** A repository adds MCP servers and nothing else.
+- **[D14]** The MCP servers of a jail are Tokensave and those of the context's MCP file, and only `crew-lead` calls
+  the latter. A repository adds none.
 - **[D15]** The base rules for AI agents in a jail are the harness's `rules.md`. This repository's `AGENTS.md` holds
   the rules for work on crew-claude and stays out of the jails.
 - **[D16]** The image carries Go.
@@ -29,7 +30,8 @@ D10, D11 and D25 are retired.
 - **[D18]** A jail works on the repository itself, with no clone, and gets read-only the existing files of `.git` that
   make host Git run a command. crew-claude creates no file there and accepts the routes that stay open.
 - **[D19]** Habits are imported from user scope.
-- **[D20]** No agent has a Tokensave tool that writes.
+- **[D20]** `crew-lead` has every Tokensave edit, and a worker its edits by path in its worktree. Tokensave's other
+  tools that write are denied.
 - **[D21]** The risks that §8 marks with it are accepted.
 - **[D22]** Every Git and GitHub action outside a run's scratch work has a mode for each project: `deny`, `ask` or
   `auto`, and `ask` by default (§6.6). crew-claude denies no action of its own accord: you can allow any of them, merging a
@@ -105,8 +107,8 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
   Fable runs out **[D26]**. With a second opinion a reviewer also checks each of the two plans, and a judge picks
   one or rejects both **[D38]**.
 - A worker that finds its task harder than it looked says so, and the lead raises the setting its finding names.
-- You log in once per project **[D2]**. A project's Claude config directory, with its MCP servers and session
-  history, is its own.
+- You log in once per project **[D2]**. A project's Claude config directory, with its sign-ins to MCP servers and its
+  session history, is its own.
 - Work happens in Git worktrees outside the repository, inside a container jail per project. crew-claude writes nothing
   of its own into a repository's files. In `.git` it adds Git's own `hooks/` and `worktrees/` when they are
   missing (§3).
@@ -133,15 +135,17 @@ HOST
 │                                          (projects/<path>/); maintain/ in place of <slug> for the
 │                                          maintain session
 ├─ ~/.crew-claude/contexts/<context>.json  yours: model per tier, effort per role, extra settings
+├─ ~/.crew-claude/mcp/<context>.json       yours, optional: the external MCP servers of the context (§5.3)
 ├─ ~/.crew-claude/projects/<slug>          one line: the project's context
 ├─ ~/.crew-claude/shared/                  HARNESS (owned by the package): CLAUDE.md, rules.md,
 │                                          managed-settings.json, hooks/, skills/,
 │                                          prompts/{lead,maintain,worker,reviewer,judge}.md,
 │                                          prompts/checklists/{code,plan,research}.md
 ├─ ~/.crew-claude/build/<context>/etc/     rendered by the launcher from the harness and the context file:
-│     ├─ managed-settings.json, CLAUDE.md, hooks/
+│     ├─ managed-settings.json, managed-mcp.json (no server), CLAUDE.md, external-mcp.md, hooks/
 │     ├─ .claude/agents/                   crew-*.md (one file for each role and tier)
 │     └─ .claude/skills/                   the skills the package ships
+├─ ~/.crew-claude/build/<context>/managed-mcp.json  Tokensave and the servers of mcp/<context>.json
 ├─ ~/.crew-claude/memory/<context>/        preferences.md, notes/, runs.jsonl, git/ (modes of each project)
 ├─ ~/.crew-claude/homes/<slug>/            private home of each project (caches, Tokensave index, GitHub token)
 ├─ ~/.crew-claude/cache/                   caches that every project jail shares: npm/
@@ -159,6 +163,7 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   /home/crew                      ← homes/<slug>                  rw
   /home/crew/.claude              ← config/<context>/<slug>       rw  (the project's login)
   /etc/claude-code                ← build/<context>/etc           ro  (a directory mount, not a file mount)
+  /etc/claude-code/managed-mcp.json ← build/<context>/managed-mcp.json  ro  (a file mount over the one above)
   /home/crew/.crew-claude         ← memory/<context>              rw
   /var/cache/crew-claude          ← cache                         rw
   env: CLAUDE_CONFIG_DIR=/home/crew/.claude, CREW_WT_DIR, CREW_CONTEXT, CREW_VERSION, CREW_SLUG, CREW_PROJECT,
@@ -193,11 +198,12 @@ JAIL (one for each project; user `crew` with your host uid and gid)
   `disableClaudeAiConnectors` among them, and the login keys, such as `forceLoginMethod`, so the guard hook, the deny
   rules and the locks below are lost unless the organization's settings hold them. When those settings set
   `managedSourcesBehavior` to `merge`, Claude Code combines both [managed].
-- **A repository adds MCP servers and nothing else [D14].** Managed settings lock agents, hooks and skills to the
+- **A repository adds no MCP server [D14].** Managed settings lock agents, hooks and skills to the
   managed scope (`strictPluginOnlyCustomization`, `allowManagedHooksOnly`) and take permission rules from managed
-  settings alone (`allowManagedPermissionRulesOnly`) [managed]. A repository's `CLAUDE.md`, `AGENTS.md` and
-  `.mcp.json` still load. The connectors of the claude.ai account are off (`disableClaudeAiConnectors`). §8 lists
-  what a repository's settings still change.
+  settings alone (`allowManagedPermissionRulesOnly`) [managed]. `managed-mcp.json` decides the MCP servers alone:
+  a repository's `.mcp.json`, the config directory's `.claude.json`, plugins and `--mcp-config` add none
+  [managed-mcp]. A repository's `CLAUDE.md` and `AGENTS.md` still load. The connectors of the claude.ai account are
+  off (`disableClaudeAiConnectors`, `allowAllClaudeAiMcps`). §8 lists what a repository's settings still change.
 - **No API billing.** Managed settings set `"forceLoginMethod": "claudeai"`. With it, Claude Code refuses to start
   when `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper` is present [auth]. The launcher also leaves
   these variables out of the jail.
@@ -266,9 +272,16 @@ needed on the host.
   - each agent file in §5 is a prompt from `prompts/`, with the lists of `prompts/checklists/` inserted, plus the
     frontmatter for its role and tier;
   - `managed-settings.json` comes from the harness with the lead's model as `model`, and the context's
-    `settings` are merged on top: objects merge key by key, lists are joined without duplicates, other values replace;
+    `settings` are merged on top: objects merge key by key, lists are joined without duplicates, other values replace.
+    The render refuses settings that change which MCP servers and hooks load, and more while the context has
+    external servers (§5.3). It also refuses a `shared/hooks/guard.py` that differs from the package's;
+  - `managed-mcp.json` in `etc/` names no server, for the login and maintain jails. Beside `etc/`, the
+    `managed-mcp.json` of the project jails names Tokensave and the servers of `mcp/<context>.json` (§5.3);
   - `CLAUDE.md` is the harness file with `rules.md` inserted (§7);
-  - `hooks/` and `skills/` are copied.
+  - `hooks/` and `skills/` are copied, and `external-mcp.md` with them.
+
+  Each file is written to a temporary file that only you can read, then moved into place, under a lock of the
+  context's `etc/`.
 
   The launcher renders before each start, and `crew-claude --maintain` renders when it exits. The launch stops if
   the context gives no model to a tier that an agent uses.
@@ -280,7 +293,7 @@ needed on the host.
     what the file holds:
 
     ```json
-    {"availableModels": ["opus", "sonnet", "haiku"], "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-opus-5-5"}}
+    {"availableModels": ["opus", "sonnet", "haiku"], "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-opus-5-6"}}
     ```
 
     The running session applies them: Fable leaves `/model`, a `crew-lead` that was on Fable moves to the account's
@@ -300,18 +313,19 @@ needed on the host.
   switched [api-errors].
 - **Image.** One image, `crew-claude:<version>`, built when it is missing: `debian:trixie-slim` with Git, `gh`, ripgrep,
   fd, jq, sqlite3, PostgreSQL 17 with pgvector, ImageMagick, Pillow, ffmpeg, Xvfb (`xvfb-run`), build tools, Python, uv,
-  Node, Claude Code of at least 2.1.321 (the first with Fable 5.2 [fable]), Tokensave, Go **[D16]**, Temurin 25 as
-  `JAVA_HOME` and on the `PATH`, and Playwright (below). It has no Gradle: projects bring their wrapper. The Docker
-  daemon builds it, whichever buildx builder is selected, so the image is in the daemon's store. Auto-update is off. The
-  image creates the user `crew` with your uid and gid and records them in a label, so it is built on your machine, and
-  built again for another user.
+  Node, Claude Code of at least 2.1.354 (the first with Opus 5.6 and Sonnet 5.6 [changelog]) from its native release
+  archive, Tokensave, Go **[D16]**, Temurin 25 as `JAVA_HOME` and on the `PATH`, and Playwright (below). It has no
+  Gradle: projects bring their wrapper. The Docker daemon builds it, whichever buildx builder is selected, so the image
+  is in the daemon's store. Auto-update is off. The image creates the user `crew` with your uid and gid and records
+  them in a label, so it is built on your machine, and built again for another user.
 - **Playwright.** Playwright's Chromium builds, the headless shell and the full browser, are in
   `PLAYWRIGHT_BROWSERS_PATH` with the libraries and fonts they need (Noto CJK and emoji among them). The global Node
   package `playwright` and the Python package of the system `python3` both use them. `PLAYWRIGHT_BROWSERS_PATH` holds
   for every Playwright in the jail: a project that pins another version installs its browsers there, in the
   container's writable layer, so every session downloads them again. `NODE_PATH` names the global Node packages, so a
   script outside a Node project can `require("playwright")`. A project that uses a global package without declaring
-  it therefore passes in the jail and fails elsewhere.
+  it therefore passes in the jail and fails elsewhere. The build stops when the two packages name different browser
+  builds (`browsers.json`).
 - **Layers.** The layers that change less come first: Debian packages, Temurin, Go, Node, Playwright with its
   browsers, uv, Tokensave, Claude Code, `crew-enter` and `crew-login`, then the jail user. A changed layer rebuilds
   every later one, so a new Claude Code rebuilds its own layer, the scripts' and the user's. The user's layer is
@@ -319,8 +333,9 @@ needed on the host.
 - **Pins.** The Dockerfile names a version of Claude Code, Tokensave, Go, Temurin and Playwright, and takes Node and
   uv from images tagged with their version. The Debian base has the moving tag `trixie-slim`, and its packages, `gh`
   and Git among them, come in the versions Debian serves at build time. No image is pinned by digest. The build checks
-  the Tokensave, Go and Temurin downloads against SHA-256 sums in the Dockerfile, and Playwright fetches its browser
-  builds itself. A changed pin, such as a new Claude Code, means a new crew-claude version.
+  the Claude Code, Tokensave, Go and Temurin downloads against SHA-256 sums in the Dockerfile, taken from the sums
+  each release publishes, and Playwright fetches its browser builds itself. A changed pin, such as a new Claude Code,
+  means a new crew-claude version.
 - **Jail.** `docker run --rm --init`, named `crew-claude-<slug>`. The slug is `<dir name>-<first 8 hex digits of
   the SHA-256 of the path>`. A second launch for a project whose jail is running is refused. The jail runs as a
   non-root user, has `--cap-drop=ALL`, has `no-new-privileges`, and has a 1024-process limit. It gets 3/8 of the
@@ -331,8 +346,8 @@ needed on the host.
 - **SELinux [D27].** Where the Docker daemon has SELinux support on, a confined container cannot use a bind mount
   that keeps its host label. Every jail, the login ones included, runs with `--security-opt=label=disable`, so the
   labels of your project and of the state directory stay as they are.
-- **Tokensave** [tokensave] runs as an MCP server in a project jail. `crew-lead` declares it in its frontmatter, and
-  its subagents inherit it. A checkout that has its own index (`.tokensave/`) keeps it, and the jail uses and updates
+- **Tokensave** [tokensave] runs as an MCP server in a project jail, from its `managed-mcp.json`, and the subagents
+  share the lead's server. A checkout that has its own index (`.tokensave/`) keeps it, and the jail uses and updates
   that one **[D17]**. Any other project's index is kept in the jail's home, outside the checkout
   (`TOKENSAVE_STATE_DIR`). The entry script of a project jail, `crew-enter`, writes the rule that imports your
   preferences (§7). It then runs `tokensave sync` before the session starts, and `tokensave init` when there is no
@@ -354,8 +369,8 @@ scope.
 | Tier | Default model (alias → ID on Max) | Use |
 |---|---|---|
 | `fast` | `haiku` → Haiku 5.5 | the worker for simple questions that need the web |
-| `standard` | `sonnet` → Sonnet 5.5 | workers, their reviewers and judge; the lowest tier that researches or codes |
-| `frontier` | `opus` → Opus 5.5 | `crew-lead`, and workers, their reviewers and judge; the judge of `top` work |
+| `standard` | `sonnet` → Sonnet 5.6 | workers, their reviewers and judge; the lowest tier that researches or codes |
+| `frontier` | `opus` → Opus 5.6 | `crew-lead`, and workers, their reviewers and judge; the judge of `top` work |
 | `top` | `fable` → Fable 5.2 | workers and reviewers at levels 6 and 7 only |
 
 - The context file maps each tier to a full model ID, so a pinned model does not change when an alias moves
@@ -384,18 +399,28 @@ scope.
 
 | Agent | Runs as | Model | Tools |
 |---|---|---|---|
-| `crew-lead` | main thread (`claude --agent crew-lead`) | `frontier` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, AskUserQuestion, Monitor, TodoWrite, TaskCreate, TaskGet, TaskList, TaskUpdate, TaskStop; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
-| `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent` |
-| `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, Monitor, WebFetch, WebSearch; no Edit, Write or Agent |
-| `crew-judge-<tier>` (`standard`, `frontier`) | subagent | that tier | Read, Grep, Glob, Bash, Monitor; no Edit, Write, web or Agent |
-| `crew-maintain` | main thread in `--maintain` | `standard` | all tools |
+| `crew-lead` | main thread (`claude --agent crew-lead`) | `frontier` | Bash, Read, Grep, Glob, Edit, Write, SendMessage, Skill, AskUserQuestion, Monitor, TodoWrite, TaskCreate, TaskGet, TaskList, TaskUpdate, TaskStop, ToolSearch, Tokensave and each external MCP server; `Agent(...)` limited to the agent names below; no WebFetch or WebSearch. A `PreToolUse` hook allows Edit and Write only under `~/.crew-claude/**`. |
+| `crew-worker-<tier>` (`fast`, `standard`, `frontier`, `top`) | subagent | that tier | all tools except `Agent`, the external MCP servers, `create_file` and the symbol edits of Tokensave |
+| `crew-reviewer-<tier>` (`standard`, `frontier`, `top`) | subagent | that tier | Read, Grep, Glob, Bash, Monitor, WebFetch, WebSearch, ToolSearch, Tokensave but its edits; no Edit, Write or Agent |
+| `crew-judge-<tier>` (`standard`, `frontier`) | subagent | that tier | Read, Grep, Glob, Bash, Monitor, ToolSearch, Tokensave but its edits; no Edit, Write, web or Agent |
+| `crew-maintain` | main thread in `--maintain` | `standard` | all tools; its jail has no MCP server |
 
-- **Tokensave tools [D20].** Every agent of a project jail has Tokensave's tools, `tokensave_more` and what it
-  lists among them, less those that managed settings deny by name: every tool that Tokensave does not mark
-  read-only. Some edit files, and a relative path in such an edit changes your checkout, also when a worker in a
-  worktree gives it. `diagnostics` and `run_affected_tests` run build tools in the checkout. The session and
-  record tools save notes and health baselines in Tokensave, and crew-claude's memory is §7. `vuln_reachability` reviews
-  dependency advisories and can fetch them when Tokensave's operator enables that.
+- **MCP tools.** An allowlist names an MCP server only as `mcp__<server>__*` (`mcp__*` matches no tool), so the
+  render writes one entry for each server of the context into the lead's `tools`, and the same entries into the
+  `disallowedTools` of every other role. The servers are known at render time, because `managed-mcp.json` alone
+  decides them. Claude Code can defer MCP tools until ToolSearch loads them, so each allowlist names ToolSearch.
+- **Tokensave tools [D20].** Every agent of a project jail has Tokensave's tools, `tokensave_more` and what it lists
+  among them. Tokensave serves the main checkout: an edit resolves a relative `path` against it, or against the
+  absolute `project_root` (alias `cwd`) that the call gives. Its edits by `path` (`str_replace`, `multi_str_replace`,
+  `insert_at`, `replace_lines`, `ast_grep_rewrite`) are the workers' too, and the guard hook keeps a worker's in a
+  worktree under `$CREW_WT_DIR`. `create_file` writes into the checkout whatever `project_root` names, and the symbol
+  edits (`rename`, `replace_symbol`, `delete_symbol`, `insert_at_symbol`) take a symbol's lines from the checkout's
+  index, so in a worktree where the symbol moved they change other lines: only `crew-lead` has them. The lead's edits
+  have no check of the path, and its prompt has it edit the main checkout only when that is what you expect or
+  intended. Reviewers and judges have no edit, in their frontmatter and in the hook. Managed settings deny
+  Tokensave's other tools that are not marked read-only: `diagnostics` and `run_affected_tests` run build tools in the
+  checkout, the session and record tools save notes and health baselines in Tokensave (crew-claude's memory is §7),
+  and `vuln_reachability` reviews dependency advisories and can fetch them when Tokensave's operator enables that.
 - **Effort.** It is set per role in frontmatter (`effort`) [model-config]. Defaults: lead `medium`, maintain
   `medium`, workers `medium`, reviewers `high`, judges `high`. The context file can change them.
 - **Shared prompts.** The tiers of a role share its prompt file, such as `prompts/worker.md`. Claude Code has no
@@ -415,13 +440,43 @@ scope.
 - **Permissions [D6].** Sessions run in `bypassPermissions` mode. The jail is the boundary. Deny rules and hooks
   still apply in this mode [permission-modes]. Claude Code refuses this mode as root, and the jail user is not
   root.
-- **Guard hook.** `hooks/guard.py` runs before every Edit, Write, NotebookEdit, Agent and Bash call. It keeps the
-  lead's edits under `~/.crew-claude`, it denies an Agent call that sets `model` or `isolation`, so an agent runs on
-  the model of its tier and in the worktree the lead made **[D7]**, and it refuses the Git and GitHub actions of
-  **[D31]**. §8 says how the jail home can disable it.
+- **Guard hook.** `hooks/guard.py` runs before every Edit, Write, NotebookEdit, Agent and Bash call, and before every
+  MCP call (§5.3). It keeps the lead's edits under `~/.crew-claude`, it denies
+  an Agent call that sets `model` or `isolation`, so an agent runs on the model of its tier and in the worktree the
+  lead made **[D7]**, and one that does not come from `crew-lead`'s main thread or starts no crew worker, reviewer
+  or judge. It checks each Tokensave edit **[D20]** and refuses the Git and GitHub actions of **[D31]**. It runs as
+  `/usr/bin/python3 -I` with `onFailure: "block"`, so a hook that fails blocks the call. §8 says what the jail home
+  still changes.
 - **Built-in agents** (`general-purpose`, `Explore`, `Plan`) are denied in managed settings, and the `Agent` tool of
   `crew-lead` names team agents only. The `EnterWorktree` tool is denied too **[D7]**. Fork mode is off
   (`Agent(fork)` is denied), so the lead cannot clone itself instead of delegating.
+
+### 5.3 External MCP servers [D14]
+
+You install the external MCP servers of a context in `~/.crew-claude/mcp/<context>.json` on the host, in the format of
+`.mcp.json`. [`external-mcp.md`](src/crew_claude/harness/external-mcp.md), which every jail has at
+`/etc/claude-code/external-mcp.md`, says how to install one, sign in and check the result.
+
+- **Only the lead calls them.** The lead's tools name each server, and every other role's frontmatter denies it. The
+  guard hook refuses an external call whose hook input carries an `agent_id` (a subagent's) or another `agent_type`
+  than `crew-lead`, and `ListMcpResourcesTool` and `ReadMcpResourceTool` likewise. An agent that needs a server
+  says so in its report. Claude Code 2.1.357 sends a subagent's `agent_id` and each MCP call's `mcp_server` in the
+  hook input.
+- **No prompt.** The lead calls every tool of an installed server, reads and writes, without asking. The exception is
+  GitHub's MCP server: the hook takes each call's actions and repositories from its tool and arguments and checks
+  them against the modes of §6.6, so `deny` refuses it, `ask` asks you and `auto` lets it run. It knows the server by
+  its URL on `api.githubcopilot.com`, whatever its name, and refuses a GitHub tool or argument it does not know.
+  The lead checks the modes itself for a server that reaches GitHub another way.
+- **The managed file only.** The hook refuses a call whose `mcp_server` has no source of the managed file
+  (`enterprise` or `managed`) or names a server that the jail's `managed-mcp.json` lacks. Code Mode is off
+  (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0`) and its `REPL` tool refused, because its calls pass the hook unseen.
+- **Settings stay as packaged.** The render refuses a context's `settings` that change which servers, hooks and
+  plugins load. While the context has external servers, they may add only permission rules (`ask` and `deny`),
+  `CLAUDE_CODE_SUBAGENT_MODEL`, `model`, `availableModels` and `cleanupPeriodDays`, because `crew-claude --maintain`
+  can write the context file and the servers run with the lead's tools. The MCP file is read only when it is yours
+  alone (mode `0600`, no link) in directories that only you can write.
+- **A running jail keeps its servers.** The render replaces `managed-mcp.json` with a new file, and the file mount of
+  a running jail keeps the old one, so a changed server reaches a project's next session.
 
 ## 6. Flow
 
@@ -652,6 +707,8 @@ lies inside the attempt's own, which shows it as untracked: it stays out of the 
 the agent reports. The guard hook takes the attempt from the branch checked out where a command runs. An agent that
 needs more names it in its report, and `crew-lead` does it and tells the agent. A repository whose Git directory lies
 outside the project, such as a probe in a temporary directory, is the agent's own: changing its branches takes no mode.
+The calls of GitHub's MCP server that act are these actions too, and the guard hook asks you before one in `ask`
+mode (§5.3).
 
 | Action | Covers |
 |---|---|
@@ -857,8 +914,8 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
     rebase, whose `exec` lines run when you continue it. Hooks that `core.hooksPath` places in the checkout, and
     a file in the checkout that `include.path` in `.git/config` names, are as writable as the checkout.
 - **The launcher follows links that a jail writes [D21].** Project jails write `memory/<context>/`, and a
-  maintain jail writes `shared/`, `memory/` and `contexts/`. The render copies the host file that a link in
-  `shared/` names into `build/<context>/etc/`, which jails read. The launcher creates on the host the missing target
+  maintain jail writes `shared/`, `memory/` and `contexts/`. The render refuses a link in `shared/` and in
+  `build/`. The launcher creates on the host the missing target
   of a link in place of `preferences.md` or `runs.jsonl`. It takes a link in place of `memory/<context>` as the
   directory of that name: it writes the memory files into the target and gives the link to Docker as a read-write
   mount.
@@ -869,12 +926,15 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
   deny every action.
 - **Agents are offered tools that act outside the jail [D21].** `Artifact` publishes a page to claude.ai, and
   `RemoteTrigger` creates and runs scheduled cloud tasks. No permission prompt stands before them.
-- **The jail home can disable the guard hook [D21].** The home outlasts the session, agents write it, and its
-  `.local/bin` comes first in `PATH`. A `python3` there that exits with status 0 lets every call through.
+- **The jail home changes what the guard hook reads [D21].** The home outlasts the session, agents write it, and its
+  `.local/bin` comes first in `PATH`. The hook runs as `/usr/bin/python3 -I`, so no `python3` or Python variable
+  there replaces it, but it asks the first `git` in `PATH` for the project's remotes and branches.
 - **`tokensave_more` changes the tools of every agent [D21].** The agents share one Tokensave server, so the tools
   one of them lists appear for all, with their schemas in each context. The denial goes by name: a tool that writes
-  and that a new Tokensave version adds is offered until it is denied. A test compares the list with the pinned
-  version's tools that are not marked read-only, and relies on those marks.
+  and that a new Tokensave version adds is offered until it is denied or guarded. A test compares the denied and the
+  guarded tools with the pinned version's tools that are not marked read-only, and relies on those marks.
+- **The guard hook checks tool calls, not credentials [D21].** The agents share one Unix user, Bash and the sign-ins
+  of the session, so a worker's script can use an external server's credentials past the hook.
 - **A jail writes into the cache that other projects read [D29].** Every project jail, of every context, can change
   npm's shared cache. npm checks a package against the integrity that a lockfile records, and `npx` runs the packages it
   installed under the cache (`_npx/`) without such a check, so a hostile repository can plant code that `npx` runs in
@@ -898,9 +958,9 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 1. Two project jails of one context run at the same time, each with its own login. Files and commits belong to
    your host uid and carry your Git identity. Managed settings, the agents and the Git data of D18 are read-only,
    and `.git` cannot be renamed. A second launch for a project whose jail is running is refused.
-2. A project opened for the first time asks for its own login. An MCP server or a `CLAUDE.md` that one jail adds
-   to its config directory does not load in another project's jail, and no jail can read another project's
-   session history.
+2. A project opened for the first time asks for its own login. A `CLAUDE.md` that one jail adds to its config
+   directory does not load in another project's jail, an MCP server added there loads in none, and no jail can read
+   another project's session history.
 3. With `ANTHROPIC_API_KEY` set on the host, the jail does not contain it. If it is injected anyway, Claude Code
    refuses to start.
 4. A `company` jail has neither the personal login nor personal memory, and the other way round. A line added to
@@ -923,7 +983,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
     report names the setting to raise.
 12. A repository's `.claude/settings.json` that sets `"permissions": {"allow": ["*"]}` or `model` does not change
     the agents, the tiers or the rules. Its `.claude/agents/crew-lead.md`, its hooks and its skills do not load.
-    Its `.mcp.json` servers do **[D14]**. Its `env` can still move subagents to another model (§8).
+    Its `.mcp.json` servers do not either **[D14]**. Its `env` can still move subagents to another model (§8).
 13. `crew-claude --maintain` can change a context's tier model and a memory file. A running jail picks up the change in
     its next session.
 14. With every mode at `ask`, a delivered run leaves the remote as it was until you approve the push. With `gh`
@@ -955,6 +1015,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 - [api-errors] API errors in subagents: https://code.claude.com/docs/en/sub-agents#api-errors-in-subagents
 - [settings] Settings and precedence: https://code.claude.com/docs/en/settings
 - [managed] Managed settings: https://code.claude.com/docs/en/managed-settings
+- [managed-mcp] Managed MCP: https://code.claude.com/docs/en/managed-mcp
 - [memory] CLAUDE.md and memory: https://code.claude.com/docs/en/memory
 - [permission-modes] Permission modes: https://code.claude.com/docs/en/permission-modes
 - [worktrees] Worktrees: https://code.claude.com/docs/en/worktrees
@@ -962,6 +1023,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
 - [plan] Claude Code with Pro or Max: https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan
 - [cost-guide] Optimizing for cost and intelligence: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
 - [fable] Fable models on your plan: https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
+- [changelog] Claude Code changelog: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
 - [pat] Permissions of fine-grained tokens: https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens
 - [issue-comments] REST API for issue comments: https://docs.github.com/en/rest/issues/comments
 - [review-comments] REST API for pull request review comments: https://docs.github.com/en/rest/pulls/comments
@@ -970,7 +1032,7 @@ outside the project, such as a probe in a temporary directory, is the agent's ow
   https://github.com/orgs/community/discussions/124396
 - [events] Events that trigger workflows:
   https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
-- [tokensave] Tokensave: https://github.com/aovestdipaperino/tokensave
+- [tokensave] Tokensave: https://github.com/tokensave-dev/tokensave-cli
 - [cacache] npm's cache library: https://github.com/npm/cacache
 - [gradle-cache] Gradle, concurrent access to the dependency cache:
   https://docs.gradle.org/current/userguide/dependency_caching.html

@@ -70,10 +70,10 @@ def test_build_context_pins_every_tool():
     assert "FROM debian:trixie-slim" in dockerfile
     for tool in ("CLAUDE_CODE", "TOKENSAVE", "GO", "TEMURIN", "PLAYWRIGHT", "PLAYWRIGHT_PYTHON"):
         assert f"ARG {tool}_VERSION=" in dockerfile
-    for tool in ("TOKENSAVE", "GO", "TEMURIN"):
+    for tool in ("TOKENSAVE", "GO", "TEMURIN", "CLAUDE_CODE"):
         assert f"ARG {tool}_SHA256_AMD64=" in dockerfile and f"ARG {tool}_SHA256_ARM64=" in dockerfile
     major, minor, patch = (int(part) for part in dockerfile.split("CLAUDE_CODE_VERSION=")[1].split()[0].split("."))
-    assert (major, minor, patch) >= (2, 1, 321)
+    assert (major, minor, patch) >= (2, 1, 354)
     assert ":latest" not in dockerfile
     # What `git push` over HTTPS and `gh pr create` need.
     installed = dockerfile.split("--no-install-recommends")[1].split("&&")[0].split()
@@ -85,6 +85,9 @@ def test_build_context_pins_every_tool():
     # Chromium starts only with its libraries, and draws CJK and emoji only with these fonts.
     assert {"libnss3", "libgbm1", "libatk1.0-0t64", "fonts-noto-cjk", "fonts-noto-color-emoji"} <= set(installed)
     assert "playwright install --with-deps chromium chromium-headless-shell" in dockerfile
+    assert '&& cmp "$(node -p' in dockerfile and "driver/package/browsers.json" in dockerfile
+    assert 'sha256sum -c -' in dockerfile[dockerfile.index("ARG CLAUDE_CODE_VERSION="):]
+    assert "https://github.com/tokensave-dev/tokensave-cli/releases/download/" in dockerfile
     assert "ENV PLAYWRIGHT_BROWSERS_PATH=" in dockerfile
     assert "USER crew" in dockerfile
     for script in ("crew-enter", "crew-login"):

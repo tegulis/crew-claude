@@ -162,6 +162,7 @@ def project_jail(
         Mount(worktrees, str(worktrees)),
         Mount(home.jail_home(slug), JAIL_HOME),
         *_account_mounts(home, context, slug),
+        Mount(home.project_mcp(context), f"{ETC}/managed-mcp.json", readonly=True),
         Mount(home.memory(context), STATE),
         Mount(home.cache, CACHE),
     ]

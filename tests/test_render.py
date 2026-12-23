@@ -4,7 +4,7 @@ import re
 import pytest
 
 from crew_claude import CrewError, contexts, harness
-from crew_claude.agents import AGENTS, SUBAGENTS
+from crew_claude.agents import AGENTS, SUBAGENTS, TOKENSAVE_CHECKOUT_EDITS, TOKENSAVE_EDITS
 from crew_claude.paths import Home
 from crew_claude.render import merge, render, render_all
 
@@ -85,24 +85,28 @@ def test_lead_starts_only_crew_subagents_and_has_no_web(home):
         "TaskList",
         "TaskUpdate",
         "TaskStop",
+        "ToolSearch",
         "mcp__tokensave__*",
     ]
 
 
-def test_only_the_main_thread_of_a_project_declares_tokensave(home):
+def test_a_project_jail_has_tokensave_from_managed_mcp_and_no_agent_declares_it(home):
     render(home, contexts.load(home, "default"))
     declaring = [agent.name for agent in AGENTS if "mcpServers" in agent_file(home, agent.name)[0]]
-    assert declaring == ["crew-lead"]
-    server = agent_file(home, "crew-lead")[0]["mcpServers"][0]["tokensave"]
+    assert declaring == []
+    assert json.loads((home.etc("default") / "managed-mcp.json").read_text()) == {"mcpServers": {}}
+    servers = json.loads(home.project_mcp("default").read_text())["mcpServers"]
+    assert list(servers) == ["tokensave"]
+    server = servers["tokensave"]
     assert (server["command"], server["args"]) == ("tokensave", ["serve"])
 
 
-def test_workers_have_every_tool_but_agent(home):
+def test_workers_have_every_tool_but_agent_and_the_tokensave_edits_of_the_checkout(home):
     render(home, contexts.load(home, "default"))
     for tier in ("fast", "standard", "frontier", "top"):
         front, _ = agent_file(home, f"crew-worker-{tier}")
         assert "tools" not in front
-        assert front["disallowedTools"] == "Agent"
+        assert front["disallowedTools"].split(", ") == ["Agent", *TOKENSAVE_CHECKOUT_EDITS]
 
 
 @pytest.mark.parametrize(
@@ -118,7 +122,8 @@ def test_workers_have_every_tool_but_agent(home):
 def test_reviewers_and_the_judge_cannot_edit_or_nest(home, name, builtin):
     render(home, contexts.load(home, "default"))
     front, _ = agent_file(home, name)
-    assert front["tools"].split(", ") == [*builtin, "mcp__tokensave__*"]
+    assert front["tools"].split(", ") == [*builtin, "ToolSearch", "mcp__tokensave__*"]
+    assert front["disallowedTools"].split(", ") == [*TOKENSAVE_EDITS, *TOKENSAVE_CHECKOUT_EDITS]
 
 
 def test_every_worker_tier_that_codes_has_a_reviewer_on_the_same_model(home):
@@ -213,7 +218,7 @@ def test_managed_settings_take_the_context_settings_on_top(home):
     packaged = json.loads((home.shared / "managed-settings.json").read_text())["permissions"]["deny"]
     assert settings["permissions"]["deny"] == [*packaged, "Bash(curl *)"]
     assert settings["forceLoginMethod"] == "claudeai"
-    assert settings["model"] == "claude-opus-5-5"
+    assert settings["model"] == "claude-opus-5-6"
 
 
 def test_the_lead_runs_on_the_frontier_tier_by_default(home):

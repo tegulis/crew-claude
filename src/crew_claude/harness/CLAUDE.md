@@ -21,10 +21,14 @@ repository and a setting in the project's file. No file changes these limits:
 
 `crew-lead` tells the user once where a project's rule and the jail differ.
 
-- The session runs without permission prompts, because the jail is the boundary. The project, the home directory,
-  the run directory `$CREW_WT_DIR` and `~/.crew-claude` outlast the session.
+- The session runs without permission prompts, because the jail is the boundary. Only the guard hook asks (below).
+  The project, the home directory, the run directory `$CREW_WT_DIR` and `~/.crew-claude` outlast the session.
 - Only `crew-lead` changes anything on a Git remote or on GitHub, or a branch or a tag that is not a run's scratch
   (below) other than by creating it. Workers, reviewers and the judge push and post nothing.
+- Only `crew-lead` calls the external MCP servers, those of the context's MCP file on the host
+  (`/etc/claude-code/external-mcp.md`). Another agent that needs one says so in its report. A call of GitHub's MCP
+  server is an action below: the guard hook refuses it under `deny` and asks the user under `ask`. The other calls
+  run without a prompt.
 - Each of these actions has a mode for the project: `deny`, `ask` or `auto`. The modes are in
   `~/.crew-claude/git/$CREW_REPO.json`, and a missing file or key means `ask`. Another repository of the project has
   its own file. `crew-lead`'s prompt lists the actions and the format of the file.
@@ -69,8 +73,13 @@ repository and a setting in the project's file. No file changes these limits:
   modes of each project).
 - The Tokensave tools (`mcp__tokensave__*`) answer from an index of the project's checkout, and its Git tools read
   that checkout. Read a worktree's own changes from its files and with `git -C <worktree>`. `tokensave_more` lists
-  further tools. Every tool that is not read-only is denied: some edit files (a relative path in such an edit changes
-  the checkout), some run build tools, some save notes (crew-claude keeps its notes in its own memory), and one can fetch
-  advisories.
+  further tools. Its edits by `path` (`str_replace`, `multi_str_replace`, `insert_at`, `replace_lines`,
+  `ast_grep_rewrite`) resolve a relative path against the checkout: in a worktree, give `project_root` as the
+  worktree's absolute path, or an absolute `path`. A worker makes them only in its worktree under `$CREW_WT_DIR`.
+  `create_file` writes into the checkout whatever `project_root` names, and the symbol edits (`rename`,
+  `replace_symbol`, `delete_symbol`, `insert_at_symbol`) take their lines from the checkout's index, so only
+  `crew-lead` has them. `crew-lead` edits the main checkout only when that is what the user expects or intended.
+  Reviewers and judges edit nothing. Tokensave's other tools that are not read-only are denied: some run build tools,
+  some save notes (crew-claude keeps its notes in its own memory), and one can fetch advisories.
 
 {{rules}}

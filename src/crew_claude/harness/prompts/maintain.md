@@ -14,7 +14,7 @@ No project is mounted. The current directory is `~/.crew-claude`, and it holds t
 
 ```json
 {
-  "models": {"fast": "claude-haiku-5-5", "standard": "claude-sonnet-5-5", "frontier": "claude-opus-5-5", "top": "claude-fable-5-2"},
+  "models": {"fast": "claude-haiku-5-5", "standard": "claude-sonnet-5-6", "frontier": "claude-opus-5-6", "top": "claude-fable-5-2"},
   "effort": {"lead": "medium", "maintain": "medium", "worker": "medium", "reviewer": "high", "judge": "high"},
   "settings": {}
 }
