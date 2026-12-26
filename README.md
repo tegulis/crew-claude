@@ -63,9 +63,13 @@ Claude Code keeps the lead working until its report:
 /goal Use the crew skill on: <task>. Met when a message that starts with "Crew report:" covers every task, or while the lead waits for the user's answer to a question.
 ```
 
-`/crew:crew <task>` without a goal works too. A question that the lead asks in plain text ends the goal. Answer it,
-then continue with
-`/goal Continue the crew run. Met when a message that starts with "Crew report:" covers every task.`
+A request may hold several independent tasks, which run at the same time, or an objective such as "every test
+passes", which the lead splits into runs that build on each other on one branch until it holds. `/crew:crew <task>`
+without a goal works too. A question that the lead asks in plain text ends the goal. Answer it, then continue with:
+
+```text
+/goal Continue the crew run. Met when a message that starts with "Crew report:" covers every task.
+```
 
 The lead pushes each approved branch, never the default branch, unless the repository's rules want your word for a
 push, which it then asks for. Set `"attribution": false` in the repository's `.claude/settings.json` when its rules

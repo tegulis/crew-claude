@@ -101,6 +101,11 @@ D10, D11 and D25 are retired.
   tiers, `standard` (Sonnet 5.6) and `frontier` (Opus 5.6), with levels 1 to 5. Its lead pushes every approved
   delivery branch, never to the default branch, unless the repository's rules want your word for a push, which it then
   asks for: a reclaimed cloud VM loses work that was not pushed.
+- **[D44]** The plugin's lead ends a turn only while an agent it started runs or while it waits for your answer, and
+  its last message starts with `Crew report:`, which `/goal` can wait for (§10). An objective is a request that the
+  lead splits into runs, each from the commit the run before delivered, until it holds, until a run delivers nothing,
+  or until only you can decide. An objective has one delivery branch, which each run moves forward by fast-forward and
+  pushes without force.
 
 ## 1. Goal
 
@@ -1061,8 +1066,8 @@ reclaimed. What it does without:
 | Tokensave [D17] [D20] | None: the cloud image has no Tokensave. |
 
 The lead ends a turn only while an agent it started runs or while it waits for the user's answer, and its last message
-starts with `Crew report:`. `/goal` keeps a session working until a condition holds and waits while subagents run
-[goal], so README gives the condition on that line.
+starts with `Crew report:` [D44]. `/goal` keeps a session working until a condition holds and waits while subagents run
+[goal], so README gives the condition on that line. An objective runs as [D44] says.
 
 Risks, accepted with the plugin:
 

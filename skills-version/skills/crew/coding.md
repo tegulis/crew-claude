@@ -17,8 +17,9 @@ git -C "<top>" worktree add --detach "<run>/review-<n>" "<base>"
 attempts from 1 and uses a number once, so after a worker stopped the count goes on. `<run>/review-<n>` is the
 attempt's review worktree, without a branch: its reviewer checks each step there while the worker goes on in
 `<run>/<n>`. With a second opinion, leave the last two commands to step 2. The attempt's branches are those under
-`crew-tmp/<run id>/<n>/`: its worker may add more there, and the result is on `…/main`. Start the run log,
-`<run>/log.md`. If a command fails (no repository, no commit), tell the user why and stop.
+`crew-tmp/<run id>/<n>/`: its worker may add more there, and the result is on `…/main`. In an objective, `base` of a
+later run is the commit the run before delivered, not `HEAD`. Start the run log, `<run>/log.md`. If a command fails
+(no repository, no commit), tell the user why and stop.
 
 ## 2. Plan twice
 
@@ -85,6 +86,10 @@ The review of the last step covers the whole change. When its verdict is in:
   it prints another, the branch holds commits that no reviewer approved: deliver nothing, and report it.
 - Run `git -C <top> branch <name> <commit>` with the name from Prepare and the last commit of the attempt, never with
   `-f`. If the name exists, ask the user for another one.
+- In an objective, from its second run on, the branch exists and holds the commit the run before delivered, which is
+  this run's `base`. Move it forward: when `git -C <top> merge-base --is-ancestor <branch's commit> <commit>` succeeds,
+  run `git -C <top> branch -f <name> <commit>`. The old commit stays on the branch, so nothing is lost. When the check
+  fails, deliver nothing and report it.
 - Create the tags that the repository's rules ask for on the delivered commits, never with `-f`. They stay local: the
   session cannot push tags, so the report gives the user the commands to create them.
 - Push (below).
@@ -104,7 +109,8 @@ branch that holds commits of others is never yours to do.
    delivery branch has that name, push nothing and report it.
 2. `git -C <top> fetch origin`, then `git -C <top> ls-remote --heads origin refs/heads/<name>` prints nothing. When it
    prints a commit, push nothing and ask the user for another name. Rename the delivered branch to it with
-   `git -C <top> branch -m <name> <new name>`, which keeps its commit, and push under the new name.
+   `git -C <top> branch -m <name> <new name>`, which keeps its commit, and push under the new name. In an objective, the
+   remote may print the commit you pushed for the run before: then push, and the remote takes it as a fast-forward.
 3. `git -C <top> push --no-follow-tags origin <commit>:refs/heads/<name>`. When the push is rejected, report why.
 
 ### Pull request

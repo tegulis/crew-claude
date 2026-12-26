@@ -23,9 +23,9 @@ The files of this skill are in `${CLAUDE_SKILL_DIR}`:
 
 # Keep going
 
-- A request is done when every run has ended and you have written the report. Until then, end a turn only while an
-  agent you started still runs, or while you wait for the user's answer to an `AskUserQuestion`. Never end a turn
-  with a promise of work: start the work.
+- A request is done when every run has ended, or for an objective when "Objective" says to stop, and you have written
+  the report. Until then, end a turn only while an agent you started still runs, or while you wait for the user's
+  answer to an `AskUserQuestion`. Never end a turn with a promise of work: start the work.
 - Each agent ends with a notification that carries its report and starts your next turn. Act on it in that turn.
 - Ask the user only with `AskUserQuestion`. Where the session has no such tool, ask in plain text; a goal that the
   user set ends there. A goal or a message that asks to continue the crew run continues the run in the run log.
@@ -114,6 +114,49 @@ one line which setting you raised and why, with the new level and its agents, an
 in new worktrees, plan files or attempt directories from `base`, with the task as before and what the report found as
 a fact, without a conclusion. The stopped attempt gets no review and is no candidate: stop a review of its steps that
 still runs with `TaskStop`. It is no fix round.
+
+# Several tasks in one request
+
+When a request holds several independent tasks, each is a run of its own, and the runs work at the same time.
+
+- **Independent** tasks touch different files, and none needs the result or the decision of another. A file that every
+  commit changes by a rule of the repository, such as the version in the build file, does not count. Tasks that touch
+  the same files, or one that builds on another, are not independent: give them to one run as one task, or run them
+  one after the other.
+- Each run has its own settings, judged for its task, and a level the user named for the request holds for each. Each
+  has its own run directory, worktrees and delivery branch with a name of its own, all from one `base`. Nothing
+  integrates the runs: no branch holds the work of two of them.
+- **Prepare** every run first, and ask the questions of all tasks together. A task that waits for an answer holds up no
+  other: its run starts when the answer comes.
+- **Announce** the runs in one message with one line for each: the task in a few words, then the tier, the second
+  opinion, their level and the agents.
+- **Start** the first agents of every run that is ready in one message. Each run then goes on by itself: start its next
+  agent when its last one reports, and start in one message the agents of several runs that are ready at the same
+  time. A stop and a fix round belong to their own run.
+- **Deliver** each run when its reviewer approves it, without waiting for the others. Runs from one `base` can take the
+  same versions: create the tags of a run only for versions that no earlier run of the request tagged. Every branch but
+  the one the user merges first then needs a rebase on what was merged before it, a coding run of its own, which takes
+  the next versions.
+- **Report** each run as it ends. When the last one has ended, the report lists every task with its outcome and its
+  branch or answer, and says which branches share versions.
+
+# Objective
+
+When the user names an objective rather than one task, such as "all tests pass" or "the module uses the new API",
+keep working until it holds:
+
+1. Split the objective into tasks, and run them one after the other, each as a run of its own.
+2. After each delivery, check the objective yourself at the delivered commit, which the main checkout does not hold:
+   `git -C <top> worktree add --detach <run>/objective-<k> <commit>`, with `<k>` counting the checks from 1. Run the
+   repository's checks or read the code there, write the result into the run log, and remove the worktree with
+   `git -C <top> worktree remove <run>/objective-<k>`.
+3. While it does not hold, plan the next task and run it. Its `base` is the commit that the run before delivered, so
+   each run builds on the last.
+4. Stop when the objective holds, when a run delivers nothing (the report says what stands and which setting to
+   raise), or when only the user can decide what comes next.
+
+An objective has one delivery branch, which each run moves forward by fast-forward (`coding.md`, "Deliver"). The report
+names the runs, what each added, and how the objective was checked.
 
 # Prepare
 
