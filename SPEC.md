@@ -1,7 +1,8 @@
-# SPEC: crew-claude, jailed Claude Code agent teams on a Max subscription
+# SPEC: crew-claude, Claude Code agent teams in Docker jails and on the web
 
 crew-claude is a Python launcher that starts Docker jails, and the harness Claude Code runs with in them: prompts,
-managed settings, skills and a guard hook.
+managed settings, skills and a guard hook. A Claude Code plugin, `skills-version/`, runs the same team in Claude Code
+on the web without a jail (§10).
 
 ## Decisions
 
@@ -95,6 +96,11 @@ D10, D11 and D25 are retired.
   back ends the attempt. The worker folds its fix commits into the commits they fix after the last step, and the
   reviewer approves that history. A fix commit takes no version bump of its own, since it becomes part of the commit
   it fixes. Plans and research answers keep one review with one fix round.
+- **[D43]** A Claude Code plugin in `skills-version/` runs the lead's strategy in cloud sessions, where no jail, guard
+  hook, managed settings or memory exist (§10). Its lead runs on the session's model, Sonnet 5.6, and its agents on two
+  tiers, `standard` (Sonnet 5.6) and `frontier` (Opus 5.6), with levels 1 to 5. Its lead pushes every approved
+  delivery branch, never to the default branch, unless the repository's rules want your word for a push, which it then
+  asks for: a reclaimed cloud VM loses work that was not pushed.
 
 ## 1. Goal
 
@@ -113,10 +119,13 @@ work. The team runs only on Claude models, through the `claude` CLI and a Claude
   of its own into a repository's files. In `.git` it adds Git's own `hooks/` and `worktrees/` when they are
   missing (§3).
 - Each context (personal, company) has its own Claude account, settings and memory **[D4]**.
+- The plugin of §10 brings the lead, the levels, the reviews and the judge to cloud sessions of Claude Code on the web,
+  without the jail and its memory **[D43]**.
 
 ## 2. Non-goals
 
-- No fork, plugin or wrapper of Claude Code. crew-claude runs the stock `claude` CLI.
+- No fork or wrapper of Claude Code. crew-claude runs the stock `claude` CLI; the plugin of §10 adds skills and agents
+  to it and changes none of its code.
 - No Agent SDK. No Anthropic API keys and no API billing.
 - No agent teams. They are experimental [agent-teams], and subagents are enough.
 - No Docker inside jails, no egress allowlist, no enterprise sandboxing.
@@ -1005,7 +1014,63 @@ mode (§5.3).
 19. A worker of a coding run reports each step and goes on while the reviewer checks it. It never builds more than
     one step past the step under review, and a blocker or major finding that comes back ends the attempt.
 
-## 10. Sources
+## 10. Skills version
+
+`skills-version/` is a Claude Code plugin named `crew` **[D43]**. Its parts:
+
+- `skills/crew/SKILL.md`, the lead, whose frontmatter has only the keys that a claude.ai skill upload accepts
+  [skills]. Its first 5,000 tokens are what a compaction keeps of it [skills], so the procedures are files it reads
+  when a run starts: `coding.md`. It keeps a run log in the run directory and reads it again after a compaction.
+- `skills/crew/roles/`, the prompts of the worker, the reviewer and the judge, adapted from `prompts/` of the harness,
+  and `checklists/`, which worker and reviewer both read [D40]. A change to the strategy in one copy is weighed for
+  the other.
+- `skills/crew/rules.md`, the base rules of the harness, which the agents follow in a repository that has no
+  `CLAUDE.md`, `AGENTS.md` or `.claude/rules/` of its own.
+- `agents/`, a worker, a reviewer and a judge for each tier, pinned to `claude-sonnet-5-6` or `claude-opus-5-6`
+  [models]. A reviewer and a judge have no tool that edits, and a worker has no `Agent` tool. Plugin agents ignore
+  `hooks`, `mcpServers`, `permissionMode` and `initialPrompt` [subagents], so none of them sets one.
+
+It loads in a cloud session from a plugin upload on claude.ai, from a copy in a repository's `.claude/`, or as a
+claude.ai skill alone [cloud-env] [plugins-claude] [loading]. Plugin components carry the plugin's name as a prefix
+[manifest], and the lead takes the names the Agent tool lists. Without the agents the lead starts `general-purpose`
+with `model: "sonnet"` or `"opus"`, the aliases an Agent call accepts [subagents].
+
+What the plugin keeps of the jail's flow: the tier and the second opinion [D3] without `top`, the judge on the
+workers' tier [D24], plans twice [D38], the review of each step [D42], the checklists [D40], parallel runs [D41], the
+stop for a higher level, and delivery of the commit the last verdict names. What it does without:
+
+| In the jail | In the plugin |
+|---|---|
+| Docker jail, managed settings, guard hook [D1] [D6] [D31] | The cloud VM, Auto mode and the agents' tool lists. The rest are rules in the prompts: a cloud session has no jail, and a claude.ai skill upload takes no hooks [skills]. |
+| Lead on `frontier` [D28] | Lead on Sonnet 5.6, the user's choice. Designs and judgment go to `frontier` workers. |
+| `fast` and `top` tiers, Fable running out [D26] [D37] | None: the team the user named has no Haiku and no Fable. Levels 6 and 7 become 4 and 5. A usage limit ends the request. |
+| Memory: preferences, notes, `runs.jsonl` [D19] | None outlasts a cloud session. Habits come from the repository's rules and the user's words. |
+| Modes of Git and GitHub actions [D22] | Fixed rules: push every delivery [D43], a pull request through the REST API on the user's word (`gh pr` uses GraphQL, which the session's GitHub proxy refuses [cloud-env]), no merge. |
+| Tags the lead pushes | Local tags and commands for the user: the GitHub proxy refuses tag pushes [cloud-env]. |
+| Run directories under `$CREW_WT_DIR` | `.crew-runs/` in the clone, listed in `.git/info/exclude`: Auto mode approves edits in the working directory and sends other actions to its classifier [permission-modes]. |
+| The project's identity [D36] | The lead compares the session's identity with the authors of recent commits and asks when they differ: no file outlasts a cloud session. |
+| Signed commits [D30] | Commands that sign on the user's machine when the repository's rules ask for it: no signing key in the cloud VM is documented. |
+| Pull request comments and other changes on pull requests and issues | None: `gh pr` and `gh issue` use GraphQL, which the proxy refuses [cloud-env], and finishing a task needs none of them. |
+| The run record with token counts | None: no file outlasts a cloud session. The report names the agents, their models and their verdicts. |
+| The skills `crew-runs` and `crew-notes`, `--maintain` | None: no state outlasts a cloud session to list or tidy. |
+| Tokensave [D17] [D20] | None: the cloud image has no Tokensave. |
+
+The lead ends a turn only while an agent it started runs or while it waits for the user's answer, and its last message
+starts with `Crew report:`. `/goal` keeps a session working until a condition holds and waits while subagents run
+[goal], so README gives the condition on that line.
+
+Risks, accepted with the plugin:
+
+- No hook enforces what a worker may push or change. The lead checks the delivered commit against the verdict.
+- An idle cloud VM pauses and can be reclaimed, with its unpushed commits and running agents [cloud]. Whether running
+  subagents count as activity is not documented.
+- Whether `AskUserQuestion` works on claude.ai/code is not documented; the lead then asks in plain text, which a goal
+  takes as met.
+- Worktrees lie inside the clone, so a tool that searches parent directories, such as a `node_modules` lookup, can
+  read the main checkout's files. The worker's and the reviewer's prompts say so.
+- A `WebFetch` that the environment's network blocks needs the domain added to the environment [tools].
+
+## 11. Sources
 
 - [auth] Authentication: https://code.claude.com/docs/en/authentication
 - [subagents] Subagents: https://code.claude.com/docs/en/sub-agents
@@ -1020,6 +1085,15 @@ mode (§5.3).
 - [permission-modes] Permission modes: https://code.claude.com/docs/en/permission-modes
 - [worktrees] Worktrees: https://code.claude.com/docs/en/worktrees
 - [agent-teams] Agent teams: https://code.claude.com/docs/en/agent-teams
+- [cloud] Claude Code on the web: https://code.claude.com/docs/en/claude-code-on-the-web
+- [cloud-env] Cloud environments: https://code.claude.com/docs/en/cloud-environments
+- [skills] Skills: https://code.claude.com/docs/en/skills
+- [goal] Keep Claude working toward a goal: https://code.claude.com/docs/en/goal
+- [models] Models overview: https://platform.claude.com/docs/en/about-claude/models/overview
+- [manifest] Plugin manifest: https://code.claude.com/docs/en/plugins/manifest-reference
+- [loading] Plugin loading: https://code.claude.com/docs/en/plugins/loading
+- [plugins-claude] Plugins on claude.ai: https://claude.com/docs/plugins/overview
+- [tools] Tools reference: https://code.claude.com/docs/en/tools-reference
 - [plan] Claude Code with Pro or Max: https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan
 - [cost-guide] Optimizing for cost and intelligence: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
 - [fable] Fable models on your plan: https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan

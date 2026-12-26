@@ -1,0 +1,6 @@
+- Does it cover what was asked, in every case the task names?
+- Is what it says about the code true? Open each file it names.
+- Would the change work as described? Look for callers and cases it misses.
+- Would its tests and checks fail without the change?
+- Does it follow the rules of the repository (`CLAUDE.md`, `AGENTS.md`) and the habits the task names?
+- Does it settle every choice that the implementation needs settled?

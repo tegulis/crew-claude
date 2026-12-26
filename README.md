@@ -4,7 +4,8 @@ A team of Claude Code agents that works on your projects, one Docker jail per pr
 `crew-lead` sets the tier and the second opinion of a task, workers make the change in Git worktrees outside your
 checkout, a reviewer checks each of their commits while they make the next, and you get the results. With a second
 opinion two workers each plan the change, a judge picks one plan, and its author implements it. Two answers to a
-research question go back to their workers on the claims they dispute.
+research question go back to their workers on the claims they dispute. A Claude Code plugin brings the same team to
+Claude Code on the web, without the jail.
 
 [SPEC.md](SPEC.md) holds the design and its decisions. [AGENTS.md](AGENTS.md) holds the rules for AI agents that
 work on this repository. A jail gets the base rules of
@@ -36,6 +37,36 @@ repository (SPEC §6).
 | `--maintain` | takes no directory: starts `crew-maintain`, which tidies memory and changes settings with you |
 
 SPEC §4 describes the options and how they combine.
+
+## Claude Code on the web
+
+`skills-version/` is a Claude Code plugin, `crew`, that brings the lead, its levels, the reviews of each step and the
+judge to cloud sessions at claude.ai/code, without the jail. The lead runs on the session's model, Sonnet 5.6, and its
+workers, reviewers and judges on Sonnet 5.6 or Opus 5.6. SPEC §10 says what it keeps and what it lacks.
+
+Add it in one of these ways:
+
+- **Plugin:** run `cd skills-version && zip -r /tmp/crew-plugin.zip .`, then upload the zip at
+  claude.ai/customize/plugins with Add > Upload plugin. The skill is `/crew:crew`.
+- **Repository:** copy `skills-version/skills/crew/` to the repository's `.claude/skills/crew/` and
+  `skills-version/agents/*.md` to its `.claude/agents/`, and push. The skill is `/crew`.
+- **Skill alone:** zip `skills-version/skills/crew/` and upload it as a skill on claude.ai. Without the agents the lead
+  starts built-in agents on the same models.
+
+Start a cloud session with Sonnet 5.6 (`/model claude-sonnet-5-6`) in Auto mode, and give the task as a goal, so that
+Claude Code keeps the lead working until its report:
+
+```text
+/goal Use the crew skill on: <task>. Met when a message that starts with "Crew report:" covers every task, or while the lead waits for the user's answer to a question.
+```
+
+`/crew:crew <task>` without a goal works too. A question that the lead asks in plain text ends the goal. Answer it,
+then continue with
+`/goal Continue the crew run. Met when a message that starts with "Crew report:" covers every task.`
+
+The lead pushes each approved branch, never the default branch, unless the repository's rules want your word for a
+push, which it then asks for. Set `"attribution": false` in the repository's `.claude/settings.json` when its rules
+forbid co-author lines or session links in commits.
 
 ## Contexts
 
