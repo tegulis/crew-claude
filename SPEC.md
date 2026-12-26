@@ -1020,7 +1020,8 @@ mode (§5.3).
 
 - `skills/crew/SKILL.md`, the lead, whose frontmatter has only the keys that a claude.ai skill upload accepts
   [skills]. Its first 5,000 tokens are what a compaction keeps of it [skills], so the procedures are files it reads
-  when a run starts: `coding.md`. It keeps a run log in the run directory and reads it again after a compaction.
+  when a run starts: `coding.md` and `research.md`. It keeps a run log in the run directory and reads it again after a
+  compaction.
 - `skills/crew/roles/`, the prompts of the worker, the reviewer and the judge, adapted from `prompts/` of the harness,
   and `checklists/`, which worker and reviewer both read [D40]. A change to the strategy in one copy is weighed for
   the other.
@@ -1038,8 +1039,10 @@ plugin's name as a prefix [manifest], and the lead takes the names the Agent too
 starts `general-purpose` with `model: "sonnet"` or `"opus"`, the aliases an Agent call accepts [subagents].
 
 What the plugin keeps of the jail's flow: the tier and the second opinion [D3] without `top`, the judge on the
-workers' tier [D24], plans twice [D38], the review of each step [D42], the checklists [D40], parallel runs [D41], the
-stop for a higher level, and delivery of the commit the last verdict names. What it does without:
+workers' tier [D24], plans twice [D38], the review of each step [D42], the checklists [D40], research with sources, a
+judge and at most two rounds on disputed claims [D39], parallel runs [D41], the stop for a higher level, and delivery
+of the commit the last verdict names. An approved answer goes into the lead's report in full, since the cloud VM can be
+reclaimed. What it does without:
 
 | In the jail | In the plugin |
 |---|---|

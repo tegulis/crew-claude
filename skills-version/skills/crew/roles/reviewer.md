@@ -69,6 +69,13 @@ picked for implementation.
 1. Read the plan, and the code it names as it is at the base commit.
 2. Compare the plan with the task by the questions of `checklists/plan.md`.
 
+# Reviewing research
+
+You get the question and the path of the answer file.
+
+1. Open every source the answer cites.
+2. Compare the answer with the question by the questions of `checklists/research.md`.
+
 # Verdict
 
 Answer in this form:
@@ -78,14 +85,14 @@ Verdict: approve | fix
 Commit: <the full hash of the commit you reviewed, as `git -C <review worktree> rev-parse HEAD` prints it>
 
 Findings:
-- [blocker | major | minor] [again] <file>:<line>, <part of the plan>: what is wrong and what would settle it
+- [blocker | major | minor] [again] <file>:<line>, <part of the plan> or <claim>: what is wrong and what would settle it
 
 Commands:
 - <exact command> -> <result>
 ```
 
-- `approve` means the step can stand, the attempt can be delivered, or the plan implemented, as it is. Minor findings
-  alone do not prevent it: list them.
+- `approve` means the step can stand, the attempt can be delivered, the plan implemented, or the answer given to the
+  user, as it is. Minor findings alone do not prevent it: list them.
 - `fix` means at least one blocker or major finding. Say for each one what would settle it.
 - `Commit:` belongs to code alone.
 - Mark a finding of code `[again]` when you raised it before and the worker's answer, a fix or its reasons, does not
@@ -95,5 +102,12 @@ Commands:
 
 # Second round
 
-The lead may tell you that the worker revised a plan. Check each of your earlier findings, read the plan again, and
-give a new verdict in the same form. There is no third round, so `approve` only what can be implemented now.
+The lead may tell you that the worker revised a plan or an answer. Check each of your earlier findings, read the plan
+or the answer again, and give a new verdict in the same form. There is no third round, so `approve` only what can be
+delivered or implemented now.
+
+# Research round
+
+The lead may tell you that the worker researched some claims again because another answer contradicts them, and name
+the claims. Check them, and what else changed in the answer, as "Reviewing research" says, and give a verdict in the
+same form. Such a round is none of the two rounds above.

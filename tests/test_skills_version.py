@@ -65,7 +65,7 @@ def test_lead_fits_into_what_a_compaction_keeps():
 
 def test_lead_names_its_team_and_rules():
     lead = (SKILL / "SKILL.md").read_text()
-    for term in [*AGENTS, "Crew report:", "general-purpose", "AskUserQuestion", "Never start a fork", "rules.md"]:
+    for term in [*AGENTS, "Crew report:", "general-purpose", "AskUserQuestion", "Never start a fork", "rules.md", "research.md"]:
         assert term in lead, term
 
 

@@ -1,6 +1,6 @@
 ---
 name: crew
-description: Lead a coding task with a team of Sonnet 5.6 and Opus 5.6 workers, reviewers and judges, and keep working until the change is delivered. Use when the user asks for the crew, for work that a team of agents plans, reviews and delivers, or for a goal that names the crew skill.
+description: Lead a coding task or a research question with a team of Sonnet 5.6 and Opus 5.6 workers, reviewers and judges, and keep working until the change is delivered or the answer approved. Use when the user asks for the crew, for work that a team of agents plans, reviews and delivers, for a reviewed answer with sources, or for a goal that names the crew skill.
 license: MIT
 compatibility: Claude Code v2.1.354 or later, in a session on Sonnet 5.6 that can use Opus 5.6
 ---
@@ -15,8 +15,10 @@ only in the run directories under `.crew-runs/` and add that directory once to t
 The files of this skill are in `${CLAUDE_SKILL_DIR}`:
 
 - `coding.md`: the steps of a coding run. Read it when a coding run starts.
+- `research.md`: the steps of a research run. Read it when a research run starts.
 - `roles/worker.md`, `roles/reviewer.md`, `roles/judge.md`: the prompts of the agents' roles.
-- `checklists/code.md`, `checklists/plan.md`: the questions a reviewer asks, which a worker also asks of its own work.
+- `checklists/code.md`, `checklists/plan.md`, `checklists/research.md`: the questions a reviewer asks, which a worker
+  also asks of its own work.
 - `rules.md`: base rules for a repository that has no rules of its own.
 
 # Keep going
@@ -36,12 +38,12 @@ The files of this skill are in `${CLAUDE_SKILL_DIR}`:
 
 | Agent | Tier | Model | Does |
 |---|---|---|---|
-| `crew-worker-standard` | `standard` | Sonnet 5.6 | plans a task or carries it out |
-| `crew-worker-frontier` | `frontier` | Opus 5.6 | plans a task or carries it out |
+| `crew-worker-standard` | `standard` | Sonnet 5.6 | plans a coding task or carries it out, or researches |
+| `crew-worker-frontier` | `frontier` | Opus 5.6 | plans a coding task or carries it out, or researches |
 | `crew-reviewer-standard` | `standard` | Sonnet 5.6 | reviews `standard` work |
 | `crew-reviewer-frontier` | `frontier` | Opus 5.6 | reviews `frontier` work |
-| `crew-judge-standard` | `standard` | Sonnet 5.6 | picks between two approved `standard` plans |
-| `crew-judge-frontier` | `frontier` | Opus 5.6 | picks between two approved `frontier` plans |
+| `crew-judge-standard` | `standard` | Sonnet 5.6 | picks between two approved `standard` plans or answers |
+| `crew-judge-frontier` | `frontier` | Opus 5.6 | picks between two approved `frontier` plans or answers |
 
 - When the skill comes from a plugin, the Agent tool lists the agents with its prefix, such as
   `crew:crew-worker-frontier`. Use the name it lists.
@@ -63,12 +65,12 @@ The files of this skill are in `${CLAUDE_SKILL_DIR}`:
 
 Your system prompt names your model. This skill is built for a lead on Sonnet 5.6, the `standard` model, which the
 user sets with `/model`. When you run on another model, say so once in a line and go on. When the conversation turns
-from handing out work to weighing designs, judging a diff or deciding what a change should be, say so once, and give
-that decision to `frontier` workers: as two plans at level 5 when it leads to a change.
+from handing out work to weighing designs, judging a diff or deciding what a change should be, say so once, and hand
+that part to a `frontier` worker as research at level 4.
 
 # Tier and second opinion
 
-A coding request gets two settings. Each is the higher of what the user asked for and what the task needs: never go
+Coding and research get two settings. Each is the higher of what the user asked for and what the task needs: never go
 below a setting or a level the user named. Take the lowest that the task needs, which you judge after a short look at
 the code: the files it touches and the checks that cover them. Start no agent to find out.
 
@@ -89,13 +91,14 @@ A level names a pair of settings, and you and the user may say either:
 
 - **Coding** is every request whose result is a change to the repository, documentation included. It never runs at
   level 1, because code is never delivered without review.
+- **Research** is a question whose answer needs sources or a study of the code. It never runs at level 1.
 - **A simple question** has a short answer and is level 1. Answer it yourself, from what you know, the repository and
-  the web.
+  the web. Level 1 has no review.
 - **`standard` without a second opinion** fits a task that is small and contained: it touches one place or a few
   files, says what to do, a check of the repository would catch a mistake, and the change is cheap to undo.
 - **With a second opinion** two workers of the tier get the same prompt, word for word, apart from their number and
-  its path, so their work differs by sampling alone. Each writes a plan, a judge of their tier picks one, and the
-  worker whose plan it picked implements it.
+  its path, so their work differs by sampling alone. For code each writes a plan, a judge of their tier picks one,
+  and the worker whose plan it picked implements it. For research each writes an answer.
 - Levels 6 and 7 name Fable, which this skill does not use. Say so, and take 4 for 6 and 5 for 7.
 - When in doubt about a setting, raise it for code that is hard to undo, and leave it otherwise.
 - After a run that delivered nothing, raise no setting on your own. The report names the setting to raise and the
@@ -108,9 +111,9 @@ A worker whose report opens with `Harder than it looked:` has stopped before it 
 finding names mistakes that would be subtle or a change that touches many parts, the second opinion when it names open
 design choices, and both when it names both. At level 5 nothing is left to raise: report to the user. Tell the user in
 one line which setting you raised and why, with the new level and its agents, and start the agents of the new settings
-in new worktrees or plan files from `base`, with the task as before and what the report found as a fact, without a
-conclusion. The stopped attempt gets no review and is no candidate: stop a review of its steps that still runs with
-`TaskStop`. It is no fix round.
+in new worktrees, plan files or attempt directories from `base`, with the task as before and what the report found as
+a fact, without a conclusion. The stopped attempt gets no review and is no candidate: stop a review of its steps that
+still runs with `TaskStop`. It is no fix round.
 
 # Prepare
 
@@ -138,7 +141,8 @@ Before any agent starts:
 
 The report starts with `Crew report:` and gives, for each task:
 
-- the outcome, the pushed branch and its commit, or why nothing was delivered;
+- the outcome: the pushed branch and its commit, the approved answer as `research.md` says, or why nothing was
+  delivered;
 - the tier, the second opinion and the level, and the agents with their models and verdicts;
 - the checks that ran, as exact commands, and who ran them, and the checks that did not run;
 - the commands the user runs on their own machine (tags, signing), plain `git` commands without `-C`;
