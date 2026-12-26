@@ -46,6 +46,9 @@ workers, reviewers and judges on Sonnet 5.6 or Opus 5.6. SPEC §10 says what it 
 
 Add it in one of these ways:
 
+- **Marketplace:** at claude.ai/customize/plugins, choose Add > Add marketplace, enter `tegulis/crew-claude`, and add
+  the plugin `crew`. The skill is `/crew:crew`. Which branch claude.ai reads is not documented; this assumes the
+  default branch.
 - **Plugin:** run `cd skills-version && zip -r /tmp/crew-plugin.zip .`, then upload the zip at
   claude.ai/customize/plugins with Add > Upload plugin. The skill is `/crew:crew`.
 - **Repository:** copy `skills-version/skills/crew/` to the repository's `.claude/skills/crew/` and

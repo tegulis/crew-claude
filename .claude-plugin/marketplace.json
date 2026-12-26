@@ -1,0 +1,12 @@
+{
+  "name": "tegulis",
+  "owner": {"name": "tegulis"},
+  "description": "The crew-claude team as a Claude Code plugin for cloud sessions",
+  "plugins": [
+    {
+      "name": "crew",
+      "source": "./skills-version",
+      "description": "A Sonnet 5.6 lead with Sonnet 5.6 and Opus 5.6 workers, reviewers and judges that works until a task is delivered"
+    }
+  ]
+}

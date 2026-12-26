@@ -1030,10 +1030,12 @@ mode (§5.3).
   [models]. A reviewer and a judge have no tool that edits, and a worker has no `Agent` tool. Plugin agents ignore
   `hooks`, `mcpServers`, `permissionMode` and `initialPrompt` [subagents], so none of them sets one.
 
-It loads in a cloud session from a plugin upload on claude.ai, from a copy in a repository's `.claude/`, or as a
-claude.ai skill alone [cloud-env] [plugins-claude] [loading]. Plugin components carry the plugin's name as a prefix
-[manifest], and the lead takes the names the Agent tool lists. Without the agents the lead starts `general-purpose`
-with `model: "sonnet"` or `"opus"`, the aliases an Agent call accepts [subagents].
+It loads in a cloud session from this repository as a marketplace, from a plugin upload on claude.ai, from a copy in a
+repository's `.claude/`, or as a claude.ai skill alone [cloud-env] [plugins-claude] [loading]. The marketplace,
+`.claude-plugin/marketplace.json` at the root, is named `tegulis` and lists `./skills-version` [marketplace]. The
+plugin has no `version`, so a marketplace installs the commit of its directory [loading]. Plugin components carry the
+plugin's name as a prefix [manifest], and the lead takes the names the Agent tool lists. Without the agents the lead
+starts `general-purpose` with `model: "sonnet"` or `"opus"`, the aliases an Agent call accepts [subagents].
 
 What the plugin keeps of the jail's flow: the tier and the second opinion [D3] without `top`, the judge on the
 workers' tier [D24], plans twice [D38], the review of each step [D42], the checklists [D40], parallel runs [D41], the
@@ -1069,6 +1071,7 @@ Risks, accepted with the plugin:
 - Worktrees lie inside the clone, so a tool that searches parent directories, such as a `node_modules` lookup, can
   read the main checkout's files. The worker's and the reviewer's prompts say so.
 - A `WebFetch` that the environment's network blocks needs the domain added to the environment [tools].
+- Which branch claude.ai reads a marketplace from is not documented; README assumes the default branch.
 
 ## 11. Sources
 
@@ -1094,6 +1097,7 @@ Risks, accepted with the plugin:
 - [loading] Plugin loading: https://code.claude.com/docs/en/plugins/loading
 - [plugins-claude] Plugins on claude.ai: https://claude.com/docs/plugins/overview
 - [tools] Tools reference: https://code.claude.com/docs/en/tools-reference
+- [marketplace] Plugin marketplaces: https://code.claude.com/docs/en/plugins/marketplace-reference
 - [plan] Claude Code with Pro or Max: https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan
 - [cost-guide] Optimizing for cost and intelligence: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
 - [fable] Fable models on your plan: https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan

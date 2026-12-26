@@ -45,6 +45,13 @@ def test_plugin_manifest():
     assert "version" not in manifest, "a version would hold users of the marketplace on it"
 
 
+def test_marketplace_lists_the_plugin():
+    marketplace = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+    assert marketplace["name"] == "tegulis"
+    assert marketplace["owner"]["name"]
+    assert [(entry["name"], entry["source"]) for entry in marketplace["plugins"]] == [("crew", "./skills-version")]
+
+
 def test_skill_frontmatter_is_accepted_by_a_claude_ai_upload():
     fields = frontmatter(SKILL / "SKILL.md")
     assert set(fields) <= UPLOAD_KEYS
@@ -91,7 +98,7 @@ def test_no_part_of_the_jail_is_left(term):
 
 
 @pytest.mark.skipif(shutil.which("claude") is None, reason="needs Claude Code")
-@pytest.mark.parametrize("directory", [PLUGIN], ids=["plugin"])
+@pytest.mark.parametrize("directory", [PLUGIN, ROOT], ids=["plugin", "marketplace"])
 def test_claude_validates(directory, tmp_path):
     result = subprocess.run(
         ["claude", "plugin", "validate", str(directory)],
